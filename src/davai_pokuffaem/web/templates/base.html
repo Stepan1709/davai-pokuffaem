@@ -7,7 +7,20 @@
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  <header class="header"><a href="/">Давай покуфаем!</a></header>
+  <header class="header">
+    <a href="/">Давай покуфаем!</a>
+    <nav class="nav">
+      {% if session and session.user_id %}
+      <form method="post" action="/auth/logout">
+        <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+        <button class="link" type="submit">Выйти</button>
+      </form>
+      {% else %}
+      <a href="/auth/login">Войти</a>
+      <a href="/auth/register">Регистрация</a>
+      {% endif %}
+    </nav>
+  </header>
   <main class="content">{% block content %}{% endblock %}</main>
 </body>
 </html>

@@ -6,21 +6,30 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from davai_pokuffaem.accounts import routes as accounts_routes
 from davai_pokuffaem.core import health
+from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.web import routes
+from davai_pokuffaem.web.errors import add_error_handlers
+from davai_pokuffaem.web.templating import WEB_DIR
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
+    configure_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.engine = create_async_engine(
-            settings.database_url.get_secret_value(), pool_pre_ping=True
+            settings.database_url.get_secret_value(),
+            pool_pre_ping=True,
+            # Error messages end up in logs; keep e-mails and hashes out of them.
+            hide_parameters=True,
         )
+        app.state.sessionmaker = async_sessionmaker(app.state.engine, expire_on_commit=False)
         app.state.redis = Redis.from_url(settings.redis_url.get_secret_value())
         yield
         await app.state.redis.aclose()
@@ -34,7 +43,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if show_docs else None,
     )
-    app.mount("/static", StaticFiles(directory=routes.WEB_DIR / "static"), name="static")
+    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.include_router(health.router)
     app.include_router(routes.router)
+    app.include_router(accounts_routes.router)
+    add_error_handlers(app)
+    app.add_middleware(RequestLogMiddleware)
     return app

@@ -1,0 +1,61 @@
+"""Server-side sessions: the cookie holds a random id, the data lives in Redis."""
+
+import json
+import logging
+import secrets
+from dataclasses import dataclass, field
+
+from fastapi import Request, Response
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+COOKIE_NAME = "session"
+GUEST_TTL_SECONDS = 24 * 60 * 60
+USER_TTL_SECONDS = 30 * 24 * 60 * 60
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Session:
+    id: str
+    csrf_token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
+    user_id: int | None = None
+
+
+def _key(session_id: str) -> str:
+    return f"session:{session_id}"
+
+
+async def load_session(request: Request) -> Session | None:
+    session_id = request.cookies.get(COOKIE_NAME)
+    if not session_id:
+        return None
+    raw = await request.app.state.redis.get(_key(session_id))
+    if raw is None:
+        return None
+    return Session(id=session_id, **json.loads(raw))
+
+
+async def current_session(request: Request) -> Session | None:
+    """For reading pages: without Redis the visitor is simply a guest."""
+    try:
+        return await load_session(request)
+    except RedisError:
+        logger.warning("session store unavailable, serving as a guest", exc_info=True)
+        return None
+
+
+async def create_session(redis: Redis, response: Response, user_id: int | None = None) -> Session:
+    session = Session(id=secrets.token_urlsafe(32), user_id=user_id)
+    ttl = GUEST_TTL_SECONDS if user_id is None else USER_TTL_SECONDS
+    data = json.dumps({"csrf_token": session.csrf_token, "user_id": session.user_id})
+    await redis.set(_key(session.id), data, ex=ttl)
+    response.set_cookie(
+        COOKIE_NAME, session.id, max_age=ttl, httponly=True, secure=True, samesite="lax"
+    )
+    return session
+
+
+async def delete_session(redis: Redis, session: Session) -> None:
+    await redis.delete(_key(session.id))
