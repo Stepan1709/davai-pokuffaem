@@ -1,0 +1,19 @@
+:root {
+  --color-bg: #fff8f0;
+  --color-text: #33231a;
+  --color-accent: #c2541b;
+  --space: 1rem;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: 1.0625rem/1.5 system-ui, sans-serif;
+}
+
+.header { padding: var(--space); font-weight: 700; }
+.header a { color: var(--color-accent); text-decoration: none; }
+.content { max-width: 42rem; margin: 0 auto; padding: var(--space); }

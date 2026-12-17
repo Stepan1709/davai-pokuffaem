@@ -1,0 +1,59 @@
+# Local development only: the passwords here are not secrets and ports are bound to localhost.
+x-app: &app
+  build: .
+  environment:
+    DATABASE_URL: postgresql+asyncpg://davai:davai@db:5432/davai
+    REDIS_URL: redis://redis:6379/0
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: davai
+      POSTGRES_PASSWORD: davai
+      POSTGRES_DB: davai
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: ["pgdata:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U davai"]
+      interval: 2s
+      retries: 15
+
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports: ["127.0.0.1:56379:6379"]
+    volumes: ["redisdata:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    command:
+      [
+        "uvicorn", "--factory", "davai_pokuffaem.main:create_app",
+        "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "src",
+      ]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://davai:davai@db:5432/davai
+      REDIS_URL: redis://redis:6379/0
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["./src:/app/src:ro"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
