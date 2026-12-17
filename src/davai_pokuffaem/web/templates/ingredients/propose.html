@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Предложить продукт{% endblock %}
+{% block content %}
+<h1>Предложить продукт</h1>
+<p>Если нужного продукта нет в справочнике, добавьте его. Рецепт с ним опубликуется после проверки.</p>
+{% if sent %}<p>Спасибо, продукт отправлен на проверку.</p>{% endif %}
+<form class="form" method="post" action="/ingredients/propose" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="name">Название</label>
+  <input id="name" name="name" value="{{ values.name }}" required>
+  {% if errors.name %}<p class="error">{{ errors.name }}</p>{% endif %}
+  <p>КБЖУ на 100 г с этикетки, если знаете.</p>
+  {% for key, label, maximum in nutrients %}
+  <label for="{{ key }}">{{ label }}</label>
+  <input id="{{ key }}" name="{{ key }}" inputmode="decimal" value="{{ values[key] }}">
+  {% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}
+  {% endfor %}
+  <button type="submit">Отправить на проверку</button>
+</form>
+{% endblock %}

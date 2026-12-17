@@ -21,8 +21,9 @@ body {
 .header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space); }
 .nav { display: flex; gap: var(--space); font-weight: 400; }
 .form { display: flex; flex-direction: column; gap: 0.5rem; }
-.form input:not([type="checkbox"]), .form select, .form button { font: inherit; padding: 0.6rem; }
+.form input:not([type="checkbox"]), .form select, .form textarea, .form button { font: inherit; padding: 0.6rem; }
 .check { display: flex; gap: 0.5rem; align-items: flex-start; }
+fieldset { display: flex; flex-direction: column; gap: 0.5rem; }
 .log { overflow-wrap: anywhere; }
 .error { margin: 0; color: #a11212; }
 .link { border: 0; padding: 0; background: none; font: inherit; color: var(--color-accent); cursor: pointer; }

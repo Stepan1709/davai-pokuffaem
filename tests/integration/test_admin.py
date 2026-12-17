@@ -107,6 +107,7 @@ def test_settings_page_shows_every_setting_with_its_default(
         "forgot_ip_attempts": "5",
         "forgot_email_attempts": "3",
         "resend_attempts": "3",
+        "proposal_attempts": "20",
     }
 
 

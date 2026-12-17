@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Продукты{% endblock %}
+{% block content %}
+<p><a href="/admin">Админка</a></p>
+<h1>Продукты</h1>
+<p><a href="/admin/ingredients/new">Добавить продукт</a></p>
+<form class="form" method="get" action="/admin/ingredients">
+  <label for="q">Название</label>
+  <input id="q" name="q" value="{{ q }}">
+  <label class="check"><input type="checkbox" name="pending" value="1"{% if pending %} checked{% endif %}> только ждущие проверки</label>
+  <button type="submit">Найти</button>
+</form>
+<p>Показаны первые {{ limit }}.</p>
+<ul>
+  {% for product in products %}
+  <li><a href="/admin/ingredients/{{ product.id }}">{{ product.name }}</a>{% if product.status == "pending" %} (ждёт проверки){% endif %}</li>
+  {% else %}
+  <li>Ничего не найдено.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
