@@ -71,7 +71,7 @@ class Database:
 def database(settings: Settings, alembic_config: Config) -> Database:
     command.upgrade(alembic_config, "head")
     database = Database(settings.database_url)
-    database.fetch('TRUNCATE "user", job RESTART IDENTITY CASCADE')
+    database.fetch('TRUNCATE "user", job, site_setting, audit_log RESTART IDENTITY CASCADE')
     return database
 
 

@@ -6,32 +6,35 @@ from dataclasses import dataclass
 from fastapi import HTTPException, status
 from redis.asyncio import Redis
 
+from davai_pokuffaem.core.site_settings import Number
+
 
 @dataclass(frozen=True)
-class Limit:
+class Rule:
     name: str
-    attempts: int
+    # The number of attempts is set by the administrator.
+    attempts: Number
     window_seconds: int
 
 
-def _key(limit: Limit, subject: str) -> str:
+def _key(rule: Rule, subject: str) -> str:
     # Hashed, so that addresses and e-mails are not readable in Redis.
-    return f"limit:{limit.name}:{hashlib.sha256(subject.encode()).hexdigest()}"
+    return f"limit:{rule.name}:{hashlib.sha256(subject.encode()).hexdigest()}"
 
 
-async def clear(redis: Redis, limit: Limit, subject: str) -> None:
-    await redis.delete(_key(limit, subject))
+async def clear(redis: Redis, rule: Rule, subject: str) -> None:
+    await redis.delete(_key(rule, subject))
 
 
-async def enforce(redis: Redis, limit: Limit, subject: str) -> None:
+async def enforce(redis: Redis, rule: Rule, attempts: int, subject: str) -> None:
     """Count one attempt and raise 429 once the window is used up."""
-    key = _key(limit, subject)
+    key = _key(rule, subject)
     async with redis.pipeline() as pipeline:
         pipeline.incr(key)
-        pipeline.expire(key, limit.window_seconds, nx=True)
+        pipeline.expire(key, rule.window_seconds, nx=True)
         pipeline.ttl(key)
         count, _, ttl = await pipeline.execute()
-    if count > limit.attempts:
+    if count > attempts:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
             "Слишком много попыток. Попробуйте позже.",

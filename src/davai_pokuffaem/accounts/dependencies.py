@@ -1,13 +1,17 @@
 """Who is making the request and what they may do."""
 
+import logging
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.accounts.roles import ADMIN
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import load_session
+
+logger = logging.getLogger(__name__)
 
 
 async def current_user(
@@ -29,4 +33,13 @@ async def require_confirmed(user: Annotated[User, Depends(require_user)]) -> Use
     """Until the e-mail is confirmed an account has only the rights of a guest."""
     if user.email_confirmed_at is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Подтвердите почту по ссылке из письма.")
+    return user
+
+
+async def require_admin(
+    request: Request, user: Annotated[User, Depends(require_confirmed)]
+) -> User:
+    if user.role != ADMIN:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав.")
+    logger.info("admin access by user %s: %s %s", user.id, request.method, request.url.path)
     return user
