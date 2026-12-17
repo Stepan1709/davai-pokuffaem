@@ -2,6 +2,7 @@
 {% block title %}Вход{% endblock %}
 {% block content %}
 <h1>Вход</h1>
+{% if reset %}<p>Пароль изменён. Войдите с новым.</p>{% endif %}
 <form class="form" method="post" action="/auth/login" novalidate>
   <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
@@ -11,5 +12,6 @@
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Войти</button>
 </form>
+<p><a href="/auth/forgot">Забыли пароль?</a></p>
 <p><a href="/auth/register">Регистрация</a></p>
 {% endblock %}

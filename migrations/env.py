@@ -7,6 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from davai_pokuffaem.accounts import models  # noqa: F401 - registers the tables
+from davai_pokuffaem.core import queue  # noqa: F401 - registers the job table
 from davai_pokuffaem.core.db import Base
 from davai_pokuffaem.settings import Settings
 

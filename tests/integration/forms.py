@@ -5,7 +5,7 @@ import re
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
-PASSWORD = "борщ-со-сметаной-7"  # noqa: S105 - test data
+PASSWORD = "борщ-со-сметаной-7"
 
 
 def csrf_token(client: TestClient, path: str) -> str:

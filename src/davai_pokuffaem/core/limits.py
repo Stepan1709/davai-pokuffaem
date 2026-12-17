@@ -14,10 +14,18 @@ class Limit:
     window_seconds: int
 
 
+def _key(limit: Limit, subject: str) -> str:
+    # Hashed, so that addresses and e-mails are not readable in Redis.
+    return f"limit:{limit.name}:{hashlib.sha256(subject.encode()).hexdigest()}"
+
+
+async def clear(redis: Redis, limit: Limit, subject: str) -> None:
+    await redis.delete(_key(limit, subject))
+
+
 async def enforce(redis: Redis, limit: Limit, subject: str) -> None:
     """Count one attempt and raise 429 once the window is used up."""
-    # Hashed, so that addresses and e-mails are not readable in Redis.
-    key = f"limit:{limit.name}:{hashlib.sha256(subject.encode()).hexdigest()}"
+    key = _key(limit, subject)
     async with redis.pipeline() as pipeline:
         pipeline.incr(key)
         pipeline.expire(key, limit.window_seconds, nx=True)
