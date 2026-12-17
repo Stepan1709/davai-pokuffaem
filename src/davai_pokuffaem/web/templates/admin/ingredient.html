@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Продукт{% endblock %}
+{% block content %}
+<p><a href="/admin/ingredients">Продукты</a></p>
+<h1>{{ values.name or "Новый продукт" }}</h1>
+{% if saved %}<p>Сохранено.</p>{% endif %}
+{% set action = "/admin/ingredients/" ~ (ingredient_id or "new") %}
+<form class="form" method="post" action="{{ action }}" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="name">Название</label>
+  <input id="name" name="name" value="{{ values.name }}">
+  {% if errors.name %}<p class="error">{{ errors.name }}</p>{% endif %}
+  <label for="source">Источник КБЖУ</label>
+  <select id="source" name="source">
+    {% for code, label in sources.items() %}<option value="{{ code }}"{% if values.source == code %} selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% if errors.source %}<p class="error">{{ errors.source }}</p>{% endif %}
+  <p>На 100 г. Пустое поле значит «неизвестно».</p>
+  {% for key, label, maximum in nutrients %}
+  <label for="{{ key }}">{{ label }}</label>
+  <input id="{{ key }}" name="{{ key }}" inputmode="decimal" value="{{ values[key] }}">
+  {% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}
+  {% endfor %}
+  <label for="density">Плотность, г/мл (для ложек и стаканов)</label>
+  <input id="density" name="density" inputmode="decimal" value="{{ values.density }}">
+  {% if errors.density %}<p class="error">{{ errors.density }}</p>{% endif %}
+  <label for="parent">Обобщающий продукт (название)</label>
+  <input id="parent" name="parent" value="{{ values.parent }}">
+  {% if errors.parent %}<p class="error">{{ errors.parent }}</p>{% endif %}
+  <label for="synonyms">Синонимы, по одному в строке</label>
+  <textarea id="synonyms" name="synonyms" rows="4">{{ values.synonyms | join("\n") }}</textarea>
+  {% if errors.synonyms %}<p class="error">{{ errors.synonyms }}</p>{% endif %}
+  <fieldset>
+    <legend>Аллергены и происхождение</legend>
+    {% for tag in tags %}
+    <label class="check"><input type="checkbox" name="tags" value="{{ tag.id }}"{% if tag.id in values.tag_ids %} checked{% endif %}> {{ tag.name }}</label>
+    {% endfor %}
+  </fieldset>
+  <fieldset>
+    <legend>Вес одной единицы, г</legend>
+    {% for unit in units %}
+    <label for="unit_{{ unit.id }}">{{ unit.name }}</label>
+    <input id="unit_{{ unit.id }}" name="unit_{{ unit.id }}" inputmode="decimal" value="{{ values.unit_grams[unit.id | string] }}">
+    {% endfor %}
+    {% if errors.units %}<p class="error">{{ errors.units }}</p>{% endif %}
+  </fieldset>
+  <label class="check"><input type="checkbox" name="verified"{% if values.verified %} checked{% endif %}> проверен</label>
+  <button type="submit">Сохранить</button>
+</form>
+{% if ingredient_id and not values.verified %}
+<form class="form" method="post" action="{{ action }}/delete">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <button type="submit">Отклонить и удалить</button>
+</form>
+{% endif %}
+{% endblock %}
