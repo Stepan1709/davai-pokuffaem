@@ -1,14 +1,21 @@
 import asyncio
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 import asyncpg
 import pytest
+from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from redis import Redis
 
+from davai_pokuffaem.main import create_app
 from davai_pokuffaem.settings import Settings
 
 TEST_DB = "davai_test"
+TEST_REDIS_DB = 15
 ROOT = Path(__file__).parents[2]
 
 
@@ -29,9 +36,52 @@ def settings() -> Settings:
     server, _, _ = base.rpartition("/")
     asyncio.run(_ensure_database(base.replace("+asyncpg", "")))
     os.environ["DATABASE_URL"] = f"{server}/{TEST_DB}"
+    redis_server, _, _ = Settings().redis_url.get_secret_value().rpartition("/")
+    os.environ["REDIS_URL"] = f"{redis_server}/{TEST_REDIS_DB}"
     return Settings(app_env="test")
 
 
 @pytest.fixture(scope="session")
 def alembic_config(settings: Settings) -> Config:
     return Config(str(ROOT / "alembic.ini"))
+
+
+async def _execute(dsn: str, sql: str) -> list[asyncpg.Record]:
+    connection = await asyncpg.connect(dsn)
+    try:
+        return await connection.fetch(sql)
+    finally:
+        await connection.close()
+
+
+class Database:
+    """Direct access to the test database, to check what the application stored."""
+
+    def __init__(self, url: SecretStr) -> None:
+        self._dsn = url.get_secret_value().replace("+asyncpg", "")
+
+    def fetch(self, sql: str) -> list[asyncpg.Record]:
+        return asyncio.run(_execute(self._dsn, sql))
+
+
+@pytest.fixture
+def database(settings: Settings, alembic_config: Config) -> Database:
+    command.upgrade(alembic_config, "head")
+    database = Database(settings.database_url)
+    database.fetch('TRUNCATE "user" RESTART IDENTITY CASCADE')
+    return database
+
+
+@pytest.fixture
+def redis(settings: Settings) -> Iterator[Redis]:
+    client = Redis.from_url(settings.redis_url.get_secret_value())
+    client.flushdb()
+    yield client
+    client.close()
+
+
+@pytest.fixture
+def client(settings: Settings, database: Database, redis: Redis) -> Iterator[TestClient]:
+    # https, so that the Secure session cookie is sent back.
+    with TestClient(create_app(settings), base_url="https://testserver") as client:
+        yield client

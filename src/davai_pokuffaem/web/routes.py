@@ -1,17 +1,18 @@
-"""Site pages."""
+"""Site pages that belong to no module."""
 
-from pathlib import Path
-
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import HTMLResponse
-from fastapi.templating import Jinja2Templates
 
-WEB_DIR = Path(__file__).parent
+from davai_pokuffaem.web.templating import render
 
 router = APIRouter()
-templates = Jinja2Templates(directory=WEB_DIR / "templates")
 
 
 @router.get("/", response_class=HTMLResponse)
-async def home(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "home.html")
+async def home(request: Request) -> Response:
+    return await render(request, "home.html")
+
+
+@router.get("/policy", response_class=HTMLResponse)
+async def policy(request: Request) -> Response:
+    return await render(request, "policy.html")
