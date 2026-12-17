@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Журнал изменений{% endblock %}
+{% block content %}
+<p><a href="/admin">Админка</a></p>
+<h1>Журнал изменений</h1>
+<p>Последние записи, время по UTC.</p>
+<ul class="log">
+  {% for entry in entries %}
+  <li>{{ entry.created_at.strftime("%d.%m.%Y %H:%M") }}, {{ entry.actor or "консоль или удалённый аккаунт" }}:
+    {{ entry.action }} {{ entry.target }}, {{ entry.details.old }} → {{ entry.details.new }}</li>
+  {% else %}
+  <li>Пока пусто.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

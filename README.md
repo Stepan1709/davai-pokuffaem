@@ -2,7 +2,7 @@
 
 Сайт с рецептами: ежедневные подборки и предупреждения о блюдах, которые вам не подходят.
 Проект в разработке: пока есть каркас приложения, регистрация, вход и выход, подтверждение почты
-и восстановление пароля.
+и восстановление пароля, настройки сайта и роли в админке.
 
 ## Запуск
 
@@ -14,6 +14,13 @@ docker compose up --build
 
 Сайт: http://localhost:8000, проверка готовности: http://localhost:8000/health.
 Письма локально никуда не уходят, они видны в Mailpit: http://localhost:58025.
+
+Админка: http://localhost:8000/admin. Первого администратора назначают из консоли после
+регистрации и подтверждения почты:
+
+```bash
+docker compose exec web python -m davai_pokuffaem.accounts.set_role you@example.com admin
+```
 
 ## Разработка
 
@@ -40,7 +47,7 @@ uv run ruff format --check . && uv run ruff check . && uv run mypy src
 |---|---|
 | `src/davai_pokuffaem/main.py` | сборка приложения |
 | `src/davai_pokuffaem/worker.py` | фоновый процесс |
-| `src/davai_pokuffaem/core/` | общие части: сессии, CSRF, лимиты, очередь, письма, логи, проверка готовности |
-| `src/davai_pokuffaem/accounts/` | учётные записи и согласия |
+| `src/davai_pokuffaem/core/` | общие части: сессии, CSRF, лимиты, очередь, письма, настройки сайта, журнал, логи, проверка готовности |
+| `src/davai_pokuffaem/accounts/` | учётные записи, согласия и роли |
 | `src/davai_pokuffaem/web/` | страницы, шаблоны, стили |
 | `migrations/` | миграции Alembic |

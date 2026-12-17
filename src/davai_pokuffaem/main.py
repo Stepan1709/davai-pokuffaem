@@ -12,7 +12,7 @@ from davai_pokuffaem.accounts import routes as accounts_routes
 from davai_pokuffaem.core import health
 from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.settings import Settings
-from davai_pokuffaem.web import routes
+from davai_pokuffaem.web import admin, routes
 from davai_pokuffaem.web.errors import add_error_handlers
 from davai_pokuffaem.web.templating import WEB_DIR
 
@@ -47,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(routes.router)
     app.include_router(accounts_routes.router)
+    app.include_router(admin.router)
     add_error_handlers(app)
     app.add_middleware(RequestLogMiddleware)
     return app

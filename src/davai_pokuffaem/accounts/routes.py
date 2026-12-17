@@ -9,9 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.accounts import service
 from davai_pokuffaem.accounts.dependencies import require_user
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
-from davai_pokuffaem.core.limits import Limit, clear, enforce
+from davai_pokuffaem.core.limits import Rule, clear, enforce
 from davai_pokuffaem.core.sessions import (
     COOKIE_NAME,
     Session,
@@ -22,12 +23,14 @@ from davai_pokuffaem.core.sessions import (
 )
 from davai_pokuffaem.web.templating import render
 
-REGISTER_PER_ADDRESS = Limit("register-ip", attempts=5, window_seconds=60 * 60)
-LOGIN_PER_ADDRESS = Limit("login-ip", attempts=20, window_seconds=15 * 60)
-LOGIN_PER_EMAIL = Limit("login-email", attempts=5, window_seconds=15 * 60)
-FORGOT_PER_ADDRESS = Limit("forgot-ip", attempts=5, window_seconds=60 * 60)
-FORGOT_PER_EMAIL = Limit("forgot-email", attempts=3, window_seconds=60 * 60)
-RESEND_PER_USER = Limit("resend-user", attempts=3, window_seconds=60 * 60)
+REGISTER_PER_ADDRESS = Rule(
+    "register-ip", site_settings.REGISTER_PER_ADDRESS, window_seconds=60 * 60
+)
+LOGIN_PER_ADDRESS = Rule("login-ip", site_settings.LOGIN_PER_ADDRESS, window_seconds=15 * 60)
+LOGIN_PER_EMAIL = Rule("login-email", site_settings.LOGIN_PER_EMAIL, window_seconds=15 * 60)
+FORGOT_PER_ADDRESS = Rule("forgot-ip", site_settings.FORGOT_PER_ADDRESS, window_seconds=60 * 60)
+FORGOT_PER_EMAIL = Rule("forgot-email", site_settings.FORGOT_PER_EMAIL, window_seconds=60 * 60)
+RESEND_PER_USER = Rule("resend-user", site_settings.RESEND_PER_USER, window_seconds=60 * 60)
 # A token in the address must not travel on to other pages.
 NO_REFERRER = {"Referrer-Policy": "no-referrer"}
 BAD_LINK = "Ссылка недействительна или устарела."
@@ -42,6 +45,11 @@ SignedIn = Annotated[User, Depends(require_user)]
 def _address(request: Request) -> str:
     # Behind a proxy uvicorn fills this from headers of trusted proxies only.
     return request.client.host if request.client else "unknown"
+
+
+async def _limit(request: Request, db: AsyncSession, rule: Rule, subject: str) -> None:
+    attempts = await site_settings.get_number(db, rule.attempts)
+    await enforce(request.app.state.redis, rule, attempts, subject)
 
 
 async def _form_page(
@@ -80,7 +88,7 @@ async def register(
     password: Annotated[str, Form()] = "",
     consent: Annotated[str, Form()] = "",
 ) -> Response:
-    await enforce(request.app.state.redis, REGISTER_PER_ADDRESS, _address(request))
+    await _limit(request, db, REGISTER_PER_ADDRESS, _address(request))
     try:
         user = await service.register(db, email, password, consent=consent == "on")
     except service.RegistrationError as error:
@@ -103,9 +111,8 @@ async def login(
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
 ) -> Response:
-    redis = request.app.state.redis
-    await enforce(redis, LOGIN_PER_ADDRESS, _address(request))
-    await enforce(redis, LOGIN_PER_EMAIL, service.normalize_email(email))
+    await _limit(request, db, LOGIN_PER_ADDRESS, _address(request))
+    await _limit(request, db, LOGIN_PER_EMAIL, service.normalize_email(email))
     user_id = await service.authenticate(db, email, password)
     if user_id is None:
         context: dict[str, object] = {"error": "Неверная почта или пароль.", "email": email}
@@ -131,7 +138,7 @@ async def pending_page(request: Request, user: SignedIn, sent: bool = False) -> 
 
 @router.post("/resend", dependencies=[Depends(verify_csrf)])
 async def resend(request: Request, user: SignedIn, db: Db) -> Response:
-    await enforce(request.app.state.redis, RESEND_PER_USER, str(user.id))
+    await _limit(request, db, RESEND_PER_USER, str(user.id))
     await service.request_confirmation(db, user.id)
     return RedirectResponse("/auth/pending?sent=1", status.HTTP_303_SEE_OTHER)
 
@@ -168,9 +175,8 @@ async def forgot_page(request: Request, sent: bool = False) -> Response:
 
 @router.post("/forgot", dependencies=[Depends(verify_csrf)])
 async def forgot(request: Request, db: Db, email: Annotated[str, Form()] = "") -> Response:
-    redis = request.app.state.redis
-    await enforce(redis, FORGOT_PER_ADDRESS, _address(request))
-    await enforce(redis, FORGOT_PER_EMAIL, service.normalize_email(email))
+    await _limit(request, db, FORGOT_PER_ADDRESS, _address(request))
+    await _limit(request, db, FORGOT_PER_EMAIL, service.normalize_email(email))
     await service.request_password_reset(db, email)
     return RedirectResponse("/auth/forgot?sent=1", status.HTTP_303_SEE_OTHER)
 
