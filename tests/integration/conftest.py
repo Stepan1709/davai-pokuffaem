@@ -1,6 +1,7 @@
 import asyncio
 import os
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import asyncpg
@@ -61,14 +62,16 @@ class Database:
         self._dsn = url.get_secret_value().replace("+asyncpg", "")
 
     def fetch(self, sql: str) -> list[asyncpg.Record]:
-        return asyncio.run(_execute(self._dsn, sql))
+        # In its own thread, so that async scenarios can call it too.
+        with ThreadPoolExecutor(1) as pool:
+            return pool.submit(asyncio.run, _execute(self._dsn, sql)).result()
 
 
 @pytest.fixture
 def database(settings: Settings, alembic_config: Config) -> Database:
     command.upgrade(alembic_config, "head")
     database = Database(settings.database_url)
-    database.fetch('TRUNCATE "user" RESTART IDENTITY CASCADE')
+    database.fetch('TRUNCATE "user", job RESTART IDENTITY CASCADE')
     return database
 
 

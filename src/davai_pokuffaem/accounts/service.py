@@ -2,13 +2,15 @@
 
 import asyncio
 import re
+from datetime import UTC, datetime
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.accounts import emails, tokens
 from davai_pokuffaem.accounts.models import AuthIdentity, Consent, User
 
 EMAIL_PROVIDER = "email"
@@ -32,6 +34,14 @@ class RegistrationError(Exception):
     def __init__(self, errors: dict[str, str]) -> None:
         super().__init__(errors)
         self.errors = errors
+
+
+class LinkError(Exception):
+    """The link is wrong, expired or already used."""
+
+
+class WeakPasswordError(Exception):
+    pass
 
 
 def normalize_email(email: str) -> str:
@@ -85,6 +95,7 @@ async def register(db: AsyncSession, email: str, password: str, consent: bool) -
             )
         )
         db.add(Consent(user_id=user.id, kind=POLICY_CONSENT, version=POLICY_VERSION))
+        await emails.enqueue(db, user.id, tokens.CONFIRM_EMAIL)
         await db.commit()
     except IntegrityError as error:
         # The same address was registered between the check and the insert.
@@ -108,3 +119,54 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> int | Non
     except VerifyMismatchError:
         return None
     return identity.user_id if identity and stored else None
+
+
+async def request_confirmation(db: AsyncSession, user_id: int) -> None:
+    await emails.enqueue(db, user_id, tokens.CONFIRM_EMAIL)
+    await db.commit()
+
+
+async def confirm_email(db: AsyncSession, token: str) -> None:
+    user_id = await tokens.consume(db, token, tokens.CONFIRM_EMAIL)
+    if user_id is None:
+        raise LinkError
+    await db.execute(update(User).where(User.id == user_id).values(email_confirmed_at=func.now()))
+    await db.commit()
+
+
+async def request_password_reset(db: AsyncSession, email: str) -> None:
+    """Queue a letter if the address is known; the caller must not reveal which it was."""
+    email = normalize_email(email)
+    if not _is_email(email):
+        return
+    user_id = await db.scalar(select(User.id).where(User.email == email))
+    if user_id is not None:
+        await emails.enqueue(db, user_id, tokens.RESET_PASSWORD)
+        await db.commit()
+
+
+async def reset_password(db: AsyncSession, token: str, password: str) -> User:
+    user_id = await tokens.owner(db, token, tokens.RESET_PASSWORD)
+    user = await db.get(User, user_id) if user_id is not None else None
+    if user is None or user.email is None:
+        raise LinkError
+    # Checked before the token is used up, so that a weak password can be corrected.
+    if error := _password_error(password, user.email):
+        raise WeakPasswordError(error)
+    password_hash = await asyncio.to_thread(hasher.hash, password)
+    if await tokens.consume(db, token, tokens.RESET_PASSWORD) is None:
+        raise LinkError
+    identity = await db.scalar(
+        select(AuthIdentity).where(
+            AuthIdentity.user_id == user.id, AuthIdentity.provider == EMAIL_PROVIDER
+        )
+    )
+    if identity is None:
+        identity = AuthIdentity(user_id=user.id, provider=EMAIL_PROVIDER, subject=user.email)
+        db.add(identity)
+    identity.secret_hash = password_hash
+    # The link came to their mailbox, so the address is theirs.
+    user.email_confirmed_at = user.email_confirmed_at or datetime.now(UTC)
+    await tokens.revoke(db, user.id, tokens.CONFIRM_EMAIL)
+    await db.commit()
+    return user

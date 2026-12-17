@@ -3,7 +3,9 @@
 import json
 import logging
 import secrets
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
+from typing import cast
 
 from fastapi import Request, Response
 from redis.asyncio import Redis
@@ -25,6 +27,10 @@ class Session:
 
 def _key(session_id: str) -> str:
     return f"session:{session_id}"
+
+
+def _index_key(user_id: int) -> str:
+    return f"user_sessions:{user_id}"
 
 
 async def load_session(request: Request) -> Session | None:
@@ -50,7 +56,13 @@ async def create_session(redis: Redis, response: Response, user_id: int | None =
     session = Session(id=secrets.token_urlsafe(32), user_id=user_id)
     ttl = GUEST_TTL_SECONDS if user_id is None else USER_TTL_SECONDS
     data = json.dumps({"csrf_token": session.csrf_token, "user_id": session.user_id})
-    await redis.set(_key(session.id), data, ex=ttl)
+    async with redis.pipeline() as pipeline:
+        pipeline.set(_key(session.id), data, ex=ttl)
+        if user_id is not None:
+            # Lets a password change sign the user out everywhere.
+            pipeline.sadd(_index_key(user_id), session.id)
+            pipeline.expire(_index_key(user_id), ttl)
+        await pipeline.execute()
     response.set_cookie(
         COOKIE_NAME, session.id, max_age=ttl, httponly=True, secure=True, samesite="lax"
     )
@@ -58,4 +70,13 @@ async def create_session(redis: Redis, response: Response, user_id: int | None =
 
 
 async def delete_session(redis: Redis, session: Session) -> None:
-    await redis.delete(_key(session.id))
+    async with redis.pipeline() as pipeline:
+        pipeline.delete(_key(session.id))
+        if session.user_id is not None:
+            pipeline.srem(_index_key(session.user_id), session.id)
+        await pipeline.execute()
+
+
+async def delete_user_sessions(redis: Redis, user_id: int) -> None:
+    ids = await cast(Awaitable[set[bytes]], redis.smembers(_index_key(user_id)))
+    await redis.delete(_index_key(user_id), *(_key(i.decode()) for i in ids))

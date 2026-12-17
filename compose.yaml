@@ -4,6 +4,8 @@ x-app: &app
   environment:
     DATABASE_URL: postgresql+asyncpg://davai:davai@db:5432/davai
     REDIS_URL: redis://redis:6379/0
+    SMTP_HOST: mailpit
+    SMTP_PORT: "1025"
 
 services:
   db:
@@ -29,6 +31,10 @@ services:
       interval: 2s
       retries: 15
 
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:51025:1025", "127.0.0.1:58025:8025"]
+
   migrate:
     <<: *app
     command: ["alembic", "upgrade", "head"]
@@ -43,9 +49,6 @@ services:
         "uvicorn", "--factory", "davai_pokuffaem.main:create_app",
         "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "src",
       ]
-    environment:
-      DATABASE_URL: postgresql+asyncpg://davai:davai@db:5432/davai
-      REDIS_URL: redis://redis:6379/0
     ports: ["127.0.0.1:8000:8000"]
     volumes: ["./src:/app/src:ro"]
     depends_on:
@@ -53,6 +56,16 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "davai_pokuffaem.worker"]
+    # An init process passes the stop signal on to Python.
+    init: true
+    volumes: ["./src:/app/src:ro"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

@@ -7,14 +7,17 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import service
+from davai_pokuffaem.accounts.dependencies import require_user
+from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
-from davai_pokuffaem.core.limits import Limit, enforce
+from davai_pokuffaem.core.limits import Limit, clear, enforce
 from davai_pokuffaem.core.sessions import (
     COOKIE_NAME,
     Session,
     create_session,
     delete_session,
+    delete_user_sessions,
     load_session,
 )
 from davai_pokuffaem.web.templating import render
@@ -22,11 +25,18 @@ from davai_pokuffaem.web.templating import render
 REGISTER_PER_ADDRESS = Limit("register-ip", attempts=5, window_seconds=60 * 60)
 LOGIN_PER_ADDRESS = Limit("login-ip", attempts=20, window_seconds=15 * 60)
 LOGIN_PER_EMAIL = Limit("login-email", attempts=5, window_seconds=15 * 60)
+FORGOT_PER_ADDRESS = Limit("forgot-ip", attempts=5, window_seconds=60 * 60)
+FORGOT_PER_EMAIL = Limit("forgot-email", attempts=3, window_seconds=60 * 60)
+RESEND_PER_USER = Limit("resend-user", attempts=3, window_seconds=60 * 60)
+# A token in the address must not travel on to other pages.
+NO_REFERRER = {"Referrer-Policy": "no-referrer"}
+BAD_LINK = "Ссылка недействительна или устарела."
 
 router = APIRouter(prefix="/auth")
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 CsrfSession = Annotated[Session, Depends(verify_csrf)]
+SignedIn = Annotated[User, Depends(require_user)]
 
 
 def _address(request: Request) -> str:
@@ -47,10 +57,10 @@ async def _form_page(
     return response
 
 
-async def _sign_in(request: Request, old: Session, user_id: int) -> Response:
+async def _sign_in(request: Request, old: Session, user_id: int, target: str = "/") -> Response:
     """Start a new session so that an id known before sign-in is worthless."""
     redis = request.app.state.redis
-    response = RedirectResponse("/", status.HTTP_303_SEE_OTHER)
+    response = RedirectResponse(target, status.HTTP_303_SEE_OTHER)
     await delete_session(redis, old)
     await create_session(redis, response, user_id)
     return response
@@ -76,12 +86,13 @@ async def register(
     except service.RegistrationError as error:
         context: dict[str, object] = {"errors": error.errors, "email": email}
         return await _form_page(request, "auth/register.html", context, 422)
-    return await _sign_in(request, session, user.id)
+    return await _sign_in(request, session, user.id, "/auth/pending")
 
 
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request) -> Response:
-    return await _form_page(request, "auth/login.html", {"error": None, "email": ""})
+async def login_page(request: Request, reset: bool = False) -> Response:
+    context: dict[str, object] = {"error": None, "email": "", "reset": reset}
+    return await _form_page(request, "auth/login.html", context)
 
 
 @router.post("/login")
@@ -110,3 +121,78 @@ async def logout(request: Request, session: CsrfSession) -> Response:
         response = Response(headers={"HX-Redirect": "/"})
     response.delete_cookie(COOKIE_NAME, httponly=True, secure=True, samesite="lax")
     return response
+
+
+@router.get("/pending", response_class=HTMLResponse)
+async def pending_page(request: Request, user: SignedIn, sent: bool = False) -> Response:
+    context: dict[str, object] = {"confirmed": user.email_confirmed_at is not None, "sent": sent}
+    return await _form_page(request, "auth/pending.html", context)
+
+
+@router.post("/resend", dependencies=[Depends(verify_csrf)])
+async def resend(request: Request, user: SignedIn, db: Db) -> Response:
+    await enforce(request.app.state.redis, RESEND_PER_USER, str(user.id))
+    await service.request_confirmation(db, user.id)
+    return RedirectResponse("/auth/pending?sent=1", status.HTTP_303_SEE_OTHER)
+
+
+async def _token_page(
+    request: Request, name: str, context: dict[str, object], status_code: int = 200
+) -> Response:
+    response = await _form_page(request, name, context, status_code)
+    response.headers.update(NO_REFERRER)
+    return response
+
+
+@router.get("/confirm", response_class=HTMLResponse)
+async def confirm_page(request: Request, token: str = "", done: bool = False) -> Response:
+    # Confirming takes a button press: mail scanners open links on their own.
+    context: dict[str, object] = {"token": token, "done": done, "error": None}
+    return await _token_page(request, "auth/confirm.html", context)
+
+
+@router.post("/confirm", dependencies=[Depends(verify_csrf)])
+async def confirm(request: Request, db: Db, token: Annotated[str, Form()] = "") -> Response:
+    try:
+        await service.confirm_email(db, token)
+    except service.LinkError:
+        context: dict[str, object] = {"token": token, "done": False, "error": BAD_LINK}
+        return await _token_page(request, "auth/confirm.html", context, 422)
+    return RedirectResponse("/auth/confirm?done=1", status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/forgot", response_class=HTMLResponse)
+async def forgot_page(request: Request, sent: bool = False) -> Response:
+    return await _form_page(request, "auth/forgot.html", {"sent": sent})
+
+
+@router.post("/forgot", dependencies=[Depends(verify_csrf)])
+async def forgot(request: Request, db: Db, email: Annotated[str, Form()] = "") -> Response:
+    redis = request.app.state.redis
+    await enforce(redis, FORGOT_PER_ADDRESS, _address(request))
+    await enforce(redis, FORGOT_PER_EMAIL, service.normalize_email(email))
+    await service.request_password_reset(db, email)
+    return RedirectResponse("/auth/forgot?sent=1", status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/reset", response_class=HTMLResponse)
+async def reset_page(request: Request, token: str = "") -> Response:
+    return await _token_page(request, "auth/reset.html", {"token": token, "error": None})
+
+
+@router.post("/reset", dependencies=[Depends(verify_csrf)])
+async def reset(
+    request: Request,
+    db: Db,
+    token: Annotated[str, Form()] = "",
+    password: Annotated[str, Form()] = "",
+) -> Response:
+    try:
+        user = await service.reset_password(db, token, password)
+    except (service.LinkError, service.WeakPasswordError) as error:
+        context: dict[str, object] = {"token": token, "error": str(error) or BAD_LINK}
+        return await _token_page(request, "auth/reset.html", context, 422)
+    redis = request.app.state.redis
+    await delete_user_sessions(redis, user.id)
+    await clear(redis, LOGIN_PER_EMAIL, user.email or "")
+    return RedirectResponse("/auth/login?reset=1", status.HTTP_303_SEE_OTHER)

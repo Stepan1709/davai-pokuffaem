@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Новый пароль{% endblock %}
+{% block content %}
+<h1>Новый пароль</h1>
+<form class="form" method="post" action="/auth/reset" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <label for="password">Новый пароль (не короче 8 символов)</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" required>
+  <button type="submit">Сохранить</button>
+</form>
+<p><a href="/auth/forgot">Получить новую ссылку</a></p>
+{% endblock %}
