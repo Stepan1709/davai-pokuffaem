@@ -3,7 +3,7 @@
 {% block content %}
 <p><a href="/admin">Админка</a></p>
 <h1>Продукты</h1>
-<p><a href="/admin/ingredients/new">Добавить продукт</a></p>
+<p><a href="/admin/ingredients/new">Добавить продукт</a> · <a href="/admin/ingredients/import">Загрузить из файла</a></p>
 <form class="form" method="get" action="/admin/ingredients">
   <label for="q">Название</label>
   <input id="q" name="q" value="{{ q }}">
@@ -11,11 +11,24 @@
   <button type="submit">Найти</button>
 </form>
 <p>Показаны первые {{ limit }}.</p>
+{% if pending and products %}
+<form class="form" method="post" action="/admin/ingredients/verify">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+{% endif %}
 <ul>
   {% for product in products %}
-  <li><a href="/admin/ingredients/{{ product.id }}">{{ product.name }}</a>{% if product.status == "pending" %} (ждёт проверки){% endif %}</li>
+  <li>
+    {% if pending %}<input type="checkbox" name="ids" value="{{ product.id }}" aria-label="выбрать {{ product.name }}">{% endif %}
+    <a href="/admin/ingredients/{{ product.id }}">{{ product.name }}</a>{% if product.status == "pending" %} (ждёт проверки){% endif %}
+    — теги: {{ tags.get(product.id, []) | join(", ") or "нет" }}
+  </li>
   {% else %}
   <li>Ничего не найдено.</li>
   {% endfor %}
 </ul>
+{% if pending and products %}
+  <p>Подтверждая, вы ручаетесь, что все аллергены отмечены.</p>
+  <button type="submit">Подтвердить выбранные</button>
+</form>
+{% endif %}
 {% endblock %}

@@ -11,6 +11,7 @@
     <a href="/">Давай покуфаем!</a>
     <nav class="nav">
       {% if session and session.user_id %}
+      <a href="/ingredients/propose">Предложить продукт</a>
       <form method="post" action="/auth/logout">
         <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
         <button class="link" type="submit">Выйти</button>

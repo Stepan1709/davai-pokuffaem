@@ -22,6 +22,21 @@ docker compose up --build
 docker compose exec web python -m davai_pokuffaem.accounts.set_role you@example.com admin
 ```
 
+## Справочник продуктов
+
+Стартовый набор из 195 базовых продуктов:
+
+    docker compose exec web python -m davai_pokuffaem.ingredients.import_csv --starter
+
+Продукты попадают в очередь на проверку: администратор отмечает аллергены и подтверждает их
+на странице `/admin/ingredients?pending=1`. До этого авторы их не видят. Теги в наборе
+расставлены предварительно.
+
+Свои таблицы загружаются на странице `/admin/ingredients/import`, там же образец CSV.
+
+Пищевая ценность, плотность и вес штуки в стартовом наборе взяты из
+[USDA FoodData Central](https://fdc.nal.usda.gov/), SR Legacy (2018), общественное достояние (CC0).
+
 ## Разработка
 
 Нужен [uv](https://docs.astral.sh/uv/). Тестам нужны PostgreSQL и Redis:
