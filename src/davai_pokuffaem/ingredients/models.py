@@ -6,6 +6,8 @@ from decimal import Decimal
 from sqlalchemy import DateTime, ForeignKey, Index, Numeric, String, UniqueConstraint, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+# The user table must be known wherever products are: they refer to it.
+from davai_pokuffaem.accounts import models as accounts_models  # noqa: F401
 from davai_pokuffaem.core.db import Base
 
 

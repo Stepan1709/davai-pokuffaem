@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.datastructures import FormData
+from starlette.datastructures import FormData, UploadFile
 
 from davai_pokuffaem.accounts.dependencies import require_admin, require_confirmed
 from davai_pokuffaem.accounts.models import User
@@ -14,8 +14,8 @@ from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
-from davai_pokuffaem.ingredients import service
-from davai_pokuffaem.ingredients.models import Ingredient, Tag, Unit
+from davai_pokuffaem.ingredients import import_csv, service
+from davai_pokuffaem.ingredients.models import Ingredient, IngredientTag, Tag, Unit
 from davai_pokuffaem.web.templating import render
 
 PROPOSALS = Rule("proposal-user", site_settings.PROPOSALS_PER_USER, window_seconds=60 * 60)
@@ -79,13 +79,76 @@ async def product_list(request: Request, db: Db, q: str = "", pending: bool = Fa
         # The administrator searches everything, including unchecked products.
         query = query if query.isprintable() else ""
         statement = statement.where(Ingredient.name_normalized.contains(query, autoescape=True))
+    products = list(await db.scalars(statement))
+    tagged = await db.execute(
+        select(IngredientTag.ingredient_id, Tag.name)
+        .join(Tag, Tag.id == IngredientTag.tag_id)
+        .where(IngredientTag.ingredient_id.in_([product.id for product in products]))
+        .order_by(Tag.name)
+    )
+    tags: dict[int, list[str]] = {}
+    for ingredient_id, name in tagged:
+        tags.setdefault(ingredient_id, []).append(name)
     context: dict[str, object] = {
-        "products": list(await db.scalars(statement)),
+        "products": products,
+        "tags": tags,
         "q": q,
         "pending": pending,
         "limit": LIST_SIZE,
     }
     return await render(request, "admin/ingredients.html", context)
+
+
+@admin_router.post("/verify", dependencies=[Depends(verify_csrf)])
+async def verify(request: Request, db: Db, admin: Admin) -> Response:
+    form = await request.form()
+    ids = [str(value) for value in form.getlist("ids")]
+    await service.verify(db, admin.id, [int(i) for i in ids if i.isdecimal() and len(i) < 10])
+    return RedirectResponse("/admin/ingredients?pending=1", status.HTTP_303_SEE_OTHER)
+
+
+async def _import_page(
+    request: Request,
+    report: import_csv.Report | None = None,
+    error: str = "",
+    status_code: int = 200,
+) -> Response:
+    context: dict[str, object] = {
+        "report": report,
+        "summary": import_csv.summary(report) if report else "",
+        "error": error,
+        "columns": import_csv.COLUMNS,
+    }
+    return await render(request, "admin/import.html", context, status_code)
+
+
+@admin_router.get("/import", response_class=HTMLResponse)
+async def import_page(request: Request) -> Response:
+    return await _import_page(request)
+
+
+@admin_router.get("/import/template.csv")
+async def import_template() -> Response:
+    return Response(
+        import_csv.TEMPLATE,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="products.csv"'},
+    )
+
+
+@admin_router.post("/import", dependencies=[Depends(verify_csrf)])
+async def import_file(request: Request, db: Db, admin: Admin) -> Response:
+    form = await request.form()
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        return await _import_page(request, error="Выберите файл.", status_code=422)
+    content = await upload.read(import_csv.MAX_BYTES + 1)
+    verified = _text(form, "verified") == "on"
+    try:
+        report = await import_csv.run(db, admin.id, content, verified=verified)
+    except import_csv.FileError as error:
+        return await _import_page(request, error=str(error), status_code=422)
+    return await _import_page(request, report)
 
 
 async def _product_page(

@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import ColumnElement, case, delete, exists, or_, select
+from sqlalchemy import update as update_rows
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -52,6 +53,8 @@ class ProductData:
 
     name: str = ""
     source: str = ""
+    # The record in an outside database; set when the product is created.
+    source_ref: str = ""
     nutrients: Mapping[str, str] = field(default_factory=dict)
     density: str = ""
     parent: str = ""
@@ -218,6 +221,9 @@ async def _apply(db: AsyncSession, ingredient: Ingredient, data: ProductData) ->
     if data.source not in SOURCES:
         errors["source"] = "Укажите источник КБЖУ."
 
+    if len(data.source_ref) > MAX_NAME_LENGTH or not data.source_ref.isprintable():
+        errors["source_ref"] = "Неверный идентификатор источника."
+
     values: dict[str, Decimal | None] = {}
     for key, _, maximum in NUTRIENTS:
         try:
@@ -306,10 +312,11 @@ async def _flush(db: AsyncSession) -> None:
 
 
 async def create(
-    db: AsyncSession, actor_id: int, data: ProductData, proposed_by: int | None = None
+    db: AsyncSession, actor_id: int | None, data: ProductData, proposed_by: int | None = None
 ) -> int:
     ingredient = Ingredient(synonyms=[], units=[], tags=[], proposed_by=proposed_by)
     await _apply(db, ingredient, data)
+    ingredient.source_ref = data.source_ref or None
     db.add(ingredient)
     await _flush(db)
     if proposed_by is None:
@@ -344,6 +351,25 @@ async def update(
                 "old": {key: before[key] for key in changed},
                 "new": {key: after[key] for key in changed},
             },
+        )
+    await db.commit()
+
+
+async def verify(db: AsyncSession, actor_id: int, ingredient_ids: Sequence[int]) -> None:
+    """Confirm several checked products at once."""
+    checked = await db.scalars(
+        update_rows(Ingredient)
+        .where(Ingredient.id.in_(ingredient_ids), Ingredient.status == PENDING)
+        .values(status=VERIFIED)
+        .returning(Ingredient.id)
+    )
+    for ingredient_id in checked.all():
+        audit.record(
+            db,
+            actor_id,
+            "ingredient.verified",
+            f"ingredient:{ingredient_id}",
+            {"old": PENDING, "new": VERIFIED},
         )
     await db.commit()
 
