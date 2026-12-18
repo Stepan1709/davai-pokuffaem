@@ -72,6 +72,9 @@ def database(settings: Settings, alembic_config: Config) -> Database:
     command.upgrade(alembic_config, "head")
     database = Database(settings.database_url)
     database.fetch('TRUNCATE "user", job, site_setting, audit_log RESTART IDENTITY CASCADE')
+    # Rows the migration seeds stay; rows that tests added do not.
+    database.fetch("DELETE FROM cuisine WHERE id > 16")
+    database.fetch("DELETE FROM dish_type WHERE id > 6")
     return database
 
 

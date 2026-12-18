@@ -9,7 +9,7 @@ from davai_pokuffaem.settings import Settings
 
 from .conftest import Database
 from .forms import csrf_token, logout, register
-from .test_ingredients import as_admin, sign_up, unit_id
+from .test_ingredients import as_admin, post, sign_up, unit_id
 
 pytestmark = pytest.mark.integration
 
@@ -526,3 +526,97 @@ def test_product_used_in_a_recipe_cannot_be_deleted(client: TestClient, database
 
     assert response.status_code == 409 and "рецептах" in response.text
     assert len(database.fetch("SELECT 1 FROM ingredient")) == 1
+
+
+def test_cuisines_and_dish_types_are_tables_with_starting_rows(database: Database) -> None:
+    cuisines = {row["code"] for row in database.fetch("SELECT code FROM cuisine")}
+    dish_types = {row["code"] for row in database.fetch("SELECT code FROM dish_type")}
+
+    assert {"russian", "italian", "georgian"} <= cuisines
+    assert {"breakfast", "lunch", "dessert"} <= dish_types
+
+
+def test_a_row_added_to_the_table_can_be_chosen_at_once(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    database.fetch(
+        "INSERT INTO cuisine (code, name, position) VALUES ('peruvian', 'перуанская', 99)"
+    )
+    data = form(database, [{"name": "Мука", "qty": "200"}], ["Смешать."], cuisine="peruvian")
+
+    _, page = publish(client, database, data)
+
+    assert "перуанская" in client.get(page).text
+    html = client.get(page).text
+    [raw] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    assert json.loads(raw)["recipeCuisine"] == "перуанская"
+
+
+def test_editor_offers_the_rows_of_the_tables(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    database.fetch("INSERT INTO dish_type (code, name, position) VALUES ('soup', 'суп', 99)")
+
+    assert 'value="soup"' in client.get(new_recipe(client)).text
+
+
+def test_administrator_adds_and_renames_cuisines_and_dish_types(
+    client: TestClient, database: Database
+) -> None:
+    as_admin(client, database)
+    page = "/admin/dictionaries"
+
+    added = post(client, f"{page}/cuisines", form_page=page, name="Перуанская")
+    dish = post(client, f"{page}/dish-types", form_page=page, name="Салат")
+
+    assert added.status_code == 303 and dish.status_code == 303
+    [row] = database.fetch("SELECT id, code, name FROM cuisine WHERE name = 'Перуанская'")
+    assert re.fullmatch(r"[a-z0-9-]+", row["code"])
+    assert "Салат" in client.get(page).text
+    renamed = post(client, f"{page}/cuisines/{row['id']}", form_page=page, name="Перу")
+    assert renamed.status_code == 303
+    assert database.fetch(f"SELECT name FROM cuisine WHERE id = {row['id']}")[0]["name"] == "Перу"
+    actions = database.fetch("SELECT action FROM audit_log WHERE action LIKE 'dictionary.%'")
+    assert len(actions) == 3
+
+
+@pytest.mark.parametrize("name", ["", "  ", "русская", "РУССКАЯ", "я" * 41, "а\x00б"])
+def test_bad_or_repeated_names_are_refused(
+    client: TestClient, database: Database, name: str
+) -> None:
+    as_admin(client, database)
+    before = len(database.fetch("SELECT 1 FROM cuisine"))
+
+    response = post(
+        client, "/admin/dictionaries/cuisines", form_page="/admin/dictionaries", name=name
+    )
+
+    assert response.status_code == 422
+    assert len(database.fetch("SELECT 1 FROM cuisine")) == before
+
+
+def test_dictionaries_are_for_administrators(client: TestClient, database: Database) -> None:
+    sign_up(client, database, "ed@example.com", "editor")
+
+    assert client.get("/admin/dictionaries").status_code == 403
+
+
+def test_unknown_dictionary_is_not_found(client: TestClient, database: Database) -> None:
+    as_admin(client, database)
+
+    response = post(client, "/admin/dictionaries/tastes", form_page="/admin/dictionaries", name="x")
+
+    assert response.status_code == 404
+
+
+def test_recipes_stay_when_their_author_deletes_the_account(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    _, page = publish(client, database)
+    logout(client)
+
+    database.fetch('DELETE FROM "user"')
+
+    assert client.get(page).status_code == 200
+    assert database.fetch("SELECT author_id FROM recipe")[0]["author_id"] is None

@@ -29,13 +29,36 @@ PUBLISHED = "published"
 SUPERSEDED = "superseded"
 
 
+class Cuisine(Base):
+    """Cuisines a recipe can belong to; the administrator can add more."""
+
+    __tablename__ = "cuisine"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int]
+
+
+class DishType(Base):
+    __tablename__ = "dish_type"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int]
+
+
 class Recipe(Base):
     __tablename__ = "recipe"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Given when the recipe is first published.
     slug: Mapped[str | None] = mapped_column(String(64), unique=True)
-    author_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"), index=True)
+    # Empty after the author deletes the account: the recipe stays.
+    author_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), index=True
+    )
     single_version: Mapped[bool] = mapped_column(server_default=false())
     hidden: Mapped[bool] = mapped_column(server_default=false())
     # Readers see only this revision.
@@ -95,8 +118,12 @@ class RecipeRevision(Base):
     status: Mapped[str] = mapped_column(String(16))
     title: Mapped[str] = mapped_column(String(100), server_default="")
     description: Mapped[str] = mapped_column(Text, server_default="")
-    cuisine: Mapped[str | None] = mapped_column(String(24))
-    dish_type: Mapped[str | None] = mapped_column(String(16))
+    cuisine_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cuisine.id", ondelete="SET NULL"), index=True
+    )
+    dish_type_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dish_type.id", ondelete="SET NULL"), index=True
+    )
     difficulty: Mapped[str | None] = mapped_column(String(8))
     servings: Mapped[int] = mapped_column(server_default="4")
     active_minutes: Mapped[int | None]

@@ -64,7 +64,11 @@ def _minutes(value: int | None) -> str | None:
 
 
 def _markup(
-    revision: RecipeRevision, lines: list[tuple[str, Decimal | None, str]], stored: Nutrition
+    revision: RecipeRevision,
+    lines: list[tuple[str, Decimal | None, str]],
+    stored: Nutrition,
+    cuisine: str,
+    dish_type: str,
 ) -> str:
     data: dict[str, object] = {
         "@context": "https://schema.org",
@@ -79,10 +83,10 @@ def _markup(
     }
     if revision.description:
         data["description"] = revision.description
-    if revision.cuisine:
-        data["recipeCuisine"] = service.CUISINES[revision.cuisine]
-    if revision.dish_type:
-        data["recipeCategory"] = service.DISH_TYPES[revision.dish_type]
+    if cuisine:
+        data["recipeCuisine"] = cuisine
+    if dish_type:
+        data["recipeCategory"] = dish_type
     if prep := _minutes(revision.active_minutes):
         data["prepTime"] = prep
     if total := _minutes(revision.total_minutes):
@@ -122,6 +126,9 @@ async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page
     )  # fmt: skip
     units = {unit.id: unit.name for unit in await db.scalars(select(Unit))}
 
+    options = await service.choices(db)
+    cuisine = options.name_of("cuisine", revision.cuisine_id)
+    dish_type = options.name_of("dish_type", revision.dish_type_id)
     wanted = servings if servings and 1 <= servings <= service.MAX_SERVINGS else revision.servings
     factor = Decimal(wanted) / revision.servings
     stored = _stored(revision)
@@ -147,8 +154,8 @@ async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page
     return Page(
         title=revision.title,
         description=revision.description,
-        cuisine=service.CUISINES.get(revision.cuisine or "", ""),
-        dish_type=service.DISH_TYPES.get(revision.dish_type or "", ""),
+        cuisine=cuisine,
+        dish_type=dish_type,
         difficulty=service.DIFFICULTIES.get(revision.difficulty or "", ""),
         servings=wanted,
         base_servings=revision.servings,
@@ -162,5 +169,5 @@ async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page
         per_100g=stored.per_100g(),
         whole=stored.total.times(factor).rounded(),
         missing=stored.missing,
-        markup=_markup(revision, plain, stored),
+        markup=_markup(revision, plain, stored, cuisine, dish_type),
     )

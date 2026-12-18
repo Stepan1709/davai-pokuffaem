@@ -9,14 +9,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData
 
-from davai_pokuffaem.accounts.dependencies import require_confirmed
+from davai_pokuffaem.accounts.dependencies import require_admin, require_confirmed
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.ingredients.models import Unit
-from davai_pokuffaem.recipes import page, service
+from davai_pokuffaem.recipes import dictionaries, page, service
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
 from davai_pokuffaem.web.templating import render, templates
@@ -28,6 +28,7 @@ templates.env.filters["num"] = page.number
 
 router = APIRouter(prefix="/my/recipes", dependencies=[Depends(require_confirmed)])
 public = APIRouter()
+admin_router = APIRouter(prefix="/admin/dictionaries", dependencies=[Depends(require_admin)])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Author = Annotated[User, Depends(require_confirmed)]
@@ -85,14 +86,15 @@ async def _editor(
     errors: dict[str, str],
     status_code: int = 200,
 ) -> Response:
+    options = await service.choices(db)
     context: dict[str, object] = {
         "recipe_id": recipe_id,
         "values": data,
         "errors": errors,
         "saved": "saved" in request.query_params,
         "units": list(await db.scalars(select(Unit).order_by(Unit.id))),
-        "cuisines": service.CUISINES,
-        "dish_types": service.DISH_TYPES,
+        "cuisines": options.names("cuisine"),
+        "dish_types": options.names("dish_type"),
         "difficulties": service.DIFFICULTIES,
     }
     return await render(request, "recipes/edit.html", context, status_code)
@@ -163,3 +165,59 @@ async def recipe_page(request: Request, db: Db, slug: str, servings: str = "") -
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return await render(request, "recipes/page.html", {"recipe": found})
+
+
+async def _dictionaries(
+    request: Request, db: AsyncSession, error: str = "", status_code: int = 200
+) -> Response:
+    context: dict[str, object] = {
+        "error": error,
+        "titles": dictionaries.TITLES,
+        "lists": {kind: await dictionaries.rows(db, kind) for kind in dictionaries.KINDS},
+    }
+    return await render(request, "admin/dictionaries.html", context, status_code)
+
+
+def _kind(kind: str) -> str:
+    if kind not in dictionaries.KINDS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return kind
+
+
+@admin_router.get("", response_class=HTMLResponse)
+async def dictionaries_page(request: Request, db: Db) -> Response:
+    return await _dictionaries(request, db)
+
+
+@admin_router.post("/{kind}", dependencies=[Depends(verify_csrf)])
+async def add_row(
+    request: Request, db: Db, admin: Annotated[User, Depends(require_admin)], kind: str
+) -> Response:
+    form = await request.form()
+    admin_id = admin.id
+    try:
+        await dictionaries.add(db, admin_id, _kind(kind), _field(form, "name"))
+    except dictionaries.NameError_ as error:
+        await db.rollback()
+        return await _dictionaries(request, db, error.message, 422)
+    return RedirectResponse("/admin/dictionaries", status.HTTP_303_SEE_OTHER)
+
+
+@admin_router.post("/{kind}/{row_id}", dependencies=[Depends(verify_csrf)])
+async def rename_row(
+    request: Request,
+    db: Db,
+    admin: Annotated[User, Depends(require_admin)],
+    kind: str,
+    row_id: int,
+) -> Response:
+    form = await request.form()
+    admin_id = admin.id
+    try:
+        found = await dictionaries.rename(db, admin_id, _kind(kind), row_id, _field(form, "name"))
+    except dictionaries.NameError_ as error:
+        await db.rollback()
+        return await _dictionaries(request, db, error.message, 422)
+    if not found:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return RedirectResponse("/admin/dictionaries", status.HTTP_303_SEE_OTHER)

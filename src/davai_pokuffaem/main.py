@@ -54,6 +54,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ingredient_routes.admin_router)
     app.include_router(recipe_routes.router)
     app.include_router(recipe_routes.public)
+    app.include_router(recipe_routes.admin_router)
     add_error_handlers(app)
     app.add_middleware(RequestLogMiddleware)
     return app

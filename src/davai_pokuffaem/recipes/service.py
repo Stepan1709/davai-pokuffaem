@@ -17,6 +17,8 @@ from davai_pokuffaem.recipes.models import (
     DRAFT,
     PUBLISHED,
     SUPERSEDED,
+    Cuisine,
+    DishType,
     Recipe,
     RecipeIngredient,
     RecipeRevision,
@@ -24,32 +26,6 @@ from davai_pokuffaem.recipes.models import (
 )
 from davai_pokuffaem.recipes.slug import make_slug
 
-CUISINES = {
-    "russian": "русская",
-    "italian": "итальянская",
-    "french": "французская",
-    "georgian": "грузинская",
-    "japanese": "японская",
-    "chinese": "китайская",
-    "korean": "корейская",
-    "thai": "тайская",
-    "indian": "индийская",
-    "mexican": "мексиканская",
-    "american": "американская",
-    "mediterranean": "средиземноморская",
-    "german": "немецкая",
-    "turkish": "турецкая",
-    "uzbek": "узбекская",
-    "other": "другая",
-}
-DISH_TYPES = {
-    "breakfast": "завтрак",
-    "lunch": "обед",
-    "dinner": "ужин",
-    "snack": "перекус",
-    "dessert": "десерт",
-    "drink": "напиток",
-}
 DIFFICULTIES = {"easy": "легко", "medium": "средне", "hard": "сложно"}
 MAX_TITLE = 100
 MAX_TEXT = 2000
@@ -60,6 +36,35 @@ MAX_SERVINGS = 100
 MAX_MINUTES = 7 * 24 * 60
 MAX_QUANTITY = Decimal(100_000)
 MAX_WEIGHT = Decimal(1_000_000)
+
+
+@dataclass
+class Choices:
+    """Cuisines and dish types as the tables hold them."""
+
+    cuisines: dict[str, tuple[int, str]]
+    dish_types: dict[str, tuple[int, str]]
+
+    def names(self, kind: str) -> dict[str, str]:
+        rows = self.cuisines if kind == "cuisine" else self.dish_types
+        return {code: name for code, (_, name) in rows.items()}
+
+    def code_of(self, kind: str, row_id: int | None) -> str:
+        rows = self.cuisines if kind == "cuisine" else self.dish_types
+        return next((code for code, (i, _) in rows.items() if i == row_id), "")
+
+    def name_of(self, kind: str, row_id: int | None) -> str:
+        rows = self.cuisines if kind == "cuisine" else self.dish_types
+        return next((name for i, name in rows.values() if i == row_id), "")
+
+
+async def choices(db: AsyncSession) -> Choices:
+    cuisines = await db.scalars(select(Cuisine).order_by(Cuisine.position, Cuisine.id))
+    dish_types = await db.scalars(select(DishType).order_by(DishType.position, DishType.id))
+    return Choices(
+        {row.code: (row.id, row.name) for row in cuisines},
+        {row.code: (row.id, row.name) for row in dish_types},
+    )
 
 
 class RecipeError(Exception):
@@ -133,10 +138,13 @@ def _amount(text: str, high: Decimal) -> Decimal | None:
     return value
 
 
-def _choice(value: str, allowed: dict[str, str], errors: dict[str, str], key: str) -> str | None:
+def _choice(
+    value: str, allowed: dict[str, tuple[int, str]], errors: dict[str, str], key: str
+) -> int | None:
     if value and value not in allowed:
         errors[key] = "Выберите вариант из списка."
-    return value or None
+        return None
+    return allowed[value][0] if value else None
 
 
 def _parse_key(text: str, used: set[uuid.UUID]) -> uuid.UUID:
@@ -205,8 +213,8 @@ async def revise(db: AsyncSession, recipe: Recipe) -> None:
             for name in (
                 "title",
                 "description",
-                "cuisine",
-                "dish_type",
+                "cuisine_id",
+                "dish_type_id",
                 "difficulty",
                 "servings",
                 "active_minutes",
@@ -252,11 +260,12 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
             )
         )
     }
+    options = await choices(db)
     return RecipeData(
         title=revision.title,
         description=revision.description,
-        cuisine=revision.cuisine or "",
-        dish_type=revision.dish_type or "",
+        cuisine=options.code_of("cuisine", revision.cuisine_id),
+        dish_type=options.code_of("dish_type", revision.dish_type_id),
         difficulty=revision.difficulty or "",
         servings=str(revision.servings),
         active_minutes=str(revision.active_minutes or ""),
@@ -305,9 +314,12 @@ async def save(
     description = _text(data.description, MAX_TEXT, lines=True)
     if description is None:
         errors["description"] = f"Описание не длиннее {MAX_TEXT} символов."
-    fields["cuisine"] = _choice(data.cuisine, CUISINES, errors, "cuisine")
-    fields["dish_type"] = _choice(data.dish_type, DISH_TYPES, errors, "dish_type")
-    fields["difficulty"] = _choice(data.difficulty, DIFFICULTIES, errors, "difficulty")
+    options = await choices(db)
+    fields["cuisine_id"] = _choice(data.cuisine, options.cuisines, errors, "cuisine")
+    fields["dish_type_id"] = _choice(data.dish_type, options.dish_types, errors, "dish_type")
+    if data.difficulty and data.difficulty not in DIFFICULTIES:
+        errors["difficulty"] = "Выберите вариант из списка."
+    fields["difficulty"] = data.difficulty or None
     for key, label, high in (
         ("servings", "Число порций: целое от 1 до", MAX_SERVINGS),
         ("active_minutes", "Время: целое число минут не больше", MAX_MINUTES),
