@@ -58,6 +58,30 @@
     <input id="ing_group_{{ i }}" name="ing_group_{{ i }}" value="{{ line.group }}">
     <label class="check"><input type="checkbox" name="ing_optional_{{ i }}"{% if line.optional %} checked{% endif %}> по желанию</label>
     {% if errors["ing_" ~ i] %}<p class="error">{{ errors["ing_" ~ i] }}</p>{% endif %}
+    <div class="subs" data-row="{{ i }}"{% if not line.conflicts and not line.subs %} hidden{% endif %}>
+      <p>Продукт подходит не всем. Можно предложить замену для вариантов ниже. Можно пропустить.</p>
+      {% for kind, kind_name in kinds.items() %}
+      {% set sub = line.subs.get(kind) %}
+      {% set shown = kind in line.conflicts or (sub and (sub.name or sub.remove)) %}
+      <fieldset class="sub" data-kind="{{ kind }}"{% if not shown %} hidden{% endif %}>
+        <legend>{{ kind_name }}: заменить на</legend>
+        <label for="sub_{{ i }}_{{ kind }}_name">Продукт</label>
+        <input id="sub_{{ i }}_{{ kind }}_name" class="product" name="sub_{{ i }}_{{ kind }}_name" list="products" autocomplete="off" value="{{ sub.name if sub else '' }}">
+        <label for="sub_{{ i }}_{{ kind }}_qty">Количество (пусто: как в рецепте)</label>
+        <input id="sub_{{ i }}_{{ kind }}_qty" name="sub_{{ i }}_{{ kind }}_qty" inputmode="decimal" value="{{ sub.quantity if sub else '' }}">
+        <select name="sub_{{ i }}_{{ kind }}_unit" aria-label="Единица замены">
+          {% for unit in units %}<option value="{{ unit.id }}"{% if sub and sub.unit_id == unit.id or ((not sub or sub.unit_id is none) and unit.code == "g") %} selected{% endif %}>{{ unit.name }}</option>{% endfor %}
+        </select>
+        <label class="check"><input type="checkbox" name="sub_{{ i }}_{{ kind }}_remove"{% if sub and sub.remove %} checked{% endif %}> просто убрать</label>
+        {% if sub and sub.awaiting %}
+        <p class="error">Состав строки изменился: подтвердите замену, иначе она не будет показана.</p>
+        <label class="check"><input type="checkbox" name="sub_{{ i }}_{{ kind }}_ok"> подтверждаю замену</label>
+        {% endif %}
+        {% if sub and sub.pending %}<p>Продукт замены ещё не проверен администратором: вариант появится после проверки.</p>{% endif %}
+        {% if errors["sub_" ~ i ~ "_" ~ kind] %}<p class="error">{{ errors["sub_" ~ i ~ "_" ~ kind] }}</p>{% endif %}
+      </fieldset>
+      {% endfor %}
+    </div>
   </fieldset>
   {% endfor %}
 

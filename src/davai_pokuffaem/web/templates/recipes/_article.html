@@ -1,5 +1,6 @@
 <article class="recipe">
   <h1>{{ recipe.title }}</h1>
+  {% if recipe.sporty %}<p><strong>Спортивный</strong>: мало калорий и углеводов, много белка.</p>{% endif %}
   <p class="meta">
     {% if recipe.dish_type %}{{ recipe.dish_type }} · {% endif %}
     {% if recipe.cuisine %}{{ recipe.cuisine }} кухня · {% endif %}
@@ -58,6 +59,17 @@
       <tr><th>Всё блюдо ({{ recipe.servings }} порц.)</th><td>{{ recipe.whole.kcal | num }}</td><td>{{ recipe.whole.protein | num }}</td><td>{{ recipe.whole.fat | num }}</td><td>{{ recipe.whole.carbs | num }}</td></tr>
     </tbody>
   </table>
+
+  {% if recipe.variants %}
+  <h2>Варианты</h2>
+  {% for variant in recipe.variants %}
+  <h3>{{ variant.name }}</h3>
+  <ul>
+    {% for change in variant.changes %}<li>{{ change }}</li>{% endfor %}
+  </ul>
+  <p>На порцию: {{ variant.per_serving.kcal | num }} ккал, белки {{ variant.per_serving.protein | num }} г, жиры {{ variant.per_serving.fat | num }} г, углеводы {{ variant.per_serving.carbs | num }} г.{% if variant.missing %} КБЖУ неполное: нет данных по {{ variant.missing | join(", ") }}.{% endif %}</p>
+  {% endfor %}
+  {% endif %}
 
   {% if recipe.description %}
   <h2>О блюде</h2>

@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.grams import UnknownConversionError
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
-from davai_pokuffaem.recipes import nutrition, photos, words
+from davai_pokuffaem.recipes import nutrition, photos, substitutions, variants, words
 from davai_pokuffaem.recipes.models import (
     DRAFT,
     EDITABLE,
@@ -26,6 +26,7 @@ from davai_pokuffaem.recipes.models import (
     RecipePhoto,
     RecipeRevision,
     RecipeStep,
+    Substitution,
 )
 from davai_pokuffaem.recipes.slug import make_slug
 
@@ -85,6 +86,10 @@ class LineData:
     group: str = ""
     optional: bool = False
     key: str = ""
+    # Replacements typed for this line, by kind of variant.
+    subs: dict[str, substitutions.SubData] = field(default_factory=dict)
+    # Kinds of variant that the product of this line breaks: the editor offers replacements.
+    conflicts: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -245,6 +250,8 @@ async def revise(db: AsyncSession, recipe: Recipe) -> None:
                 "carbs_total",
                 "weight_g",
                 "nutrition_missing",
+                "sporty",
+                "variants",
             )
         },
         ingredients=[
@@ -275,6 +282,8 @@ async def revise(db: AsyncSession, recipe: Recipe) -> None:
         ],
     )
     db.add(draft)
+    await db.flush()
+    await substitutions.copy_to(db, source.id, draft.id)
     await db.commit()
 
 
@@ -289,6 +298,7 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
         )
     }
     options = await choices(db)
+    typed = await _typed_subs(db, revision)
     return RecipeData(
         title=revision.title,
         description=revision.description,
@@ -307,6 +317,7 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
                 group=line.group_name,
                 optional=line.optional,
                 key=str(line.line_key),
+                subs=typed.get(line.line_key, {}),
             )
             for line in revision.ingredients
         ],
@@ -320,6 +331,54 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
         ],
         photos=[photo.key for photo in revision.photos],
     )
+
+
+async def _typed_subs(
+    db: AsyncSession, revision: RecipeRevision
+) -> dict[uuid.UUID, dict[str, substitutions.SubData]]:
+    """The author's replacements as the form shows them."""
+    stored = list(
+        await db.scalars(
+            select(Substitution).where(
+                Substitution.revision_id == revision.id, Substitution.origin == variants.AUTHOR
+            )
+        )
+    )
+    names = {
+        i: name
+        for i, name in await db.execute(
+            select(Ingredient.id, Ingredient.name).where(
+                Ingredient.id.in_([x.ingredient_id for x in stored if x.ingredient_id])
+            )
+        )
+    }
+    by_key = {line.line_key: line for line in revision.ingredients}
+    found: dict[uuid.UUID, dict[str, substitutions.SubData]] = {}
+    for sub in stored:
+        line = by_key.get(sub.line_key)
+        if line is None:
+            continue
+        own_amount = sub.ingredient_id is not None and sub.grams != line.grams
+        found.setdefault(sub.line_key, {})[sub.kind] = substitutions.SubData(
+            name=names.get(sub.ingredient_id, "") if sub.ingredient_id else "",
+            quantity=products.show(sub.quantity) if own_amount else "",
+            unit_id=sub.unit_id if own_amount else None,
+            remove=sub.ingredient_id is None,
+            awaiting=sub.status == variants.AWAITING_AUTHOR,
+            pending=sub.status == variants.PENDING,
+        )
+    return found
+
+
+async def mark_conflicts(db: AsyncSession, data: RecipeData, user_id: int) -> None:
+    """Note on each line which kinds of variant its product breaks, to offer a replacement."""
+    forbidden = await substitutions.bans(db)
+    for line in data.lines:
+        product = await products.find(db, line.name, user_id) if line.name.strip() else None
+        tags = (await substitutions.tags_of(db, [product.id])) if product else {}
+        line.conflicts = (
+            variants.conflicts(tags.get(product.id, frozenset()), forbidden) if product else []
+        )
 
 
 def with_blank_rows(data: RecipeData, lines: int = 3, steps: int = 2) -> RecipeData:
@@ -372,6 +431,7 @@ async def save(
     lines: list[RecipeIngredient] = []
     counted: list[nutrition.Line] = []
     used: set[uuid.UUID] = set()
+    built: list[substitutions.Built] = []
     for row, line in enumerate(data.lines):
         if not line.name.strip() and not line.quantity.strip():
             continue
@@ -410,18 +470,18 @@ async def save(
                     "выберите граммы, миллилитры или другую единицу."
                 )
                 continue
-        lines.append(
-            RecipeIngredient(
-                line_key=_parse_key(line.key, used),
-                position=len(lines),
-                group_name=group,
-                ingredient_id=product.id,
-                quantity=quantity,
-                unit_id=unit.id if quantity is not None and unit else None,
-                grams=grams,
-                optional=line.optional,
-            )
+        made = RecipeIngredient(
+            line_key=_parse_key(line.key, used),
+            position=len(lines),
+            group_name=group,
+            ingredient_id=product.id,
+            quantity=quantity,
+            unit_id=unit.id if quantity is not None and unit else None,
+            grams=grams,
+            optional=line.optional,
         )
+        lines.append(made)
+        built.append(substitutions.Built(row, made, product))
         counted.append(
             nutrition.Line(
                 product.name,
@@ -465,6 +525,17 @@ async def save(
     if len(chosen) > MAX_PHOTOS:
         errors["photos"] = f"Фото блюда: не больше {MAX_PHOTOS}."
 
+    swaps = await substitutions.prepare(
+        db,
+        revision.id,
+        built,
+        {row: line.subs for row, line in enumerate(data.lines)},
+        author_id,
+        units,
+        _amount,
+        MAX_QUANTITY,
+        errors,
+    )
     if errors:
         raise RecipeError(errors)
 
@@ -481,6 +552,11 @@ async def save(
     revision.carbs_total = result.total.carbs
     revision.weight_g = result.weight if result.weight > 0 else None
     revision.nutrition_missing = list(result.missing)
+    revision.sporty = variants.is_sporty(
+        result.per_100g(), result.missing, await substitutions.sporty_limits(db)
+    )
+    revision.variants = await substitutions.summarize(db, built, swaps, weight)
+    await substitutions.replace_all(db, revision.id, swaps)
     revision.ingredients = lines
     revision.steps = steps
     revision.photos = [
