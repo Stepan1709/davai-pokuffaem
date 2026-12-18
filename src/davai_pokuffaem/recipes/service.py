@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.grams import UnknownConversionError
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
-from davai_pokuffaem.recipes import nutrition, words
+from davai_pokuffaem.recipes import nutrition, photos, words
 from davai_pokuffaem.recipes.models import (
     DRAFT,
     EDITABLE,
@@ -23,6 +23,7 @@ from davai_pokuffaem.recipes.models import (
     DishType,
     Recipe,
     RecipeIngredient,
+    RecipePhoto,
     RecipeRevision,
     RecipeStep,
 )
@@ -30,6 +31,7 @@ from davai_pokuffaem.recipes.slug import make_slug
 
 DIFFICULTIES = {"easy": "легко", "medium": "средне", "hard": "сложно"}
 MAX_TITLE = 100
+MAX_PHOTOS = 6
 MAX_TEXT = 2000
 MAX_GROUP = 50
 MAX_LINES = 60
@@ -89,6 +91,7 @@ class LineData:
 class StepData:
     text: str = ""
     minutes: str = ""
+    photo_key: str = ""
 
 
 @dataclass
@@ -106,6 +109,10 @@ class RecipeData:
     finished_weight: str = ""
     lines: list[LineData] = field(default_factory=list)
     steps: list[StepData] = field(default_factory=list)
+    # Keys of the dish photos to keep, in order.
+    photos: list[str] = field(default_factory=list)
+    # Photos uploaded with this request and not saved yet: key and size.
+    fresh: dict[str, tuple[int, int]] = field(default_factory=dict)
 
 
 def _text(value: str, limit: int, *, lines: bool = False) -> str | None:
@@ -164,7 +171,11 @@ async def load_revision(db: AsyncSession, revision_id: int) -> RecipeRevision | 
     return await db.scalar(
         select(RecipeRevision)
         .where(RecipeRevision.id == revision_id)
-        .options(selectinload(RecipeRevision.ingredients), selectinload(RecipeRevision.steps))
+        .options(
+            selectinload(RecipeRevision.ingredients),
+            selectinload(RecipeRevision.steps),
+            selectinload(RecipeRevision.photos),
+        )
         .execution_options(populate_existing=True)
     )
 
@@ -250,8 +261,17 @@ async def revise(db: AsyncSession, recipe: Recipe) -> None:
             for line in source.ingredients
         ],
         steps=[
-            RecipeStep(position=s.position, text=s.text, timer_seconds=s.timer_seconds)
+            RecipeStep(
+                position=s.position,
+                text=s.text,
+                timer_seconds=s.timer_seconds,
+                photo_key=s.photo_key,
+            )
             for s in source.steps
+        ],
+        photos=[
+            RecipePhoto(position=p.position, key=p.key, width=p.width, height=p.height)
+            for p in source.photos
         ],
     )
     db.add(draft)
@@ -294,9 +314,11 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
             StepData(
                 text=step.text,
                 minutes=str(step.timer_seconds // 60) if step.timer_seconds else "",
+                photo_key=step.photo_key or "",
             )
             for step in revision.steps
         ],
+        photos=[photo.key for photo in revision.photos],
     )
 
 
@@ -344,6 +366,8 @@ async def save(
     except ValueError:
         errors["finished_weight"] = "Вес готового блюда: число граммов больше нуля или пусто."
 
+    # Only photos of this recipe or just uploaded; a key from a form is not trusted.
+    allowed = await photos.known(db, revision.recipe_id) | data.fresh
     units = {unit.id: unit for unit in await db.scalars(select(Unit))}
     lines: list[RecipeIngredient] = []
     counted: list[nutrition.Line] = []
@@ -430,9 +454,16 @@ async def save(
             break
         steps.append(
             RecipeStep(
-                position=len(steps), text=text, timer_seconds=minutes * 60 if minutes else None
+                position=len(steps),
+                text=text,
+                timer_seconds=minutes * 60 if minutes else None,
+                photo_key=step.photo_key if step.photo_key in allowed else None,
             )
         )
+
+    chosen = list(dict.fromkeys(key for key in data.photos if allowed.get(key, (0, 0))[0] > 0))
+    if len(chosen) > MAX_PHOTOS:
+        errors["photos"] = f"Фото блюда: не больше {MAX_PHOTOS}."
 
     if errors:
         raise RecipeError(errors)
@@ -452,6 +483,10 @@ async def save(
     revision.nutrition_missing = list(result.missing)
     revision.ingredients = lines
     revision.steps = steps
+    revision.photos = [
+        RecipePhoto(position=i, key=key, width=allowed[key][0], height=allowed[key][1])
+        for i, key in enumerate(chosen)
+    ]
     # A hint stays only while the word it points at is still in the text.
     revision.typos = words.trusted(words.texts(revision), revision.typos)
     await db.commit()

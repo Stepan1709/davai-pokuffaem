@@ -102,6 +102,23 @@ class RecipeStep(Base):
     position: Mapped[int]
     text: Mapped[str] = mapped_column(Text)
     timer_seconds: Mapped[int | None]
+    # The key of the photo of this step, see recipes.photos.
+    photo_key: Mapped[str | None] = mapped_column(String(22), index=True)
+
+
+class RecipePhoto(Base):
+    """A photo of the dish. Revisions share keys: a file is deleted when no revision uses it."""
+
+    __tablename__ = "recipe_photo"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(
+        ForeignKey("recipe_revision.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int]
+    key: Mapped[str] = mapped_column(String(22), index=True)
+    width: Mapped[int]
+    height: Mapped[int]
 
 
 class RecipeRevision(Base):
@@ -163,4 +180,7 @@ class RecipeRevision(Base):
     )
     steps: Mapped[list[RecipeStep]] = relationship(
         lazy="raise", cascade="all, delete-orphan", order_by=RecipeStep.position
+    )
+    photos: Mapped[list[RecipePhoto]] = relationship(
+        lazy="raise", cascade="all, delete-orphan", order_by=RecipePhoto.position
     )

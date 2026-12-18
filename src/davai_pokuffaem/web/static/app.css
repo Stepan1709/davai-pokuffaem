@@ -36,3 +36,6 @@ fieldset { display: flex; flex-direction: column; gap: 0.5rem; }
 .typo { color: #8a4b00; }
 mark { background: #ffe58a; }
 li.unread { font-weight: bold; }
+
+.photos img, .steps img, .thumb { max-width: 100%; height: auto; }
+.thumb { max-width: 160px; }

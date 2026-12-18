@@ -42,7 +42,7 @@ def settings() -> Settings:
     redis_server, _, _ = Settings().redis_url.get_secret_value().rpartition("/")
     os.environ["REDIS_URL"] = f"{redis_server}/{TEST_REDIS_DB}"
     # The fake AI is the one the tests talk to; tests of the switched-off AI make their own.
-    return Settings(app_env="test", ai_provider="fake")
+    return Settings(app_env="test", ai_provider="fake", storage="memory")
 
 
 @pytest.fixture(scope="session")
