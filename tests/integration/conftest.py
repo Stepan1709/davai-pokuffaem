@@ -13,6 +13,7 @@ from redis import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from davai_pokuffaem import worker
+from davai_pokuffaem.catalog import index
 from davai_pokuffaem.core import queue
 from davai_pokuffaem.main import create_app
 from davai_pokuffaem.settings import Settings
@@ -80,6 +81,20 @@ class Database:
 
         asyncio.run(drain())
 
+    def reindex(self) -> None:
+        """Rebuild the search table of every published recipe."""
+
+        async def run() -> None:
+            engine = create_async_engine(self.settings.database_url.get_secret_value())
+            try:
+                async with async_sessionmaker(engine)() as db:
+                    await index.reindex(db, None)
+                    await db.commit()
+            finally:
+                await engine.dispose()
+
+        asyncio.run(run())
+
     def fetch(self, sql: str) -> list[asyncpg.Record]:
         # In its own thread, so that async scenarios can call it too.
         with ThreadPoolExecutor(1) as pool:
@@ -90,7 +105,9 @@ class Database:
 def database(settings: Settings, alembic_config: Config) -> Database:
     command.upgrade(alembic_config, "head")
     database = Database(settings)
-    database.fetch('TRUNCATE "user", job, site_setting, audit_log RESTART IDENTITY CASCADE')
+    database.fetch(
+        'TRUNCATE "user", job, site_setting, audit_log, search_lexeme RESTART IDENTITY CASCADE'
+    )
     # Rows the migration seeds stay; rows that tests added do not.
     database.fetch("DELETE FROM cuisine WHERE id > 16")
     database.fetch("DELETE FROM dish_type WHERE id > 6")
