@@ -1,0 +1,166 @@
+"""The public page of a recipe and its schema.org markup."""
+
+import json
+from dataclasses import dataclass
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from davai_pokuffaem.ingredients.models import Ingredient, Unit
+from davai_pokuffaem.recipes import service
+from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
+from davai_pokuffaem.recipes.nutrition import Facts, Nutrition
+
+TWO = Decimal("0.01")
+
+
+def number(value: Decimal, *, comma: bool = True) -> str:
+    """Up to two decimals, without trailing zeros: 200, 0,5."""
+    text = f"{value.quantize(TWO).normalize():f}"
+    return text.replace(".", ",") if comma else text
+
+
+@dataclass
+class PageLine:
+    name: str
+    quantity: str
+    unit: str
+    grams: str
+    group: str
+    optional: bool
+    to_taste: bool
+
+
+@dataclass
+class Page:
+    title: str
+    description: str
+    cuisine: str
+    dish_type: str
+    difficulty: str
+    servings: int
+    base_servings: int
+    active_minutes: int | None
+    total_minutes: int | None
+    lines: list[PageLine]
+    steps: list[tuple[str, int | None]]
+    per_serving: Facts
+    per_100g: Facts | None
+    whole: Facts
+    missing: tuple[str, ...]
+    markup: str
+
+
+def _stored(revision: RecipeRevision) -> Nutrition:
+    total = Facts(
+        revision.kcal_total, revision.protein_total, revision.fat_total, revision.carbs_total
+    )
+    return Nutrition(total, revision.weight_g or Decimal(0), tuple(revision.nutrition_missing))
+
+
+def _minutes(value: int | None) -> str | None:
+    return f"PT{value}M" if value else None
+
+
+def _markup(
+    revision: RecipeRevision, lines: list[tuple[str, Decimal | None, str]], stored: Nutrition
+) -> str:
+    data: dict[str, object] = {
+        "@context": "https://schema.org",
+        "@type": "Recipe",
+        "name": revision.title,
+        "recipeYield": str(revision.servings),
+        "recipeIngredient": [
+            f"{name}, {number(quantity, comma=False)} {unit}" if quantity else f"{name}, по вкусу"
+            for name, quantity, unit in lines
+        ],
+        "recipeInstructions": [{"@type": "HowToStep", "text": s.text} for s in revision.steps],
+    }
+    if revision.description:
+        data["description"] = revision.description
+    if revision.cuisine:
+        data["recipeCuisine"] = service.CUISINES[revision.cuisine]
+    if revision.dish_type:
+        data["recipeCategory"] = service.DISH_TYPES[revision.dish_type]
+    if prep := _minutes(revision.active_minutes):
+        data["prepTime"] = prep
+    if total := _minutes(revision.total_minutes):
+        data["totalTime"] = total
+    if not stored.missing and stored.total.kcal > 0:
+        serving = stored.per_serving(revision.servings)
+        data["nutrition"] = {
+            "@type": "NutritionInformation",
+            "servingSize": "1 порция",
+            "calories": f"{number(serving.kcal, comma=False)} kcal",
+            "proteinContent": f"{number(serving.protein, comma=False)} g",
+            "fatContent": f"{number(serving.fat, comma=False)} g",
+            "carbohydrateContent": f"{number(serving.carbs, comma=False)} g",
+        }
+    # "<" cannot close the script tag when it is written as an escape.
+    return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+
+
+async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page | None:
+    """What a guest sees: the published revision of a visible recipe, nothing else."""
+    recipe = await db.scalar(
+        select(Recipe).where(
+            Recipe.slug == slug,
+            Recipe.hidden.is_(False),
+            Recipe.published_revision_id.is_not(None),
+        )
+    )
+    if recipe is None or recipe.published_revision_id is None:
+        return None
+    revision = await service.load_revision(db, recipe.published_revision_id)
+    if revision is None:
+        return None
+    names = dict(
+        (await db.execute(select(Ingredient.id, Ingredient.name).where(
+            Ingredient.id.in_([line.ingredient_id for line in revision.ingredients])
+        ))).all()
+    )  # fmt: skip
+    units = {unit.id: unit.name for unit in await db.scalars(select(Unit))}
+
+    wanted = servings if servings and 1 <= servings <= service.MAX_SERVINGS else revision.servings
+    factor = Decimal(wanted) / revision.servings
+    stored = _stored(revision)
+    lines = []
+    plain: list[tuple[str, Decimal | None, str]] = []
+    for line in revision.ingredients:
+        unit = units.get(line.unit_id, "") if line.unit_id else ""
+        name = names[line.ingredient_id]
+        plain.append((name, line.quantity, unit))
+        scaled = line.quantity * factor if line.quantity is not None else None
+        grams = line.grams * factor if line.grams is not None else None
+        lines.append(
+            PageLine(
+                name=name,
+                quantity=number(scaled) if scaled is not None else "",
+                unit=unit,
+                grams=number(grams) if grams is not None and unit != "г" else "",
+                group=line.group_name,
+                optional=line.optional,
+                to_taste=line.quantity is None,
+            )
+        )
+    return Page(
+        title=revision.title,
+        description=revision.description,
+        cuisine=service.CUISINES.get(revision.cuisine or "", ""),
+        dish_type=service.DISH_TYPES.get(revision.dish_type or "", ""),
+        difficulty=service.DIFFICULTIES.get(revision.difficulty or "", ""),
+        servings=wanted,
+        base_servings=revision.servings,
+        active_minutes=revision.active_minutes,
+        total_minutes=revision.total_minutes,
+        lines=lines,
+        steps=[
+            (s.text, s.timer_seconds // 60 if s.timer_seconds else None) for s in revision.steps
+        ],
+        per_serving=stored.per_serving(revision.servings),
+        per_100g=stored.per_100g(),
+        whole=stored.total.times(factor).rounded(),
+        missing=stored.missing,
+        markup=_markup(revision, plain, stored),
+    )

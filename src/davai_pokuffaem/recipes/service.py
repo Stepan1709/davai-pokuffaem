@@ -1,0 +1,532 @@
+"""Writing recipes: drafts, checks, publication. Knows nothing about HTTP."""
+
+import uuid
+from dataclasses import dataclass, field, replace
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from davai_pokuffaem.ingredients import service as products
+from davai_pokuffaem.ingredients.grams import UnknownConversionError
+from davai_pokuffaem.ingredients.models import Ingredient, Unit
+from davai_pokuffaem.recipes import nutrition
+from davai_pokuffaem.recipes.models import (
+    DRAFT,
+    PUBLISHED,
+    SUPERSEDED,
+    Recipe,
+    RecipeIngredient,
+    RecipeRevision,
+    RecipeStep,
+)
+from davai_pokuffaem.recipes.slug import make_slug
+
+CUISINES = {
+    "russian": "русская",
+    "italian": "итальянская",
+    "french": "французская",
+    "georgian": "грузинская",
+    "japanese": "японская",
+    "chinese": "китайская",
+    "korean": "корейская",
+    "thai": "тайская",
+    "indian": "индийская",
+    "mexican": "мексиканская",
+    "american": "американская",
+    "mediterranean": "средиземноморская",
+    "german": "немецкая",
+    "turkish": "турецкая",
+    "uzbek": "узбекская",
+    "other": "другая",
+}
+DISH_TYPES = {
+    "breakfast": "завтрак",
+    "lunch": "обед",
+    "dinner": "ужин",
+    "snack": "перекус",
+    "dessert": "десерт",
+    "drink": "напиток",
+}
+DIFFICULTIES = {"easy": "легко", "medium": "средне", "hard": "сложно"}
+MAX_TITLE = 100
+MAX_TEXT = 2000
+MAX_GROUP = 50
+MAX_LINES = 60
+MAX_STEPS = 50
+MAX_SERVINGS = 100
+MAX_MINUTES = 7 * 24 * 60
+MAX_QUANTITY = Decimal(100_000)
+MAX_WEIGHT = Decimal(1_000_000)
+
+
+class RecipeError(Exception):
+    def __init__(self, errors: dict[str, str]) -> None:
+        super().__init__(errors)
+        self.errors = errors
+
+
+@dataclass
+class LineData:
+    name: str = ""
+    quantity: str = ""
+    unit_id: int | None = None
+    group: str = ""
+    optional: bool = False
+    key: str = ""
+
+
+@dataclass
+class StepData:
+    text: str = ""
+    minutes: str = ""
+
+
+@dataclass
+class RecipeData:
+    """A recipe as it was entered, not yet checked."""
+
+    title: str = ""
+    description: str = ""
+    cuisine: str = ""
+    dish_type: str = ""
+    difficulty: str = ""
+    servings: str = "4"
+    active_minutes: str = ""
+    total_minutes: str = ""
+    finished_weight: str = ""
+    lines: list[LineData] = field(default_factory=list)
+    steps: list[StepData] = field(default_factory=list)
+
+
+def _text(value: str, limit: int, *, lines: bool = False) -> str | None:
+    """Trimmed text, or None when it is too long or holds control characters."""
+    value = value.replace("\r\n", "\n").strip()
+    if len(value) > limit:
+        return None
+    allowed = all(char.isprintable() or (lines and char == "\n") for char in value)
+    return value if allowed else None
+
+
+def _whole(text: str, low: int, high: int) -> int | None:
+    text = text.strip()
+    if not text:
+        return None
+    if not text.isascii() or not text.isdecimal() or not low <= int(text) <= high:
+        raise ValueError
+    return int(text)
+
+
+def _amount(text: str, high: Decimal) -> Decimal | None:
+    """A number above zero; empty means not given. A comma may separate the decimals."""
+    text = text.strip().replace(",", ".")
+    if not text:
+        return None
+    try:
+        value = Decimal(text)
+    except InvalidOperation:
+        raise ValueError from None
+    if not value.is_finite() or not 0 < value <= high:
+        raise ValueError
+    return value
+
+
+def _choice(value: str, allowed: dict[str, str], errors: dict[str, str], key: str) -> str | None:
+    if value and value not in allowed:
+        errors[key] = "Выберите вариант из списка."
+    return value or None
+
+
+def _parse_key(text: str, used: set[uuid.UUID]) -> uuid.UUID:
+    try:
+        key = uuid.UUID(text)
+    except ValueError:
+        key = uuid.uuid4()
+    while key in used:
+        key = uuid.uuid4()
+    used.add(key)
+    return key
+
+
+async def load_revision(db: AsyncSession, revision_id: int) -> RecipeRevision | None:
+    return await db.scalar(
+        select(RecipeRevision)
+        .where(RecipeRevision.id == revision_id)
+        .options(selectinload(RecipeRevision.ingredients), selectinload(RecipeRevision.steps))
+        .execution_options(populate_existing=True)
+    )
+
+
+async def open_draft(db: AsyncSession, recipe_id: int) -> RecipeRevision | None:
+    draft_id = await db.scalar(
+        select(RecipeRevision.id).where(
+            RecipeRevision.recipe_id == recipe_id, RecipeRevision.status == DRAFT
+        )
+    )
+    return await load_revision(db, draft_id) if draft_id is not None else None
+
+
+async def owned(db: AsyncSession, recipe_id: int, user_id: int) -> Recipe | None:
+    """The author's own recipe; others get nothing, as if it did not exist."""
+    return await db.scalar(
+        select(Recipe).where(Recipe.id == recipe_id, Recipe.author_id == user_id)
+    )
+
+
+async def create(db: AsyncSession, author_id: int) -> int:
+    recipe = Recipe(author_id=author_id)
+    db.add(recipe)
+    await db.flush()
+    db.add(RecipeRevision(recipe_id=recipe.id, number=1, status=DRAFT))
+    await db.commit()
+    return recipe.id
+
+
+async def revise(db: AsyncSession, recipe: Recipe) -> None:
+    """Start a new draft from the published text, unless one is already open."""
+    if await open_draft(db, recipe.id) is not None or recipe.published_revision_id is None:
+        return
+    source = await load_revision(db, recipe.published_revision_id)
+    assert source is not None  # noqa: S101 - the recipe points at it
+    number = await db.scalar(
+        select(RecipeRevision.number)
+        .where(RecipeRevision.recipe_id == recipe.id)
+        .order_by(RecipeRevision.number.desc())
+        .limit(1)
+    )
+    draft = RecipeRevision(
+        recipe_id=recipe.id,
+        number=(number or 0) + 1,
+        status=DRAFT,
+        **{
+            name: getattr(source, name)
+            for name in (
+                "title",
+                "description",
+                "cuisine",
+                "dish_type",
+                "difficulty",
+                "servings",
+                "active_minutes",
+                "total_minutes",
+                "finished_weight",
+                "kcal_total",
+                "protein_total",
+                "fat_total",
+                "carbs_total",
+                "weight_g",
+                "nutrition_missing",
+            )
+        },
+        ingredients=[
+            RecipeIngredient(
+                line_key=line.line_key,
+                position=line.position,
+                group_name=line.group_name,
+                ingredient_id=line.ingredient_id,
+                quantity=line.quantity,
+                unit_id=line.unit_id,
+                grams=line.grams,
+                optional=line.optional,
+            )
+            for line in source.ingredients
+        ],
+        steps=[
+            RecipeStep(position=s.position, text=s.text, timer_seconds=s.timer_seconds)
+            for s in source.steps
+        ],
+    )
+    db.add(draft)
+    await db.commit()
+
+
+async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
+    """The revision as a form shows it."""
+    names = {
+        ingredient_id: name
+        for ingredient_id, name in await db.execute(
+            select(Ingredient.id, Ingredient.name).where(
+                Ingredient.id.in_([line.ingredient_id for line in revision.ingredients])
+            )
+        )
+    }
+    return RecipeData(
+        title=revision.title,
+        description=revision.description,
+        cuisine=revision.cuisine or "",
+        dish_type=revision.dish_type or "",
+        difficulty=revision.difficulty or "",
+        servings=str(revision.servings),
+        active_minutes=str(revision.active_minutes or ""),
+        total_minutes=str(revision.total_minutes or ""),
+        finished_weight=products.show(revision.finished_weight),
+        lines=[
+            LineData(
+                name=names[line.ingredient_id],
+                quantity=products.show(line.quantity),
+                unit_id=line.unit_id,
+                group=line.group_name,
+                optional=line.optional,
+                key=str(line.line_key),
+            )
+            for line in revision.ingredients
+        ],
+        steps=[
+            StepData(
+                text=step.text,
+                minutes=str(step.timer_seconds // 60) if step.timer_seconds else "",
+            )
+            for step in revision.steps
+        ],
+    )
+
+
+def with_blank_rows(data: RecipeData, lines: int = 3, steps: int = 2) -> RecipeData:
+    """Empty rows to fill in; rows left empty are ignored on saving."""
+    return replace(
+        data,
+        lines=[*data.lines, *(LineData() for _ in range(lines))],
+        steps=[*data.steps, *(StepData() for _ in range(steps))],
+    )
+
+
+async def save(
+    db: AsyncSession, author_id: int, revision: RecipeRevision, data: RecipeData
+) -> None:
+    """Store a draft. It may be incomplete, but whatever is there must be correct."""
+    errors: dict[str, str] = {}
+    fields: dict[str, object] = {}
+
+    title = _text(data.title, MAX_TITLE)
+    if title is None:
+        errors["title"] = f"Название не длиннее {MAX_TITLE} символов, без служебных знаков."
+    description = _text(data.description, MAX_TEXT, lines=True)
+    if description is None:
+        errors["description"] = f"Описание не длиннее {MAX_TEXT} символов."
+    fields["cuisine"] = _choice(data.cuisine, CUISINES, errors, "cuisine")
+    fields["dish_type"] = _choice(data.dish_type, DISH_TYPES, errors, "dish_type")
+    fields["difficulty"] = _choice(data.difficulty, DIFFICULTIES, errors, "difficulty")
+    for key, label, high in (
+        ("servings", "Число порций: целое от 1 до", MAX_SERVINGS),
+        ("active_minutes", "Время: целое число минут не больше", MAX_MINUTES),
+        ("total_minutes", "Время: целое число минут не больше", MAX_MINUTES),
+    ):
+        try:
+            fields[key] = _whole(getattr(data, key), 0 if key != "servings" else 1, high)
+            if key == "servings" and fields[key] is None:
+                raise ValueError
+        except ValueError:
+            errors[key] = f"{label} {high}."
+    try:
+        fields["finished_weight"] = _amount(data.finished_weight, MAX_WEIGHT)
+    except ValueError:
+        errors["finished_weight"] = "Вес готового блюда: число граммов больше нуля или пусто."
+
+    units = {unit.id: unit for unit in await db.scalars(select(Unit))}
+    lines: list[RecipeIngredient] = []
+    counted: list[nutrition.Line] = []
+    used: set[uuid.UUID] = set()
+    for row, line in enumerate(data.lines):
+        if not line.name.strip() and not line.quantity.strip():
+            continue
+        if len(lines) >= MAX_LINES:
+            errors["ingredients"] = f"Ингредиентов не больше {MAX_LINES}."
+            break
+        group = _text(line.group, MAX_GROUP)
+        if group is None:
+            errors[f"ing_{row}"] = f"Группа не длиннее {MAX_GROUP} символов."
+            continue
+        product = await products.find(db, line.name, author_id)
+        if product is None:
+            errors[f"ing_{row}"] = (
+                f"Продукт «{line.name.strip()[:60]}» не найден. Выберите из подсказок "
+                "или предложите новый продукт."
+            )
+            continue
+        try:
+            quantity = _amount(line.quantity, MAX_QUANTITY)
+        except ValueError:
+            errors[f"ing_{row}"] = "Количество: число больше нуля или пусто, если «по вкусу»."
+            continue
+        grams: Decimal | None = None
+        unit = units.get(line.unit_id) if line.unit_id is not None else None
+        if quantity is not None:
+            if unit is None:
+                errors[f"ing_{row}"] = "Выберите единицу."
+                continue
+            try:
+                grams = (await products.grams_of(db, product.id, quantity, unit.id)).quantize(
+                    nutrition.CENT
+                )
+            except UnknownConversionError:
+                errors[f"ing_{row}"] = (
+                    f"Для «{product.name}» нет веса единицы «{unit.name}»: "
+                    "выберите граммы, миллилитры или другую единицу."
+                )
+                continue
+        lines.append(
+            RecipeIngredient(
+                line_key=_parse_key(line.key, used),
+                position=len(lines),
+                group_name=group,
+                ingredient_id=product.id,
+                quantity=quantity,
+                unit_id=unit.id if quantity is not None and unit else None,
+                grams=grams,
+                optional=line.optional,
+            )
+        )
+        counted.append(
+            nutrition.Line(
+                product.name,
+                grams,
+                product.kcal,
+                product.protein,
+                product.fat,
+                product.carbs,
+                line.optional,
+            )
+        )
+
+    steps: list[RecipeStep] = []
+    for row, step in enumerate(data.steps):
+        text = _text(step.text, MAX_TEXT, lines=True)
+        if text is None:
+            errors[f"step_{row}"] = f"Шаг не длиннее {MAX_TEXT} символов."
+            continue
+        try:
+            minutes = _whole(step.minutes, 1, MAX_MINUTES)
+        except ValueError:
+            errors[f"step_{row}"] = "Таймер: целое число минут."
+            continue
+        if not text:
+            if minutes is not None:
+                errors[f"step_{row}"] = "У шага с таймером должен быть текст."
+            continue
+        if len(steps) >= MAX_STEPS:
+            errors["steps"] = f"Шагов не больше {MAX_STEPS}."
+            break
+        steps.append(
+            RecipeStep(
+                position=len(steps), text=text, timer_seconds=minutes * 60 if minutes else None
+            )
+        )
+
+    if errors:
+        raise RecipeError(errors)
+
+    weight = fields["finished_weight"]
+    assert weight is None or isinstance(weight, Decimal)  # noqa: S101 - checked above
+    result = nutrition.calculate(counted, weight)
+    revision.title = title or ""
+    revision.description = description or ""
+    for name, value in fields.items():
+        setattr(revision, name, value)
+    revision.kcal_total = result.total.kcal
+    revision.protein_total = result.total.protein
+    revision.fat_total = result.total.fat
+    revision.carbs_total = result.total.carbs
+    revision.weight_g = result.weight if result.weight > 0 else None
+    revision.nutrition_missing = list(result.missing)
+    revision.ingredients = lines
+    revision.steps = steps
+    await db.commit()
+
+
+async def _free_slug(db: AsyncSession, title: str) -> str:
+    base = make_slug(title)
+    slug, number = base, 1
+    while await db.scalar(select(Recipe.id).where(Recipe.slug == slug)) is not None:
+        number += 1
+        slug = f"{base[: 60 - len(str(number))]}-{number}".strip("-")
+    return slug
+
+
+async def submit(
+    db: AsyncSession, author_id: int, recipe: Recipe, revision: RecipeRevision, data: RecipeData
+) -> str:
+    """Save, check that the recipe is complete and publish it; returns its address."""
+    await save(db, author_id, revision, data)
+    errors: dict[str, str] = {}
+    if not revision.title:
+        errors["title"] = "Название не заполнено."
+    if not revision.ingredients:
+        errors["ingredients"] = "Нет ни одного ингредиента."
+    if not revision.steps:
+        errors["steps"] = "Нет ни одного шага."
+    unchecked = await products.unverified(db, [line.ingredient_id for line in revision.ingredients])
+    if unchecked:
+        names = ", ".join(product.name for product in unchecked)
+        errors["products"] = (
+            f"Продукты ещё не проверены администратором: {names}. Пока рецепт остаётся черновиком."
+        )
+    if errors:
+        raise RecipeError(errors)
+    # Moderation will stand between the check and the publication.
+    return await _publish(db, recipe, revision)
+
+
+async def _publish(db: AsyncSession, recipe: Recipe, revision: RecipeRevision) -> str:
+    if recipe.slug is None:
+        recipe.slug = await _free_slug(db, revision.title)
+    if recipe.published_revision_id is not None:
+        previous = await db.get(RecipeRevision, recipe.published_revision_id)
+        if previous is not None:
+            previous.status = SUPERSEDED
+    revision.status = PUBLISHED
+    recipe.published_revision_id = revision.id
+    try:
+        await db.commit()
+    except IntegrityError as error:
+        await db.rollback()
+        raise RecipeError(
+            {"title": "Не удалось занять адрес рецепта, попробуйте ещё раз."}
+        ) from error
+    return recipe.slug
+
+
+@dataclass
+class Row:
+    """A line of the author's list."""
+
+    recipe_id: int
+    title: str
+    slug: str | None
+    has_draft: bool
+    published: bool
+    hidden: bool
+
+
+async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
+    recipes = list(
+        await db.scalars(
+            select(Recipe).where(Recipe.author_id == author_id).order_by(Recipe.id.desc())
+        )
+    )
+    revisions = list(
+        await db.scalars(
+            select(RecipeRevision)
+            .where(
+                RecipeRevision.recipe_id.in_([r.id for r in recipes]),
+                RecipeRevision.status.in_([DRAFT, PUBLISHED]),
+            )
+            .order_by(RecipeRevision.number)
+        )
+    )
+    rows = []
+    for recipe in recipes:
+        mine = [r for r in revisions if r.recipe_id == recipe.id]
+        newest = mine[-1] if mine else None
+        rows.append(
+            Row(
+                recipe_id=recipe.id,
+                title=newest.title if newest else "",
+                slug=recipe.slug,
+                has_draft=any(r.status == DRAFT for r in mine),
+                published=recipe.published_revision_id is not None,
+                hidden=recipe.hidden,
+            )
+        )
+    return rows

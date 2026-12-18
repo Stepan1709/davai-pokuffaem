@@ -86,6 +86,7 @@ FORGOT_PER_ADDRESS = Number("forgot_ip_attempts", "Восстановлений 
 FORGOT_PER_EMAIL = Number("forgot_email_attempts", "Восстановлений на почту в час", 3, 1, 100)
 RESEND_PER_USER = Number("resend_attempts", "Повторов письма подтверждения в час", 3, 1, 100)
 PROPOSALS_PER_USER = Number("proposal_attempts", "Предложений продуктов в час", 20, 1, 1000)
+RECIPES_PER_USER = Number("recipe_attempts", "Новых рецептов в час", 20, 1, 1000)
 
 SETTINGS: tuple[Setting, ...] = (
     REPORT_THRESHOLD,
@@ -101,6 +102,7 @@ SETTINGS: tuple[Setting, ...] = (
     FORGOT_PER_EMAIL,
     RESEND_PER_USER,
     PROPOSALS_PER_USER,
+    RECIPES_PER_USER,
 )
 
 

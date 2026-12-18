@@ -49,6 +49,13 @@ async def _propose_page(
     return await render(request, "ingredients/propose.html", context, status_code)
 
 
+@router.get("/search", dependencies=[Depends(require_confirmed)])
+async def search(db: Db, author: Author, q: str = "") -> list[str]:
+    """Names for the hints in recipe forms."""
+    found = await service.search(db, q, author.id, limit=10)
+    return [item.name for item in found]
+
+
 @router.get("/propose", response_class=HTMLResponse, dependencies=[Depends(require_confirmed)])
 async def propose_page(request: Request) -> Response:
     return await _propose_page(request, {}, {})
@@ -254,6 +261,13 @@ async def save(request: Request, db: Db, admin: Admin, ingredient_id: int) -> Re
 
 @admin_router.post("/{ingredient_id}/delete", dependencies=[Depends(verify_csrf)])
 async def delete(db: Db, admin: Admin, ingredient_id: int) -> Response:
-    if not await service.reject(db, admin.id, ingredient_id):
+    try:
+        rejected = await service.reject(db, admin.id, ingredient_id)
+    except service.ProductInUseError:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Продукт указан в рецептах: сначала подтвердите или замените его.",
+        ) from None
+    if not rejected:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return RedirectResponse("/admin/ingredients?pending=1", status.HTTP_303_SEE_OTHER)

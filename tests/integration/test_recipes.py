@@ -1,0 +1,528 @@
+import json
+import re
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+
+from davai_pokuffaem.settings import Settings
+
+from .conftest import Database
+from .forms import csrf_token, logout, register
+from .test_ingredients import as_admin, sign_up, unit_id
+
+pytestmark = pytest.mark.integration
+
+
+def add_product(
+    database: Database,
+    name: str,
+    kcal: str = "200",
+    status: str = "verified",
+    density: str | None = None,
+) -> int:
+    numbers = "NULL, NULL, NULL" if kcal == "NULL" else "10, 5, 20"
+    rows = database.fetch(
+        "INSERT INTO ingredient (name, name_normalized, kcal, protein, fat, carbs, source,"
+        f" status, density) VALUES ('{name}', lower('{name}'), {kcal}, {numbers.split(',')[0]},"
+        f" {numbers.split(',')[1]}, {numbers.split(',')[2]}, 'label', '{status}',"
+        f" {density or 'NULL'}) ON CONFLICT (name_normalized)"
+        " DO UPDATE SET status = excluded.status RETURNING id"
+    )
+    return rows[0]["id"]
+
+
+def form(database: Database, lines: list[dict[str, str]], steps: list[str], **fields: str) -> dict:  # type: ignore[type-arg]
+    data = {
+        "title": "Суп",
+        "description": "Простой суп.",
+        "cuisine": "russian",
+        "dish_type": "lunch",
+        "difficulty": "easy",
+        "servings": "2",
+        "ing_count": str(len(lines)),
+        "step_count": str(len(steps)),
+    } | fields
+    for i, item in enumerate(lines):
+        data[f"ing_name_{i}"] = item["name"]
+        data[f"ing_qty_{i}"] = item.get("qty", "")
+        data[f"ing_unit_{i}"] = str(unit_id(database, item.get("unit", "g")))
+        data[f"ing_group_{i}"] = item.get("group", "")
+        data[f"ing_key_{i}"] = item.get("key", "")
+        if item.get("optional"):
+            data[f"ing_optional_{i}"] = "on"
+    for i, text in enumerate(steps):
+        data[f"step_text_{i}"] = text
+    return data
+
+
+def new_recipe(client: TestClient) -> str:
+    response = client.post(
+        "/my/recipes/new",
+        data={"csrf_token": csrf_token(client, "/my/recipes")},
+        follow_redirects=False,
+    )
+    assert response.status_code == 303, response.text
+    return response.headers["location"]
+
+
+def send(client: TestClient, edit: str, data: dict, action: str = "save"):  # type: ignore[no-untyped-def, type-arg]
+    data = data | {"action": action, "csrf_token": csrf_token(client, "/my/recipes")}
+    return client.post(edit, data=data, follow_redirects=False)
+
+
+def publish(client: TestClient, database: Database, data: dict | None = None) -> tuple[str, str]:  # type: ignore[type-arg]
+    """Returns the edit address and the page address of a published recipe."""
+    add_product(database, "Мука")
+    edit = new_recipe(client)
+    data = data or form(database, [{"name": "Мука", "qty": "200"}], ["Смешать."])
+    response = send(client, edit, data, "submit")
+    assert response.status_code == 303, response.text
+    return edit, response.headers["location"]
+
+
+def cook(client: TestClient, database: Database, email: str = "cook@example.com") -> None:
+    sign_up(client, database, email)
+
+
+def test_draft_is_saved_and_edited_even_when_incomplete(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    edit = new_recipe(client)
+
+    assert client.get(edit).status_code == 200
+    response = send(client, edit, form(database, [], [], title="Черновик"))
+
+    assert response.status_code == 303
+    [row] = database.fetch("SELECT title, status FROM recipe_revision")
+    assert (row["title"], row["status"]) == ("Черновик", "draft")
+    assert "Черновик" in client.get(edit).text
+    assert "Черновик" in client.get("/my/recipes").text
+
+
+def test_sending_an_empty_recipe_names_what_is_missing(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    edit = new_recipe(client)
+
+    response = send(client, edit, form(database, [], [], title=""), "submit")
+
+    assert response.status_code == 422
+    for field in ("Название", "ингредиент", "шаг"):
+        assert field in response.text
+    assert database.fetch("SELECT 1 FROM recipe WHERE published_revision_id IS NOT NULL") == []
+
+
+def test_guest_opens_a_published_recipe(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    _, page = publish(client, database)
+    logout(client)
+
+    response = client.get(page)
+
+    assert re.fullmatch(r"/recipe/[a-z0-9-]+/", page)
+    assert response.status_code == 200
+    for text in ("Суп", "Мука", "200", "Смешать."):
+        assert text in response.text
+
+
+def test_ingredients_and_steps_come_before_the_description(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    _, page = publish(client, database)
+
+    html = client.get(page).text
+
+    assert html.index("Ингредиенты") < html.index("Шаги") < html.index("Простой суп.")
+
+
+def test_quantity_in_a_spoon_is_converted_with_density(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    add_product(database, "Масло", density="0.9")
+    edit = new_recipe(client)
+    data = form(database, [{"name": "Масло", "qty": "2", "unit": "tbsp"}], ["Налить."])
+
+    send(client, edit, data)
+
+    assert database.fetch("SELECT grams FROM recipe_ingredient")[0]["grams"] == Decimal("27.00")
+
+
+def test_unit_without_a_known_weight_is_an_error_not_zero(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    add_product(database, "Мука")
+    edit = new_recipe(client)
+    data = form(database, [{"name": "Мука", "qty": "2", "unit": "tbsp"}], ["Смешать."])
+
+    response = send(client, edit, data)
+
+    assert response.status_code == 422
+    assert "нет веса" in response.text
+    assert database.fetch("SELECT 1 FROM recipe_ingredient") == []
+
+
+def test_nutrition_is_counted_per_serving_and_per_100_grams(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    add_product(database, "Орехи")
+    data = form(
+        database,
+        [{"name": "Мука", "qty": "200"}, {"name": "Орехи", "qty": "50", "optional": "on"}],
+        ["Смешать."],
+    )
+    _, page = publish(client, database, data)
+
+    html = client.get(page).text
+
+    assert "На порцию" in html and "На 100 г" in html
+    totals = database.fetch("SELECT kcal_total, weight_g FROM recipe_revision")[0]
+    assert (totals["kcal_total"], totals["weight_g"]) == (Decimal("400.00"), Decimal("200.00"))
+    assert re.search(r"На порцию.*?200", html, re.S)
+
+
+def test_finished_weight_changes_nutrition_per_100_grams(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    data = form(database, [{"name": "Мука", "qty": "200"}], ["Смешать."], finished_weight="100")
+    _, page = publish(client, database, data)
+
+    assert database.fetch("SELECT weight_g FROM recipe_revision")[0]["weight_g"] == 100
+    assert re.search(r"На 100 г.*?400", client.get(page).text, re.S)
+
+
+def test_changing_servings_recalculates_amounts_and_totals(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    _, page = publish(client, database)
+
+    doubled = client.get(page + "?servings=4").text
+
+    assert "400" in doubled and "800" in doubled
+    assert re.search(r"На порцию.*?200", doubled, re.S), "a serving stays the same"
+    assert client.get(page + "?servings=0").status_code == 200
+    assert client.get(page + "?servings=abc").status_code == 200
+    assert "200" in client.get(page + "?servings=9999999").text
+
+
+def test_unknown_nutrition_is_reported_not_hidden(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    add_product(database, "Загадка", kcal="NULL")
+    data = form(database, [{"name": "Загадка", "qty": "100"}], ["Смешать."])
+    _, page = publish(client, database, data)
+
+    html = client.get(page).text
+
+    assert "неполн" in html and "Загадка" in html
+
+
+def test_page_has_recipe_markup_that_cannot_break_out(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    evil = "Суп </script><b>x</b>"
+    data = form(database, [{"name": "Мука", "qty": "200"}], ["Смешать."], title=evil)
+    _, page = publish(client, database, data)
+
+    html = client.get(page).text
+
+    [raw] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    markup = json.loads(raw)
+    assert markup["@type"] == "Recipe" and markup["name"] == evil
+    assert markup["recipeIngredient"] == ["Мука, 200 г"]
+    assert markup["recipeInstructions"][0] == {"@type": "HowToStep", "text": "Смешать."}
+    assert markup["nutrition"]["calories"] == "200 kcal"
+    assert markup["recipeYield"] == "2"
+    assert "<b>x</b>" not in html
+
+
+def test_unpublished_recipe_of_someone_else_is_not_reachable(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    draft = new_recipe(client)
+    edit, page = publish(client, database)
+    logout(client)
+    cook(client, database, "other@example.com")
+
+    assert client.get(draft).status_code == 404
+    assert send(client, draft, form(database, [], [], title="Чужое")).status_code == 404
+    assert send(client, edit, form(database, [], [], title="Чужое")).status_code == 404
+    assert client.get(page).status_code == 200
+    assert "Суп" not in client.get("/my/recipes").text
+    assert database.fetch("SELECT title FROM recipe_revision WHERE title = 'Чужое'") == []
+
+
+def test_unpublished_recipe_has_no_public_page(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    new_recipe(client)
+    logout(client)
+
+    assert client.get("/recipe/anything/").status_code == 404
+    assert client.get("/recipe/Not Valid/").status_code == 404
+
+
+def test_only_confirmed_users_write_recipes(client: TestClient, database: Database) -> None:
+    assert client.get("/my/recipes").status_code == 403
+    register(client)
+    assert client.get("/my/recipes").status_code == 403
+    response = client.post("/my/recipes/new", follow_redirects=False)
+    assert response.status_code in (403, 400)
+
+
+def test_unchecked_product_keeps_a_recipe_from_publishing(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    product = add_product(database, "Черемша", status="pending")
+    database.fetch(
+        f'UPDATE ingredient SET proposed_by = (SELECT id FROM "user") WHERE id = {product}'
+    )
+    edit = new_recipe(client)
+    data = form(database, [{"name": "Черемша", "qty": "50"}], ["Нарезать."])
+
+    saved = send(client, edit, data)
+    refused = send(client, edit, data, "submit")
+
+    assert saved.status_code == 303, "a draft may hold it"
+    assert refused.status_code == 422 and "Черемша" in refused.text
+    assert "/ingredients/propose" in refused.text
+    database.fetch("UPDATE ingredient SET status = 'verified'")
+    assert send(client, edit, data, "submit").status_code == 303
+
+
+def test_product_is_found_by_synonym(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    product = add_product(database, "Сливки 20%")
+    database.fetch(
+        "INSERT INTO ingredient_synonym (ingredient_id, name, name_normalized)"
+        f" VALUES ({product}, 'Сливки', 'сливки')"
+    )
+    edit = new_recipe(client)
+
+    response = send(client, edit, form(database, [{"name": "сливки", "qty": "100"}], []))
+
+    assert response.status_code == 303
+    assert (
+        database.fetch("SELECT ingredient_id FROM recipe_ingredient")[0]["ingredient_id"] == product
+    )
+
+
+def test_unknown_product_is_explained(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    edit = new_recipe(client)
+
+    response = send(client, edit, form(database, [{"name": "Нечто", "qty": "1"}], []))
+
+    assert response.status_code == 422 and "не найден" in response.text
+    assert "/ingredients/propose" in response.text
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"servings": "0"},
+        {"servings": "abc"},
+        {"servings": "1000"},
+        {"title": "я" * 101},
+        {"title": "а\x00б"},
+        {"difficulty": "ужас"},
+        {"cuisine": "марсианская"},
+        {"dish_type": "x"},
+        {"active_minutes": "-5"},
+        {"finished_weight": "0"},
+        {"finished_weight": "много"},
+    ],
+)
+def test_bad_values_are_rejected_and_nothing_is_stored(
+    client: TestClient, database: Database, fields: dict[str, str]
+) -> None:
+    cook(client, database)
+    edit = new_recipe(client)
+
+    response = send(client, edit, form(database, [], [], **fields))
+
+    assert response.status_code == 422
+    assert database.fetch("SELECT 1 FROM recipe_revision WHERE title <> ''") == []
+
+
+@pytest.mark.parametrize("qty", ["-1", "0", "abc", "NaN", "1e9"])
+def test_bad_quantity_is_rejected(client: TestClient, database: Database, qty: str) -> None:
+    cook(client, database)
+    add_product(database, "Мука")
+    edit = new_recipe(client)
+
+    response = send(client, edit, form(database, [{"name": "Мука", "qty": qty}], []))
+
+    assert response.status_code == 422
+    assert database.fetch("SELECT 1 FROM recipe_ingredient") == []
+
+
+def test_to_taste_and_groups_and_optional_are_shown(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    add_product(database, "Соль")
+    data = form(
+        database,
+        [
+            {"name": "Мука", "qty": "200", "group": "Для теста"},
+            {"name": "Соль", "qty": "", "group": "Для теста"},
+            {"name": "Мука", "qty": "10", "optional": "on"},
+        ],
+        ["Смешать."],
+    )
+    _, page = publish(client, database, data)
+
+    html = client.get(page).text
+
+    assert "Для теста" in html and "по вкусу" in html and "по желанию" in html
+    assert (
+        database.fetch("SELECT grams FROM recipe_ingredient WHERE quantity IS NULL")[0]["grams"]
+        is None
+    )
+
+
+def test_editing_a_published_recipe_keeps_the_old_version_until_sent(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    edit, page = publish(client, database)
+    key = database.fetch("SELECT line_key FROM recipe_ingredient")[0]["line_key"]
+
+    revise = client.post(
+        edit.replace("/edit", "/revise"),
+        data={"csrf_token": csrf_token(client, "/my/recipes")},
+        follow_redirects=False,
+    )
+    assert revise.status_code == 303
+    draft = revise.headers["location"]
+    assert "Суп" in client.get(draft).text, "the copy starts from the published text"
+    send(
+        client,
+        draft,
+        form(
+            database,
+            [{"name": "Мука", "qty": "300", "key": str(key)}],
+            ["Смешать."],
+            title="Новый суп",
+        ),
+    )
+
+    assert "Новый суп" not in client.get(page).text
+    send(
+        client,
+        draft,
+        form(
+            database,
+            [{"name": "Мука", "qty": "300", "key": str(key)}],
+            ["Смешать."],
+            title="Новый суп",
+        ),
+        "submit",
+    )
+
+    assert "Новый суп" in client.get(page).text
+    statuses = database.fetch("SELECT status FROM recipe_revision ORDER BY id")
+    assert [r["status"] for r in statuses] == ["superseded", "published"]
+    assert {r["line_key"] for r in database.fetch("SELECT line_key FROM recipe_ingredient")} == {
+        key
+    }
+    assert len(database.fetch("SELECT 1 FROM recipe")) == 1
+
+
+def test_second_revise_does_not_make_a_second_draft(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    edit, _ = publish(client, database)
+    for _ in range(2):
+        client.post(
+            edit.replace("/edit", "/revise"),
+            data={"csrf_token": csrf_token(client, "/my/recipes")},
+        )
+
+    assert len(database.fetch("SELECT 1 FROM recipe_revision WHERE status = 'draft'")) == 1
+
+
+def test_same_titles_get_different_addresses(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    _, first = publish(client, database)
+    add_product(database, "Мука2")
+    _, second = publish(client, database)
+
+    assert first != second
+    assert second.startswith("/recipe/")
+
+
+def test_hidden_recipe_is_not_shown(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    _, page = publish(client, database)
+    database.fetch("UPDATE recipe SET hidden = true")
+    logout(client)
+
+    assert client.get(page).status_code == 404
+
+
+def test_recipe_creation_is_limited(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    database.fetch("INSERT INTO site_setting (key, value) VALUES ('recipe_attempts', '1')")
+    new_recipe(client)
+
+    response = client.post(
+        "/my/recipes/new",
+        data={"csrf_token": csrf_token(client, "/my/recipes")},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 429
+
+
+def test_product_search_for_the_form(client: TestClient, database: Database) -> None:
+    assert client.get("/ingredients/search?q=му").status_code == 403
+    cook(client, database)
+    add_product(database, "Мука")
+    add_product(database, "Мускат")
+
+    found = client.get("/ingredients/search?q=му").json()
+
+    assert found == ["Мука", "Мускат"]
+
+
+def test_form_leads_to_proposing_a_product(client: TestClient, database: Database) -> None:
+    cook(client, database)
+
+    assert 'href="/ingredients/propose"' in client.get(new_recipe(client)).text
+
+
+def test_admin_settings_page_still_lists_every_setting(
+    client: TestClient, database: Database, settings: Settings
+) -> None:
+    as_admin(client, database)
+
+    assert "recipe_attempts" in client.get("/admin/settings").text
+
+
+def test_product_used_in_a_recipe_cannot_be_deleted(client: TestClient, database: Database) -> None:
+    cook(client, database)
+    product = add_product(database, "Черемша", status="pending")
+    database.fetch(
+        f'UPDATE ingredient SET proposed_by = (SELECT id FROM "user") WHERE id = {product}'
+    )
+    edit = new_recipe(client)
+    send(client, edit, form(database, [{"name": "Черемша", "qty": "50"}], []))
+    logout(client)
+    as_admin(client, database)
+
+    response = client.post(
+        f"/admin/ingredients/{product}/delete",
+        data={"csrf_token": csrf_token(client, "/admin")},
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 409 and "рецептах" in response.text
+    assert len(database.fetch("SELECT 1 FROM ingredient")) == 1

@@ -27,3 +27,8 @@ fieldset { display: flex; flex-direction: column; gap: 0.5rem; }
 .log { overflow-wrap: anywhere; }
 .error { margin: 0; color: #a11212; }
 .link { border: 0; padding: 0; background: none; font: inherit; color: var(--color-accent); cursor: pointer; }
+.row { border: 1px solid #ddd; border-radius: 8px; padding: 0.75rem; }
+.text { white-space: pre-line; }
+.nutrition { border-collapse: collapse; }
+.nutrition th, .nutrition td { padding: 0.25rem 0.5rem; text-align: left; }
+.servings { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }

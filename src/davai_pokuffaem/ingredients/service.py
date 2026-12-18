@@ -41,6 +41,10 @@ MAX_SYNONYMS = 30
 MAX_GRAMS = Decimal(100_000)
 
 
+class ProductInUseError(Exception):
+    """Recipes refer to the product."""
+
+
 class ProductError(Exception):
     def __init__(self, errors: dict[str, str]) -> None:
         super().__init__(errors)
@@ -127,6 +131,25 @@ async def search(
         .limit(limit)
     )
     return list(found)
+
+
+async def find(db: AsyncSession, name: str, user_id: int | None = None) -> Ingredient | None:
+    """The product with exactly this name or synonym, if the user may see it."""
+    query = normalize(name)
+    if not query or not query.isprintable():
+        return None
+    named = await db.scalar(
+        select(Ingredient).where(_visible(user_id), Ingredient.name_normalized == query)
+    )
+    if named is not None:
+        return named
+    return await db.scalar(
+        select(Ingredient)
+        .join(IngredientSynonym, IngredientSynonym.ingredient_id == Ingredient.id)
+        .where(_visible(user_id), IngredientSynonym.name_normalized == query)
+        .order_by(Ingredient.name_normalized)
+        .limit(1)
+    )
 
 
 async def unverified(db: AsyncSession, ingredient_ids: Sequence[int]) -> list[Ingredient]:
@@ -376,11 +399,15 @@ async def verify(db: AsyncSession, actor_id: int, ingredient_ids: Sequence[int])
 
 async def reject(db: AsyncSession, actor_id: int, ingredient_id: int) -> bool:
     """Delete a product that was never checked; checked ones stay."""
-    name = await db.scalar(
-        delete(Ingredient)
-        .where(Ingredient.id == ingredient_id, Ingredient.status == PENDING)
-        .returning(Ingredient.name)
-    )
+    try:
+        name = await db.scalar(
+            delete(Ingredient)
+            .where(Ingredient.id == ingredient_id, Ingredient.status == PENDING)
+            .returning(Ingredient.name)
+        )
+    except IntegrityError as error:
+        await db.rollback()
+        raise ProductInUseError from error
     if name is None:
         return False
     audit.record(

@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Рецепт{% endblock %}
+{% block content %}
+<p><a href="/my/recipes">Мои рецепты</a></p>
+<h1>{{ values.title or "Новый рецепт" }}</h1>
+{% if saved %}<p>Черновик сохранён.</p>{% endif %}
+{% for key in ("products", "ingredients", "steps") %}{% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}{% endfor %}
+<form class="form" method="post" action="/my/recipes/{{ recipe_id }}/edit" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="title">Название</label>
+  <input id="title" name="title" value="{{ values.title }}">
+  {% if errors.title %}<p class="error">{{ errors.title }}</p>{% endif %}
+  <label for="description">Описание</label>
+  <textarea id="description" name="description" rows="3">{{ values.description }}</textarea>
+  {% if errors.description %}<p class="error">{{ errors.description }}</p>{% endif %}
+
+  {% macro choice(name, label, options) %}
+  <label for="{{ name }}">{{ label }}</label>
+  <select id="{{ name }}" name="{{ name }}">
+    <option value="">не указано</option>
+    {% for code, text in options.items() %}<option value="{{ code }}"{% if values[name] == code %} selected{% endif %}>{{ text }}</option>{% endfor %}
+  </select>
+  {% if errors[name] %}<p class="error">{{ errors[name] }}</p>{% endif %}
+  {% endmacro %}
+  {{ choice("cuisine", "Кухня", cuisines) }}
+  {{ choice("dish_type", "Тип блюда", dish_types) }}
+  {{ choice("difficulty", "Сложность", difficulties) }}
+
+  {% for key, label in (("servings", "Число порций"), ("active_minutes", "Активное время, мин"), ("total_minutes", "Общее время, мин"), ("finished_weight", "Вес готового блюда, г (необязательно: по нему считается КБЖУ на 100 г)")) %}
+  <label for="{{ key }}">{{ label }}</label>
+  <input id="{{ key }}" name="{{ key }}" inputmode="decimal" value="{{ values[key] }}">
+  {% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}
+  {% endfor %}
+
+  <h2>Ингредиенты</h2>
+  <p>Выберите продукт из подсказок. Нет нужного? <a href="/ingredients/propose">Предложите новый продукт</a>.
+     Пустое количество значит «по вкусу». Пустые строки пропускаются.</p>
+  <datalist id="products"></datalist>
+  <input type="hidden" name="ing_count" value="{{ values.lines | length }}">
+  {% for line in values.lines %}
+  {% set i = loop.index0 %}
+  <fieldset class="row">
+    <input type="hidden" name="ing_key_{{ i }}" value="{{ line.key }}">
+    <label for="ing_name_{{ i }}">Продукт</label>
+    <input id="ing_name_{{ i }}" class="product" name="ing_name_{{ i }}" list="products" autocomplete="off" value="{{ line.name }}">
+    <label for="ing_qty_{{ i }}">Количество</label>
+    <input id="ing_qty_{{ i }}" name="ing_qty_{{ i }}" inputmode="decimal" value="{{ line.quantity }}">
+    <label for="ing_unit_{{ i }}">Единица</label>
+    <select id="ing_unit_{{ i }}" name="ing_unit_{{ i }}">
+      {% for unit in units %}<option value="{{ unit.id }}"{% if line.unit_id == unit.id or (line.unit_id is none and unit.code == "g") %} selected{% endif %}>{{ unit.name }}</option>{% endfor %}
+    </select>
+    <label for="ing_group_{{ i }}">Группа (например, «Для теста»)</label>
+    <input id="ing_group_{{ i }}" name="ing_group_{{ i }}" value="{{ line.group }}">
+    <label class="check"><input type="checkbox" name="ing_optional_{{ i }}"{% if line.optional %} checked{% endif %}> по желанию</label>
+    {% if errors["ing_" ~ i] %}<p class="error">{{ errors["ing_" ~ i] }}</p>{% endif %}
+  </fieldset>
+  {% endfor %}
+
+  <h2>Шаги</h2>
+  <input type="hidden" name="step_count" value="{{ values.steps | length }}">
+  {% for step in values.steps %}
+  {% set i = loop.index0 %}
+  <fieldset class="row">
+    <label for="step_text_{{ i }}">Шаг {{ loop.index }}</label>
+    <textarea id="step_text_{{ i }}" name="step_text_{{ i }}" rows="3">{{ step.text }}</textarea>
+    <label for="step_minutes_{{ i }}">Таймер, мин (необязательно)</label>
+    <input id="step_minutes_{{ i }}" name="step_minutes_{{ i }}" inputmode="numeric" value="{{ step.minutes }}">
+    {% if errors["step_" ~ i] %}<p class="error">{{ errors["step_" ~ i] }}</p>{% endif %}
+  </fieldset>
+  {% endfor %}
+
+  <p>Фото блюда можно будет добавить позже.</p>
+  <button type="submit" name="action" value="save">Сохранить черновик</button>
+  <button type="submit" name="action" value="submit">Отправить</button>
+</form>
+<script src="/static/recipe_form.js" defer></script>
+{% endblock %}

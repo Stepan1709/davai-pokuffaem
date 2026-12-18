@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Мои рецепты{% endblock %}
+{% block content %}
+<h1>Мои рецепты</h1>
+<form class="form" method="post" action="/my/recipes/new">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <button type="submit">Новый рецепт</button>
+</form>
+<ul>
+  {% for row in rows %}
+  <li>
+    {{ row.title or "Без названия" }} —
+    {% if row.published and row.hidden %}скрыт{% elif row.published %}опубликован{% else %}черновик{% endif %}{% if row.published and row.has_draft %}, есть правка{% endif %}
+    {% if row.has_draft %}<a href="/my/recipes/{{ row.recipe_id }}/edit">Продолжить</a>{% endif %}
+    {% if row.published and row.slug %}<a href="/recipe/{{ row.slug }}/">Открыть</a>{% endif %}
+    {% if row.published and not row.has_draft %}
+    <form method="post" action="/my/recipes/{{ row.recipe_id }}/revise">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <button class="link" type="submit">Изменить</button>
+    </form>
+    {% endif %}
+  </li>
+  {% else %}
+  <li>Пока нет ни одного рецепта.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
