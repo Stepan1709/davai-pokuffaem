@@ -12,9 +12,11 @@ from sqlalchemy.orm import selectinload
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.grams import UnknownConversionError
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
-from davai_pokuffaem.recipes import nutrition
+from davai_pokuffaem.recipes import nutrition, words
 from davai_pokuffaem.recipes.models import (
     DRAFT,
+    EDITABLE,
+    OPEN,
     PUBLISHED,
     SUPERSEDED,
     Cuisine,
@@ -170,7 +172,7 @@ async def load_revision(db: AsyncSession, revision_id: int) -> RecipeRevision | 
 async def open_draft(db: AsyncSession, recipe_id: int) -> RecipeRevision | None:
     draft_id = await db.scalar(
         select(RecipeRevision.id).where(
-            RecipeRevision.recipe_id == recipe_id, RecipeRevision.status == DRAFT
+            RecipeRevision.recipe_id == recipe_id, RecipeRevision.status.in_(EDITABLE)
         )
     )
     return await load_revision(db, draft_id) if draft_id is not None else None
@@ -193,8 +195,13 @@ async def create(db: AsyncSession, author_id: int) -> int:
 
 
 async def revise(db: AsyncSession, recipe: Recipe) -> None:
-    """Start a new draft from the published text, unless one is already open."""
-    if await open_draft(db, recipe.id) is not None or recipe.published_revision_id is None:
+    """Start a new draft from the published text, unless a text is already open."""
+    still_open = await db.scalar(
+        select(RecipeRevision.id).where(
+            RecipeRevision.recipe_id == recipe.id, RecipeRevision.status.in_(OPEN)
+        )
+    )
+    if still_open is not None or recipe.published_revision_id is None:
         return
     source = await load_revision(db, recipe.published_revision_id)
     assert source is not None  # noqa: S101 - the recipe points at it
@@ -213,6 +220,7 @@ async def revise(db: AsyncSession, recipe: Recipe) -> None:
             for name in (
                 "title",
                 "description",
+                "typos",
                 "cuisine_id",
                 "dish_type_id",
                 "difficulty",
@@ -444,6 +452,8 @@ async def save(
     revision.nutrition_missing = list(result.missing)
     revision.ingredients = lines
     revision.steps = steps
+    # A hint stays only while the word it points at is still in the text.
+    revision.typos = words.trusted(words.texts(revision), revision.typos)
     await db.commit()
 
 
@@ -457,9 +467,9 @@ async def _free_slug(db: AsyncSession, title: str) -> str:
 
 
 async def submit(
-    db: AsyncSession, author_id: int, recipe: Recipe, revision: RecipeRevision, data: RecipeData
-) -> str:
-    """Save, check that the recipe is complete and publish it; returns its address."""
+    db: AsyncSession, author_id: int, revision: RecipeRevision, data: RecipeData
+) -> None:
+    """Save and check that the recipe is complete; moderation decides what follows."""
     await save(db, author_id, revision, data)
     errors: dict[str, str] = {}
     if not revision.title:
@@ -476,11 +486,10 @@ async def submit(
         )
     if errors:
         raise RecipeError(errors)
-    # Moderation will stand between the check and the publication.
-    return await _publish(db, recipe, revision)
 
 
-async def _publish(db: AsyncSession, recipe: Recipe, revision: RecipeRevision) -> str:
+async def publish(db: AsyncSession, recipe: Recipe, revision: RecipeRevision) -> str:
+    """Make the revision the public one, the old one is superseded; returns the address."""
     if recipe.slug is None:
         recipe.slug = await _free_slug(db, revision.title)
     if recipe.published_revision_id is not None:
@@ -506,7 +515,9 @@ class Row:
     recipe_id: int
     title: str
     slug: str | None
-    has_draft: bool
+    # The text that is not public yet: draft, returned or submitted.
+    open_state: str | None
+    note: str | None
     published: bool
     hidden: bool
 
@@ -522,7 +533,7 @@ async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
             select(RecipeRevision)
             .where(
                 RecipeRevision.recipe_id.in_([r.id for r in recipes]),
-                RecipeRevision.status.in_([DRAFT, PUBLISHED]),
+                RecipeRevision.status.in_([*OPEN, PUBLISHED]),
             )
             .order_by(RecipeRevision.number)
         )
@@ -531,12 +542,14 @@ async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
     for recipe in recipes:
         mine = [r for r in revisions if r.recipe_id == recipe.id]
         newest = mine[-1] if mine else None
+        unfinished = next((r for r in mine if r.status in OPEN), None)
         rows.append(
             Row(
                 recipe_id=recipe.id,
                 title=newest.title if newest else "",
                 slug=recipe.slug,
-                has_draft=any(r.status == DRAFT for r in mine),
+                open_state=unfinished.status if unfinished else None,
+                note=unfinished.note if unfinished else None,
                 published=recipe.published_revision_id is not None,
                 hidden=recipe.hidden,
             )

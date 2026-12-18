@@ -21,3 +21,5 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
     mail_from: str = "noreply@davai.localhost"
+    # Language model for moderation: "disabled" sends every recipe to a person.
+    ai_provider: Literal["disabled", "fake"] = "disabled"

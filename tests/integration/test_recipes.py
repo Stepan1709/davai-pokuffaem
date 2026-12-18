@@ -78,7 +78,10 @@ def publish(client: TestClient, database: Database, data: dict | None = None) ->
     data = data or form(database, [{"name": "Мука", "qty": "200"}], ["Смешать."])
     response = send(client, edit, data, "submit")
     assert response.status_code == 303, response.text
-    return edit, response.headers["location"]
+    database.run_jobs()
+    [row] = database.fetch("SELECT slug FROM recipe ORDER BY id DESC LIMIT 1")
+    assert row["slug"], "the recipe was not published"
+    return edit, f"/recipe/{row['slug']}/"
 
 
 def cook(client: TestClient, database: Database, email: str = "cook@example.com") -> None:
@@ -297,6 +300,8 @@ def test_unchecked_product_keeps_a_recipe_from_publishing(
     assert "/ingredients/propose" in refused.text
     database.fetch("UPDATE ingredient SET status = 'verified'")
     assert send(client, edit, data, "submit").status_code == 303
+    database.run_jobs()
+    assert database.fetch("SELECT 1 FROM recipe WHERE published_revision_id IS NOT NULL")
 
 
 def test_product_is_found_by_synonym(client: TestClient, database: Database) -> None:
@@ -427,6 +432,7 @@ def test_editing_a_published_recipe_keeps_the_old_version_until_sent(
         ),
         "submit",
     )
+    database.run_jobs()
 
     assert "Новый суп" in client.get(page).text
     statuses = database.fetch("SELECT status FROM recipe_revision ORDER BY id")

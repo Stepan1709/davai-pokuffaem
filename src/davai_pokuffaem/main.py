@@ -9,9 +9,11 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import routes as accounts_routes
-from davai_pokuffaem.core import health
+from davai_pokuffaem.ai import providers
+from davai_pokuffaem.core import health, notifications
 from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.ingredients import routes as ingredient_routes
+from davai_pokuffaem.moderation import routes as moderation_routes
 from davai_pokuffaem.recipes import routes as recipe_routes
 from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.web import admin, routes
@@ -45,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if show_docs else None,
     )
+    app.state.ai = providers.build(settings.ai_provider)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.include_router(health.router)
     app.include_router(routes.router)
@@ -55,6 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(recipe_routes.router)
     app.include_router(recipe_routes.public)
     app.include_router(recipe_routes.admin_router)
+    app.include_router(moderation_routes.router)
+    app.include_router(notifications.router)
     add_error_handlers(app)
     app.add_middleware(RequestLogMiddleware)
     return app

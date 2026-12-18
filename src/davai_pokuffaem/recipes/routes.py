@@ -1,6 +1,7 @@
 """Pages of recipes: the public one and the author's editor."""
 
 import re
+from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -11,11 +12,13 @@ from starlette.datastructures import FormData
 
 from davai_pokuffaem.accounts.dependencies import require_admin, require_confirmed
 from davai_pokuffaem.accounts.models import User
-from davai_pokuffaem.core import site_settings
+from davai_pokuffaem.accounts.roles import ADMIN, MODERATOR
+from davai_pokuffaem.core import notifications, site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.ingredients.models import Unit
+from davai_pokuffaem.moderation import service as moderation
 from davai_pokuffaem.recipes import dictionaries, page, service
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
@@ -78,10 +81,30 @@ def _read(form: FormData) -> service.RecipeData:
     )
 
 
+@dataclass(frozen=True)
+class Hints:
+    """What the editor shows besides the form; read before a rollback expires the revision."""
+
+    note: str | None
+    typos: list[dict[str, str]]
+
+    @classmethod
+    def of(cls, revision: RecipeRevision) -> Hints:
+        return cls(revision.note, list(revision.typos))
+
+
+def _by_field(typos: list[dict[str, str]]) -> dict[str, list[dict[str, str]]]:
+    grouped: dict[str, list[dict[str, str]]] = {}
+    for typo in typos:
+        grouped.setdefault(typo["field"], []).append(typo)
+    return grouped
+
+
 async def _editor(
     request: Request,
     db: AsyncSession,
     recipe_id: int,
+    hints: Hints,
     data: service.RecipeData,
     errors: dict[str, str],
     status_code: int = 200,
@@ -89,6 +112,8 @@ async def _editor(
     options = await service.choices(db)
     context: dict[str, object] = {
         "recipe_id": recipe_id,
+        "note": hints.note,
+        "typos": _by_field(hints.typos),
         "values": data,
         "errors": errors,
         "saved": "saved" in request.query_params,
@@ -110,9 +135,12 @@ async def _draft(db: AsyncSession, recipe_id: int, user: User) -> tuple[Recipe, 
 
 @router.get("", response_class=HTMLResponse)
 async def my_recipes(request: Request, db: Db, author: Author) -> Response:
-    return await render(
-        request, "recipes/mine.html", {"rows": await service.list_own(db, author.id)}
-    )
+    context = {
+        "rows": await service.list_own(db, author.id),
+        "unread": await notifications.unread(db, author.id),
+        "moderator": author.role in (MODERATOR, ADMIN),
+    }
+    return await render(request, "recipes/mine.html", context)
 
 
 @router.post("/new", dependencies=[Depends(verify_csrf)])
@@ -127,7 +155,7 @@ async def new(request: Request, db: Db, author: Author) -> Response:
 async def edit_page(request: Request, db: Db, author: Author, recipe_id: int) -> Response:
     _, draft = await _draft(db, recipe_id, author)
     data = service.with_blank_rows(await service.as_data(db, draft))
-    return await _editor(request, db, recipe_id, data, {})
+    return await _editor(request, db, recipe_id, Hints.of(draft), data, {})
 
 
 @router.post("/{recipe_id}/edit", dependencies=[Depends(verify_csrf)])
@@ -136,14 +164,17 @@ async def edit(request: Request, db: Db, author: Author, recipe_id: int) -> Resp
     form = await request.form()
     data = _read(form)
     author_id = author.id
+    hints = Hints.of(draft)
     try:
         if _field(form, "action") == "submit":
-            slug = await service.submit(db, author_id, recipe, draft, data)
-            return RedirectResponse(f"/recipe/{slug}/", status.HTTP_303_SEE_OTHER)
+            await service.submit(db, author_id, draft, data)
+            outcome = await moderation.send(db, recipe, draft, request.app.state.ai)
+            where = f"/my/recipes/{recipe_id}/edit" if outcome == "returned" else "/my/recipes"
+            return RedirectResponse(f"{where}?sent={outcome}", status.HTTP_303_SEE_OTHER)
         await service.save(db, author_id, draft, data)
     except service.RecipeError as error:
         await db.rollback()
-        return await _editor(request, db, recipe_id, data, error.errors, 422)
+        return await _editor(request, db, recipe_id, hints, data, error.errors, 422)
     return RedirectResponse(f"/my/recipes/{recipe_id}/edit?saved=1", status.HTTP_303_SEE_OTHER)
 
 

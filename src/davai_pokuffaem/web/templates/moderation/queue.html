@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Очередь модерации{% endblock %}
+{% block content %}
+<h1>Очередь модерации</h1>
+<ul>
+  {% for row in rows %}
+  <li>
+    <a href="/admin/moderation/{{ row.revision_id }}">{{ row.title or "Без названия" }}</a>
+    {% if row.changes_published %}(правка опубликованного){% else %}(новый){% endif %}
+    {% if row.ai_verdict %}· {{ verdicts[row.ai_verdict] }}{% endif %}
+    {% if row.submitted_at %}· {{ row.submitted_at.strftime("%d.%m.%Y %H:%M") }}{% endif %}
+  </li>
+  {% else %}
+  <li>Очередь пуста.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

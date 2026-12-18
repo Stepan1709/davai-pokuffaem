@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from davai_pokuffaem.accounts import models  # noqa: F401 - registers the tables
 
 # Importing the modules registers their tables.
-from davai_pokuffaem.core import audit, queue, site_settings  # noqa: F401
+from davai_pokuffaem.core import (  # noqa: F401
+    audit,
+    notifications,
+    queue,
+    site_settings,
+)
 from davai_pokuffaem.core.db import Base
 from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
 from davai_pokuffaem.recipes import models as recipe_models  # noqa: F401

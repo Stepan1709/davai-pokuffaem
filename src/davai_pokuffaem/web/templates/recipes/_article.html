@@ -1,0 +1,58 @@
+<article class="recipe">
+  <h1>{{ recipe.title }}</h1>
+  <p class="meta">
+    {% if recipe.dish_type %}{{ recipe.dish_type }} · {% endif %}
+    {% if recipe.cuisine %}{{ recipe.cuisine }} кухня · {% endif %}
+    {% if recipe.difficulty %}{{ recipe.difficulty }} · {% endif %}
+    {% if recipe.active_minutes %}активно {{ recipe.active_minutes }} мин · {% endif %}
+    {% if recipe.total_minutes %}всего {{ recipe.total_minutes }} мин · {% endif %}
+    порций: {{ recipe.servings }}
+  </p>
+  <form class="servings" method="get">
+    <label for="servings">Число порций</label>
+    <input id="servings" name="servings" type="number" min="1" max="100" value="{{ recipe.servings }}">
+    <button type="submit">Пересчитать</button>
+  </form>
+
+  <h2>Ингредиенты</h2>
+  {% set seen = namespace(group="") %}
+  <ul class="ingredients">
+    {% for line in recipe.lines %}
+    {% if line.group != seen.group %}{% set seen.group = line.group %}
+    <li class="group"><strong>{{ line.group }}</strong></li>
+    {% endif %}
+    <li>
+      {{ line.name }} —
+      {% if line.to_taste %}по вкусу{% else %}{{ line.quantity }} {{ line.unit }}{% if line.grams %} (≈ {{ line.grams }} г){% endif %}{% endif %}
+      {% if line.optional %}, по желанию{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+
+  <h2>Шаги</h2>
+  <ol class="steps">
+    {% for text, minutes in recipe.steps %}
+    <li>{{ text }}{% if minutes %} <em>(таймер: {{ minutes }} мин)</em>{% endif %}</li>
+    {% endfor %}
+  </ol>
+
+  <h2>КБЖУ</h2>
+  {% if recipe.missing %}
+  <p class="error">КБЖУ неполное: в справочнике нет данных по продуктам: {{ recipe.missing | join(", ") }}.</p>
+  {% endif %}
+  <table class="nutrition">
+    <thead><tr><th></th><th>ккал</th><th>белки, г</th><th>жиры, г</th><th>углеводы, г</th></tr></thead>
+    <tbody>
+      <tr><th>На порцию</th><td>{{ recipe.per_serving.kcal | num }}</td><td>{{ recipe.per_serving.protein | num }}</td><td>{{ recipe.per_serving.fat | num }}</td><td>{{ recipe.per_serving.carbs | num }}</td></tr>
+      {% if recipe.per_100g %}
+      <tr><th>На 100 г</th><td>{{ recipe.per_100g.kcal | num }}</td><td>{{ recipe.per_100g.protein | num }}</td><td>{{ recipe.per_100g.fat | num }}</td><td>{{ recipe.per_100g.carbs | num }}</td></tr>
+      {% endif %}
+      <tr><th>Всё блюдо ({{ recipe.servings }} порц.)</th><td>{{ recipe.whole.kcal | num }}</td><td>{{ recipe.whole.protein | num }}</td><td>{{ recipe.whole.fat | num }}</td><td>{{ recipe.whole.carbs | num }}</td></tr>
+    </tbody>
+  </table>
+
+  {% if recipe.description %}
+  <h2>О блюде</h2>
+  <p class="text">{{ recipe.description }}</p>
+  {% endif %}
+</article>

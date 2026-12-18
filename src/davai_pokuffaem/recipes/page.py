@@ -119,6 +119,11 @@ async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page
     revision = await service.load_revision(db, recipe.published_revision_id)
     if revision is None:
         return None
+    return await build(db, revision, servings)
+
+
+async def build(db: AsyncSession, revision: RecipeRevision, servings: int | None = None) -> Page:
+    """The page of any revision; the caller decides who may see it."""
     names = dict(
         (await db.execute(select(Ingredient.id, Ingredient.name).where(
             Ingredient.id.in_([line.ingredient_id for line in revision.ingredients])

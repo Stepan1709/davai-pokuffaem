@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import User
-from davai_pokuffaem.accounts.roles import ADMIN
+from davai_pokuffaem.accounts.roles import ADMIN, MODERATOR
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import load_session
 
@@ -42,4 +42,13 @@ async def require_admin(
     if user.role != ADMIN:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав.")
     logger.info("admin access by user %s: %s %s", user.id, request.method, request.url.path)
+    return user
+
+
+async def require_moderator(
+    request: Request, user: Annotated[User, Depends(require_confirmed)]
+) -> User:
+    if user.role not in (MODERATOR, ADMIN):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Недостаточно прав.")
+    logger.info("moderator access by user %s: %s %s", user.id, request.method, request.url.path)
     return user
