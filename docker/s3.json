@@ -1,0 +1,13 @@
+{
+  "identities": [
+    {
+      "name": "anonymous",
+      "actions": ["Read:davai-photos"]
+    },
+    {
+      "name": "app",
+      "credentials": [{ "accessKey": "davai-dev-key", "secretKey": "davai-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

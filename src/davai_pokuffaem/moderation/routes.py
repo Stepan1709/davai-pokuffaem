@@ -58,7 +58,7 @@ async def _review(
     revision = await recipes.load_revision(db, waiting.id)
     assert revision is not None  # noqa: S101 - just found
     context: dict[str, object] = {
-        "recipe": await page.build(db, revision),
+        "recipe": await page.build(db, revision, request.app.state.storage),
         "revision_id": revision_id,
         "verdict": VERDICTS.get(revision.ai_verdict, ""),
         "typos": revision.typos,

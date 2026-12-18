@@ -4,10 +4,11 @@
 <p><a href="/my/recipes">Мои рецепты</a></p>
 <h1>{{ values.title or "Новый рецепт" }}</h1>
 {% if saved %}<p>Черновик сохранён.</p>{% endif %}
+{% if photo_failed %}<p class="error">Текст сохранён, но фото не загрузились: хранилище недоступно. Выберите файлы ещё раз позже.</p>{% endif %}
 {% if note %}<p class="error">Рецепт возвращён. Причина: {{ note }}</p>{% endif %}
 {% macro hints(field) %}{% for typo in typos.get(field, []) %}<p class="typo">Возможная опечатка: <mark>{{ typo.word }}</mark> → {{ typo.suggestion }}</p>{% endfor %}{% endmacro %}
 {% for key in ("products", "ingredients", "steps") %}{% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}{% endfor %}
-<form class="form" method="post" action="/my/recipes/{{ recipe_id }}/edit" novalidate>
+<form class="form" method="post" action="/my/recipes/{{ recipe_id }}/edit" enctype="multipart/form-data" novalidate>
   <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
   <label for="title">Название</label>
   <input id="title" name="title" value="{{ values.title }}">
@@ -71,10 +72,28 @@
     <label for="step_minutes_{{ i }}">Таймер, мин (необязательно)</label>
     <input id="step_minutes_{{ i }}" name="step_minutes_{{ i }}" inputmode="numeric" value="{{ step.minutes }}">
     {% if errors["step_" ~ i] %}<p class="error">{{ errors["step_" ~ i] }}</p>{% endif %}
+    {% if step.photo_key %}
+    <img class="thumb" src="{{ thumb(step.photo_key) }}" alt="Фото шага {{ loop.index }}">
+    <input type="hidden" name="step_photo_key_{{ i }}" value="{{ step.photo_key }}">
+    <label class="check"><input type="checkbox" name="step_photo_drop_{{ i }}"> убрать фото</label>
+    {% endif %}
+    <label for="step_photo_new_{{ i }}">{{ "Заменить фото шага" if step.photo_key else "Фото шага (необязательно)" }}</label>
+    <input id="step_photo_new_{{ i }}" type="file" name="step_photo_new_{{ i }}" accept="image/jpeg,image/png,image/webp">
+    {% if errors["photo_step_" ~ i] %}<p class="error">{{ errors["photo_step_" ~ i] }}</p>{% endif %}
   </fieldset>
   {% endfor %}
 
-  <p>Фото блюда можно будет добавить позже.</p>
+  <h2>Фото блюда</h2>
+  <p>Необязательно: рецепт можно отправить и без фото, но с фото его охотнее готовят. Фото смотрит
+     человек, поэтому рецепт с новым фото проверяется дольше. JPEG, PNG или WebP до 8 МБ,
+     не больше {{ max_photos }} штук. Данные съёмки (место, камера) удаляются.</p>
+  {% for key in values.photos %}
+  <p><img class="thumb" src="{{ thumb(key) }}" alt="Фото блюда">
+    <label class="check"><input type="checkbox" name="photo_keep" value="{{ key }}" checked> оставить</label></p>
+  {% endfor %}
+  <label for="photo_new">Добавить фото блюда</label>
+  <input id="photo_new" type="file" name="photo_new" accept="image/jpeg,image/png,image/webp" multiple>
+  {% if errors.photos %}<p class="error">{{ errors.photos }}</p>{% endif %}
   <button type="submit" name="action" value="save">Сохранить черновик</button>
   <button type="submit" name="action" value="submit">Отправить</button>
 </form>

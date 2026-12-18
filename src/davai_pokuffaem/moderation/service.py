@@ -11,8 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from davai_pokuffaem.ai.interface import Moderator, RecipeText
 from davai_pokuffaem.core import audit, notifications, queue, site_settings
 from davai_pokuffaem.moderation import filters
+from davai_pokuffaem.recipes import photos, words
 from davai_pokuffaem.recipes import service as recipes
-from davai_pokuffaem.recipes import words
 from davai_pokuffaem.recipes.models import (
     RETURNED,
     SUBMITTED,
@@ -67,7 +67,10 @@ async def send(
         return Outcome.RETURNED
     revision.status = SUBMITTED
     mode = await site_settings.get_choice(db, site_settings.MODERATION_MODE)
-    if mode == "manual" or not ai.enabled:
+    # Photos are looked at by people only: a photo that the public text does not have yet.
+    shown = await photos.keys_of(db, recipe.published_revision_id)
+    new_photos = await photos.keys_of(db, revision.id) - shown
+    if mode == "manual" or not ai.enabled or new_photos:
         revision.to_human = True
         outcome = Outcome.QUEUED
     else:

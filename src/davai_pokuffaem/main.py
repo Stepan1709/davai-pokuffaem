@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import routes as accounts_routes
 from davai_pokuffaem.ai import providers
-from davai_pokuffaem.core import health, notifications
+from davai_pokuffaem.core import health, notifications, storage
 from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.ingredients import routes as ingredient_routes
 from davai_pokuffaem.moderation import routes as moderation_routes
@@ -48,6 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if show_docs else None,
     )
     app.state.ai = providers.build(settings.ai_provider)
+    app.state.storage = storage.build(settings)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.include_router(health.router)
     app.include_router(routes.router)

@@ -23,3 +23,18 @@ class Settings(BaseSettings):
     mail_from: str = "noreply@davai.localhost"
     # Language model for moderation: "disabled" sends every recipe to a person.
     ai_provider: Literal["disabled", "fake"] = "disabled"
+    # Photos: an S3 bucket ("s3") or process memory for tests ("memory"). Defaults point at the
+    # S3 container of the local docker compose stack; for an external S3 change them in .env.
+    storage: Literal["s3", "memory"] = "s3"
+    # Empty means Amazon S3 itself.
+    s3_endpoint: str = "http://127.0.0.1:58333"
+    s3_region: str = "us-east-1"
+    s3_bucket: str = "davai-photos"
+    s3_access_key: SecretStr = SecretStr("davai-dev-key")
+    s3_secret_key: SecretStr = SecretStr("davai-dev-secret")
+    # Where browsers read the photos: the bucket address or a CDN in front of it.
+    s3_public_url: str = "http://127.0.0.1:58333/davai-photos"
+    # Path style (host/bucket/key) suits local servers; many hosted services want virtual style.
+    s3_path_style: bool = True
+    # Create the bucket when it is missing: for the local container only.
+    s3_create_bucket: bool = False
