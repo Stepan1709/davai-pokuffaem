@@ -50,3 +50,5 @@ class Consent(Base):
     kind: Mapped[str] = mapped_column(String(32))
     version: Mapped[str] = mapped_column(String(32))
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Withdrawn: the data it covered is deleted, a new consent is needed to keep it again.
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

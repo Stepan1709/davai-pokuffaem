@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
 
-from davai_pokuffaem.accounts.dependencies import require_admin, require_confirmed
+from davai_pokuffaem.accounts.dependencies import current_user, require_admin, require_confirmed
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.accounts.roles import ADMIN, MODERATOR
 from davai_pokuffaem.core import notifications, site_settings
@@ -20,6 +20,8 @@ from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.moderation import service as moderation
+from davai_pokuffaem.profiles import service as profiles
+from davai_pokuffaem.profiles import warnings
 from davai_pokuffaem.recipes import dictionaries, page, photos, service, substitutions, variants
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
@@ -289,14 +291,33 @@ async def revise(db: Db, author: Author, recipe_id: int) -> Response:
 
 
 @public.get("/recipe/{slug}/", response_class=HTMLResponse)
-async def recipe_page(request: Request, db: Db, slug: str, servings: str = "") -> Response:
+async def recipe_page(
+    request: Request,
+    db: Db,
+    viewer: Annotated[User | None, Depends(current_user)],
+    slug: str,
+    servings: str = "",
+) -> Response:
     if not PATTERN.fullmatch(slug):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     wanted = int(servings) if re.fullmatch(r"[0-9]{1,4}", servings) else None
     found = await page.load(db, slug, request.app.state.storage, wanted)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    return await render(request, "recipes/page.html", {"recipe": found})
+    if viewer is None:
+        return await render(request, "recipes/page.html", {"recipe": found, "verdict": None})
+    # What suits this user is personal: such a page must not be kept by a shared cache.
+    verdict = None
+    if exclusions := await profiles.exclusions(db, viewer.id):
+        verdict = await warnings.check(
+            db, exclusions, found.recipe_id, found.revision_id, found.dish_type_id
+        )
+    return await render(
+        request,
+        "recipes/page.html",
+        {"recipe": found, "verdict": verdict},
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 async def _dictionaries(

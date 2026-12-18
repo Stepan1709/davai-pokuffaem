@@ -60,6 +60,9 @@ class VariantView:
 
 @dataclass
 class Page:
+    recipe_id: int
+    revision_id: int
+    dish_type_id: int | None
     title: str
     description: str
     cuisine: str
@@ -253,6 +256,9 @@ async def build(
             )
         )
     return Page(
+        recipe_id=revision.recipe_id,
+        revision_id=revision.id,
+        dish_type_id=revision.dish_type_id,
         title=revision.title,
         description=revision.description,
         cuisine=cuisine,

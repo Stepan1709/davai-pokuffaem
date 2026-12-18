@@ -13,6 +13,7 @@
       {% if session and session.user_id %}
       <a href="/my/recipes">Мои рецепты</a>
       <a href="/my/notifications">Уведомления</a>
+      <a href="/profile">Анкета</a>
       <a href="/ingredients/propose">Предложить продукт</a>
       <form method="post" action="/auth/logout">
         <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">

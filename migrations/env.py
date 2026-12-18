@@ -17,6 +17,7 @@ from davai_pokuffaem.core import (  # noqa: F401
 )
 from davai_pokuffaem.core.db import Base
 from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
+from davai_pokuffaem.profiles import models as profile_models  # noqa: F401
 from davai_pokuffaem.recipes import models as recipe_models  # noqa: F401
 from davai_pokuffaem.settings import Settings
 
