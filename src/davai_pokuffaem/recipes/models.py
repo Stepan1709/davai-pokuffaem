@@ -25,8 +25,13 @@ from davai_pokuffaem.core.db import Base
 from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
 
 DRAFT = "draft"
+SUBMITTED = "submitted"
+RETURNED = "returned"
 PUBLISHED = "published"
 SUPERSEDED = "superseded"
+# The author can change these; a submitted text waits for a decision.
+EDITABLE = (DRAFT, RETURNED)
+OPEN = (DRAFT, RETURNED, SUBMITTED)
 
 
 class Cuisine(Base):
@@ -105,10 +110,15 @@ class RecipeRevision(Base):
         UniqueConstraint("recipe_id", "number"),
         # One unfinished text at a time.
         Index(
-            "uq_recipe_revision_one_draft",
+            "ix_recipe_revision_queue",
+            "submitted_at",
+            postgresql_where=text("status = 'submitted' AND to_human"),
+        ),
+        Index(
+            "uq_recipe_revision_one_open",
             "recipe_id",
             unique=True,
-            postgresql_where=text("status = 'draft'"),
+            postgresql_where=text("status IN ('draft', 'returned', 'submitted')"),
         ),
     )
 
@@ -136,6 +146,13 @@ class RecipeRevision(Base):
     carbs_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
     weight_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     nutrition_missing: Mapped[list[str]] = mapped_column(JSON, server_default=text("'[]'"))
+    # Moderation: why it came back, what the model said, whether a person must decide.
+    note: Mapped[str | None] = mapped_column(Text)
+    ai_verdict: Mapped[str | None] = mapped_column(String(16))
+    to_human: Mapped[bool] = mapped_column(server_default=false())
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Possible misprints found by the model: field, word, suggestion.
+    typos: Mapped[list[dict[str, str]]] = mapped_column(JSON, server_default=text("'[]'"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

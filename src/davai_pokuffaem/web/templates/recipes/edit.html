@@ -4,14 +4,18 @@
 <p><a href="/my/recipes">Мои рецепты</a></p>
 <h1>{{ values.title or "Новый рецепт" }}</h1>
 {% if saved %}<p>Черновик сохранён.</p>{% endif %}
+{% if note %}<p class="error">Рецепт возвращён. Причина: {{ note }}</p>{% endif %}
+{% macro hints(field) %}{% for typo in typos.get(field, []) %}<p class="typo">Возможная опечатка: <mark>{{ typo.word }}</mark> → {{ typo.suggestion }}</p>{% endfor %}{% endmacro %}
 {% for key in ("products", "ingredients", "steps") %}{% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}{% endfor %}
 <form class="form" method="post" action="/my/recipes/{{ recipe_id }}/edit" novalidate>
   <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
   <label for="title">Название</label>
   <input id="title" name="title" value="{{ values.title }}">
+  {{ hints("title") }}
   {% if errors.title %}<p class="error">{{ errors.title }}</p>{% endif %}
   <label for="description">Описание</label>
   <textarea id="description" name="description" rows="3">{{ values.description }}</textarea>
+  {{ hints("description") }}
   {% if errors.description %}<p class="error">{{ errors.description }}</p>{% endif %}
 
   {% macro choice(name, label, options) %}
@@ -63,6 +67,7 @@
   <fieldset class="row">
     <label for="step_text_{{ i }}">Шаг {{ loop.index }}</label>
     <textarea id="step_text_{{ i }}" name="step_text_{{ i }}" rows="3">{{ step.text }}</textarea>
+    {{ hints("step_" ~ loop.index) }}
     <label for="step_minutes_{{ i }}">Таймер, мин (необязательно)</label>
     <input id="step_minutes_{{ i }}" name="step_minutes_{{ i }}" inputmode="numeric" value="{{ step.minutes }}">
     {% if errors["step_" ~ i] %}<p class="error">{{ errors["step_" ~ i] }}</p>{% endif %}

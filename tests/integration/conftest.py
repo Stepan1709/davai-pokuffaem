@@ -9,9 +9,11 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from redis import Redis
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from davai_pokuffaem import worker
+from davai_pokuffaem.core import queue
 from davai_pokuffaem.main import create_app
 from davai_pokuffaem.settings import Settings
 
@@ -39,7 +41,8 @@ def settings() -> Settings:
     os.environ["DATABASE_URL"] = f"{server}/{TEST_DB}"
     redis_server, _, _ = Settings().redis_url.get_secret_value().rpartition("/")
     os.environ["REDIS_URL"] = f"{redis_server}/{TEST_REDIS_DB}"
-    return Settings(app_env="test")
+    # The fake AI is the one the tests talk to; tests of the switched-off AI make their own.
+    return Settings(app_env="test", ai_provider="fake")
 
 
 @pytest.fixture(scope="session")
@@ -58,8 +61,24 @@ async def _execute(dsn: str, sql: str) -> list[asyncpg.Record]:
 class Database:
     """Direct access to the test database, to check what the application stored."""
 
-    def __init__(self, url: SecretStr) -> None:
-        self._dsn = url.get_secret_value().replace("+asyncpg", "")
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self._dsn = settings.database_url.get_secret_value().replace("+asyncpg", "")
+
+    def run_jobs(self) -> None:
+        """Do what the worker process does, until the queue is empty."""
+
+        async def drain() -> None:
+            engine = create_async_engine(self.settings.database_url.get_secret_value())
+            try:
+                sessions = async_sessionmaker(engine, expire_on_commit=False)
+                handlers = worker.handlers(self.settings, sessions)
+                while await queue.run_once(sessions, handlers):
+                    pass
+            finally:
+                await engine.dispose()
+
+        asyncio.run(drain())
 
     def fetch(self, sql: str) -> list[asyncpg.Record]:
         # In its own thread, so that async scenarios can call it too.
@@ -70,7 +89,7 @@ class Database:
 @pytest.fixture
 def database(settings: Settings, alembic_config: Config) -> Database:
     command.upgrade(alembic_config, "head")
-    database = Database(settings.database_url)
+    database = Database(settings)
     database.fetch('TRUNCATE "user", job, site_setting, audit_log RESTART IDENTITY CASCADE')
     # Rows the migration seeds stay; rows that tests added do not.
     database.fetch("DELETE FROM cuisine WHERE id > 16")

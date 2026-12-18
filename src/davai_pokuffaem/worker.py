@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from davai_pokuffaem.accounts import emails
 from davai_pokuffaem.core import queue
 from davai_pokuffaem.core.logs import configure_logging
+from davai_pokuffaem.moderation import jobs as moderation_jobs
 from davai_pokuffaem.settings import Settings
 
 IDLE_SECONDS = 1.0
@@ -18,7 +19,7 @@ logger = logging.getLogger("davai_pokuffaem.worker")
 def handlers(
     settings: Settings, sessions: async_sessionmaker[AsyncSession]
 ) -> dict[str, queue.Handler]:
-    return emails.handlers(settings, sessions)
+    return emails.handlers(settings, sessions) | moderation_jobs.handlers(settings, sessions)
 
 
 async def run(settings: Settings) -> None:

@@ -121,6 +121,13 @@ async def get_number(db: AsyncSession, setting: Number) -> int:
     return value
 
 
+async def get_choice(db: AsyncSession, setting: Choice) -> str:
+    stored = await db.scalar(select(SiteSetting.value).where(SiteSetting.key == setting.key))
+    value = _effective(setting, stored)
+    assert isinstance(value, str)  # noqa: S101 - a Choice only accepts strings
+    return value
+
+
 async def get_all(db: AsyncSession) -> dict[str, Value]:
     rows = await db.execute(select(SiteSetting.key, SiteSetting.value))
     stored: dict[str, object] = {row.key: row.value for row in rows}
