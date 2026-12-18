@@ -25,5 +25,13 @@
 </section>
 {% endif %}
 {% include "recipes/_article.html" %}
+{% if can_report %}
+<form class="form" method="post" action="/recipe/{{ slug }}/report">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="report-reason">Пожаловаться на рецепт</label>
+  <textarea id="report-reason" name="reason" rows="2" maxlength="500" required></textarea>
+  <button type="submit">Пожаловаться</button>
+</form>
+{% endif %}
 <script type="application/ld+json">{{ recipe.markup | safe }}</script>
 {% endblock %}
