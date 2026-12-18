@@ -12,4 +12,10 @@
   <button type="submit">Отправить письмо ещё раз</button>
 </form>
 {% endif %}
+<h2>Удалить аккаунт</h2>
+<form class="form" method="post" action="/profile/delete">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label class="check"><input type="checkbox" name="confirm"> Удалить аккаунт и личные данные безвозвратно</label>
+  <button type="submit">Удалить аккаунт</button>
+</form>
 {% endblock %}

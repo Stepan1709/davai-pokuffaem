@@ -1,0 +1,137 @@
+"""What leaves with a user: a download of their data, and the deletion of their account."""
+
+from datetime import datetime
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from davai_pokuffaem.accounts.models import Consent, User
+from davai_pokuffaem.core.notifications import Notification
+from davai_pokuffaem.ingredients.models import Ingredient
+from davai_pokuffaem.profiles import service
+from davai_pokuffaem.recipes import photos
+from davai_pokuffaem.recipes.models import (
+    OPEN,
+    Recipe,
+    RecipeIngredient,
+    RecipeRevision,
+    RecipeStep,
+)
+
+
+def _when(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+async def export(db: AsyncSession, user: User) -> dict[str, object]:
+    """Everything stored about the user, except the password hash."""
+    consents = [
+        {
+            "kind": c.kind,
+            "version": c.version,
+            "granted_at": _when(c.granted_at),
+            "revoked_at": _when(c.revoked_at),
+        }
+        for c in await db.scalars(
+            select(Consent).where(Consent.user_id == user.id).order_by(Consent.id)
+        )
+    ]
+    profile: dict[str, object] | None = None
+    data = await service.as_data(db, user.id)
+    if data.consent:
+        profile = {
+            "goal": data.goal or None,
+            "diet": data.diet or None,
+            "kcal": data.kcal or None,
+            "protein": data.protein or None,
+            "fat": data.fat or None,
+            "carbs": data.carbs or None,
+            "allergies": data.allergies,
+            "dislikes": data.dislikes.splitlines(),
+        }
+    recipes = []
+    for recipe in await db.scalars(
+        select(Recipe).where(Recipe.author_id == user.id).order_by(Recipe.id)
+    ):
+        revisions = []
+        for revision in await db.scalars(
+            select(RecipeRevision)
+            .where(RecipeRevision.recipe_id == recipe.id)
+            .order_by(RecipeRevision.number)
+        ):
+            ingredients = [
+                {
+                    "name": name,
+                    "quantity": str(line.quantity) if line.quantity is not None else None,
+                }
+                for line, name in await db.execute(
+                    select(RecipeIngredient, Ingredient.name)
+                    .join(Ingredient, Ingredient.id == RecipeIngredient.ingredient_id)
+                    .where(RecipeIngredient.revision_id == revision.id)
+                    .order_by(RecipeIngredient.position)
+                )
+            ]
+            steps = list(
+                await db.scalars(
+                    select(RecipeStep.text)
+                    .where(RecipeStep.revision_id == revision.id)
+                    .order_by(RecipeStep.position)
+                )
+            )
+            revisions.append(
+                {
+                    "status": revision.status,
+                    "title": revision.title,
+                    "description": revision.description,
+                    "ingredients": ingredients,
+                    "steps": steps,
+                }
+            )
+        recipes.append(
+            {
+                "title": revisions[-1]["title"] if revisions else "",
+                "slug": recipe.slug,
+                "revisions": revisions,
+            }
+        )
+    notes = [
+        {"text": n.text, "created_at": _when(n.created_at)}
+        for n in await db.scalars(
+            select(Notification).where(Notification.user_id == user.id).order_by(Notification.id)
+        )
+    ]
+    return {
+        "account": {
+            "email": user.email,
+            "created_at": _when(user.created_at),
+            "email_confirmed_at": _when(user.email_confirmed_at),
+            "role": user.role,
+        },
+        "consents": consents,
+        "health_profile": profile,
+        "recipes": recipes,
+        "notifications": notes,
+    }
+
+
+async def delete_account(db: AsyncSession, user_id: int) -> set[str]:
+    """Delete the user and what only they could see. Published recipes stay without an author.
+
+    Returns the photo keys that may now be unused, for the caller to clean up in the storage.
+    """
+    own = select(Recipe.id).where(Recipe.author_id == user_id)
+    # Drafts and texts waiting for a decision are personal until published.
+    unpublished = select(RecipeRevision.id).where(
+        RecipeRevision.recipe_id.in_(own),
+        RecipeRevision.status.in_(OPEN),
+    )
+    keys: set[str] = set()
+    for revision_id in await db.scalars(unpublished):
+        keys |= await photos.keys_of(db, revision_id)
+    await db.execute(delete(RecipeRevision).where(RecipeRevision.id.in_(unpublished)))
+    await db.execute(
+        delete(Recipe).where(Recipe.author_id == user_id, Recipe.published_revision_id.is_(None))
+    )
+    await db.execute(delete(User).where(User.id == user_id))
+    await db.commit()
+    return keys
