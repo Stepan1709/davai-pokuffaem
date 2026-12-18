@@ -20,7 +20,7 @@ from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.moderation import service as moderation
-from davai_pokuffaem.recipes import dictionaries, page, photos, service
+from davai_pokuffaem.recipes import dictionaries, page, photos, service, substitutions, variants
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
 from davai_pokuffaem.web.templating import render, templates
@@ -50,6 +50,19 @@ def _count(form: FormData, key: str) -> int:
 def _read(form: FormData) -> service.RecipeData:
     lines = []
     for i in range(_count(form, "ing_count")):
+        subs = {}
+        for kind in variants.KINDS:
+            prefix = f"sub_{i}_{kind}"
+            unit = _field(form, f"{prefix}_unit")
+            subs[kind] = substitutions.SubData(
+                name=_field(form, f"{prefix}_name"),
+                quantity=_field(form, f"{prefix}_qty"),
+                unit_id=int(unit)
+                if unit.isascii() and unit.isdecimal() and len(unit) < 9
+                else None,
+                remove=f"{prefix}_remove" in form,
+                ok=f"{prefix}_ok" in form,
+            )
         unit = _field(form, f"ing_unit_{i}")
         lines.append(
             service.LineData(
@@ -61,6 +74,7 @@ def _read(form: FormData) -> service.RecipeData:
                 group=_field(form, f"ing_group_{i}"),
                 optional=f"ing_optional_{i}" in form,
                 key=_field(form, f"ing_key_{i}"),
+                subs=subs,
             )
         )
     steps = [
@@ -153,9 +167,11 @@ async def _editor(
     hints: Hints,
     data: service.RecipeData,
     errors: dict[str, str],
+    user_id: int,
     status_code: int = 200,
 ) -> Response:
     options = await service.choices(db)
+    await service.mark_conflicts(db, data, user_id)
     context: dict[str, object] = {
         "recipe_id": recipe_id,
         "note": hints.note,
@@ -170,6 +186,7 @@ async def _editor(
         "difficulties": service.DIFFICULTIES,
         "thumb": lambda key: photos.url(request.app.state.storage, key, "s"),
         "max_photos": service.MAX_PHOTOS,
+        "kinds": variants.KINDS,
     }
     return await render(request, "recipes/edit.html", context, status_code)
 
@@ -192,6 +209,12 @@ async def my_recipes(request: Request, db: Db, author: Author) -> Response:
     return await render(request, "recipes/mine.html", context)
 
 
+@router.get("/conflicts")
+async def conflicts(db: Db, author: Author, name: str = "") -> list[str]:
+    """Kinds of variant that the chosen product breaks, for the hint while the author types."""
+    return await substitutions.conflict_kinds(db, name[:100], author.id)
+
+
 @router.post("/new", dependencies=[Depends(verify_csrf)])
 async def new(request: Request, db: Db, author: Author) -> Response:
     attempts = await site_settings.get_number(db, CREATIONS.attempts)
@@ -204,7 +227,7 @@ async def new(request: Request, db: Db, author: Author) -> Response:
 async def edit_page(request: Request, db: Db, author: Author, recipe_id: int) -> Response:
     _, draft = await _draft(db, recipe_id, author)
     data = service.with_blank_rows(await service.as_data(db, draft))
-    return await _editor(request, db, recipe_id, Hints.of(draft), data, {})
+    return await _editor(request, db, recipe_id, Hints.of(draft), data, {}, author.id)
 
 
 @router.post("/{recipe_id}/edit", dependencies=[Depends(verify_csrf)])
@@ -244,7 +267,7 @@ async def edit(request: Request, db: Db, author: Author, recipe_id: int) -> Resp
         await _forget(db, storage, before | stored)
         code = 503 if storage_down else 422
         return await _editor(
-            request, db, recipe_id, hints, data, {**problems, **error.errors}, code
+            request, db, recipe_id, hints, data, {**problems, **error.errors}, author_id, code
         )
     # Files of photos that no revision shows any more, and of uploads that were not kept.
     await _forget(db, storage, before | stored)

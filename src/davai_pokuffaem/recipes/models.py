@@ -170,6 +170,12 @@ class RecipeRevision(Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Possible misprints found by the model: field, word, suggestion.
     typos: Mapped[list[dict[str, str]]] = mapped_column(JSON, server_default=text("'[]'"))
+    # Counted when the revision is saved, for filters: a sporty dish (by its nutrition) and the
+    # nutrition of each variant that is offered, kind -> totals.
+    sporty: Mapped[bool] = mapped_column(server_default=false())
+    variants: Mapped[dict[str, dict[str, object]]] = mapped_column(
+        JSON, server_default=text("'{}'")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -184,3 +190,36 @@ class RecipeRevision(Base):
     photos: Mapped[list[RecipePhoto]] = relationship(
         lazy="raise", cascade="all, delete-orphan", order_by=RecipePhoto.position
     )
+
+
+class VariantBan(Base):
+    """A tag that a kind of variant forbids; the rules of a kind are data, not code."""
+
+    __tablename__ = "variant_ban"
+
+    kind: Mapped[str] = mapped_column(String(16), primary_key=True)
+    tag_id: Mapped[int] = mapped_column(ForeignKey("tag.id", ondelete="CASCADE"), primary_key=True)
+
+
+class Substitution(Base):
+    """What to put instead of a line of a recipe for a kind of variant."""
+
+    __tablename__ = "substitution"
+    __table_args__ = (UniqueConstraint("revision_id", "line_key", "kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(
+        ForeignKey("recipe_revision.id", ondelete="CASCADE"), index=True
+    )
+    line_key: Mapped[uuid.UUID]
+    kind: Mapped[str] = mapped_column(String(16))
+    # Empty means: leave the line out.
+    ingredient_id: Mapped[int | None] = mapped_column(ForeignKey("ingredient.id"))
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
+    unit_id: Mapped[int | None] = mapped_column(ForeignKey("unit.id"))
+    grams: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    origin: Mapped[str] = mapped_column(String(8))
+    # active, pending (the product is not checked yet) or awaiting_author (the line changed).
+    status: Mapped[str] = mapped_column(String(16))
+    # The line as it was when the substitution was confirmed: ingredient and grams.
+    line_sig: Mapped[str] = mapped_column(String(48))

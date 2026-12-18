@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
-from davai_pokuffaem.recipes import photos, service
-from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
+from davai_pokuffaem.recipes import photos, service, variants
+from davai_pokuffaem.recipes.models import Recipe, RecipeRevision, Substitution
 from davai_pokuffaem.recipes.nutrition import Facts, Nutrition
 
 TWO = Decimal("0.01")
@@ -50,6 +50,15 @@ class PageStep:
 
 
 @dataclass
+class VariantView:
+    name: str
+    # "Грецкий орех: вместо него семечки", with who made it.
+    changes: list[str]
+    per_serving: Facts
+    missing: tuple[str, ...]
+
+
+@dataclass
 class Page:
     title: str
     description: str
@@ -68,6 +77,8 @@ class Page:
     whole: Facts
     missing: tuple[str, ...]
     markup: str
+    sporty: bool
+    variants: list[VariantView]
 
 
 def _stored(revision: RecipeRevision) -> Nutrition:
@@ -124,6 +135,60 @@ def _markup(
         }
     # "<" cannot close the script tag when it is written as an escape.
     return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+
+
+async def _variants(
+    db: AsyncSession, revision: RecipeRevision, names: dict[int, str]
+) -> list[VariantView]:
+    """Variants that are offered, with what is replaced in each; only confirmed replacements."""
+    if not revision.variants:
+        return []
+    subs = list(
+        await db.scalars(
+            select(Substitution)
+            .where(Substitution.revision_id == revision.id, Substitution.status == variants.ACTIVE)
+            .order_by(Substitution.id)
+        )
+    )
+    wanted = {s.ingredient_id for s in subs if s.ingredient_id}
+    replaced = (
+        dict(
+            (
+                await db.execute(
+                    select(Ingredient.id, Ingredient.name).where(Ingredient.id.in_(wanted))
+                )
+            ).all()
+        )
+        if wanted
+        else {}
+    )
+    by_key = {line.line_key: names[line.ingredient_id] for line in revision.ingredients}
+    found = []
+    for kind, values in revision.variants.items():
+        total = Facts(*(Decimal(str(values[key])) for key in ("kcal", "protein", "fat", "carbs")))
+        changes = []
+        for sub in subs:
+            if sub.kind != kind or sub.line_key not in by_key:
+                continue
+            old = by_key[sub.line_key]
+            text = (
+                f"вместо «{old}» — «{replaced[sub.ingredient_id]}»"
+                if sub.ingredient_id
+                else f"без «{old}»"
+            )
+            if sub.origin == variants.AI:
+                text += " (сделано ИИ, проверьте состав)"
+            changes.append(text)
+        missing = values.get("missing")
+        found.append(
+            VariantView(
+                variants.KINDS[kind],
+                changes,
+                total.times(Decimal(1) / revision.servings).rounded(),
+                tuple(str(x) for x in missing) if isinstance(missing, list) else (),
+            )
+        )
+    return found
 
 
 async def load(
@@ -213,4 +278,6 @@ async def build(
         whole=stored.total.times(factor).rounded(),
         missing=stored.missing,
         markup=_markup(revision, plain, stored, cuisine, dish_type, [p.large for p in gallery]),
+        sporty=revision.sporty,
+        variants=await _variants(db, revision, names),
     )
