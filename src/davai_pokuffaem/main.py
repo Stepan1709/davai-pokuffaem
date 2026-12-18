@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import routes as accounts_routes
 from davai_pokuffaem.ai import providers
+from davai_pokuffaem.catalog import routes as catalog_routes
 from davai_pokuffaem.core import health, notifications, storage
 from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.ingredients import routes as ingredient_routes
@@ -64,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(moderation_routes.public)
     app.include_router(notifications.router)
     app.include_router(profile_routes.router)
+    app.include_router(catalog_routes.router)
     add_error_handlers(app)
     app.add_middleware(RequestLogMiddleware)
     return app

@@ -1,0 +1,318 @@
+import re
+from collections.abc import Callable
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+
+from .conftest import Database
+from .forms import csrf_token, logout
+from .test_ingredients import sign_up
+from .test_profiles import fill
+from .test_recipes import cook, form, new_recipe, send
+from .test_substitutions import lines, product, swap
+
+pytestmark = pytest.mark.integration
+
+
+def make(
+    client: TestClient,
+    database: Database,
+    title: str,
+    rows: list[dict[str, str]],
+    **fields: str,
+) -> str:
+    """Publish a recipe through the real flow; returns its address."""
+    edit = new_recipe(client)
+    response = send(
+        client, edit, form(database, rows, ["Смешать."], title=title, **fields), "submit"
+    )
+    assert response.status_code == 303, response.text
+    database.run_jobs()
+    [row] = database.fetch("SELECT slug FROM recipe ORDER BY id DESC LIMIT 1")
+    assert row["slug"], f"{title} was not published"
+    return f"/recipe/{row['slug']}/"
+
+
+def shelf(client: TestClient, database: Database) -> None:
+    """A cook and a small directory."""
+    cook(client, database)
+    product(database, "Курица", 200, 20, 0, ("poultry",))
+    product(database, "Рис", 350, 7, 78)
+    product(database, "Капуста", 28, 1, 5)
+    product(database, "Свекла", 43, 2, 10)
+    product(database, "Грецкий орех", 650, 15, 14, ("nuts",))
+    product(database, "Семечки", 550, 20, 20)
+    product(database, "Молоко", 60, 3, 5, ("milk",))
+    product(database, "Мука", 360, 10, 76)
+
+
+def titles(response) -> list[str]:  # type: ignore[no-untyped-def]
+    return re.findall(r'<a class="card-title"[^>]*>([^<]+)</a>', response.text)
+
+
+def search(client: TestClient, **params: str):  # type: ignore[no-untyped-def]
+    return client.get("/catalog", params=params)
+
+
+def seeded(client: TestClient, database: Database) -> None:
+    shelf(client, database)
+    make(
+        client,
+        database,
+        "Курица с рисом",
+        lines(("Курица", "300"), ("Рис", "100")),
+        cuisine="russian",
+        dish_type="lunch",
+        difficulty="easy",
+        total_minutes="40",
+    )
+    make(
+        client,
+        database,
+        "Борщ",
+        lines(("Свекла", "200"), ("Капуста", "200")),
+        cuisine="russian",
+        dish_type="lunch",
+        difficulty="medium",
+        total_minutes="90",
+    )
+    make(
+        client,
+        database,
+        "Ореховый пирог",
+        lines(("Мука", "200"), ("Грецкий орех", "100")),
+        cuisine="french",
+        dish_type="dessert",
+        difficulty="hard",
+        total_minutes="60",
+    )
+
+
+def test_search_finds_word_forms_ingredients_and_tags(
+    client: TestClient, database: Database
+) -> None:
+    seeded(client, database)
+
+    assert titles(search(client, q="курицей")) == ["Курица с рисом"]
+    assert titles(search(client, q="свекла")) == ["Борщ"]
+    assert titles(search(client, q="ЁЛКА курицы")) == []
+    assert titles(search(client, q="орехи")) == ["Ореховый пирог"]
+    assert titles(search(client, q="мука")) == ["Ореховый пирог"]
+
+
+def test_search_survives_one_typo_from_four_letters(client: TestClient, database: Database) -> None:
+    seeded(client, database)
+
+    assert titles(search(client, q="курнца")) == ["Курица с рисом"]
+    assert titles(search(client, q="капутса")) == ["Борщ"]
+    assert titles(search(client, q="борш")) == ["Борщ"]
+    assert titles(search(client, q="квантовый")) == []
+
+
+def test_filters_by_cuisine_dish_type_time_and_difficulty(
+    client: TestClient, database: Database
+) -> None:
+    seeded(client, database)
+
+    assert sorted(titles(search(client, cuisine="russian"))) == ["Борщ", "Курица с рисом"]
+    assert titles(search(client, dish_type="dessert")) == ["Ореховый пирог"]
+    assert titles(search(client, max_minutes="45")) == ["Курица с рисом"]
+    assert titles(search(client, difficulty="hard")) == ["Ореховый пирог"]
+    assert titles(search(client, q="пирог", cuisine="russian")) == []
+
+
+def test_filters_by_nutrition_per_serving(client: TestClient, database: Database) -> None:
+    seeded(client, database)
+
+    # Borscht: 200 g of beet and cabbage, 2 servings, about 71 kcal each.
+    assert titles(search(client, kcal_max="100")) == ["Борщ"]
+    assert "Борщ" not in titles(search(client, kcal_min="100"))
+    assert titles(search(client, protein_min="30")) == ["Курица с рисом"]
+
+
+def test_filters_by_excluded_products_diet_and_variant(
+    client: TestClient, database: Database
+) -> None:
+    seeded(client, database)
+
+    assert "Курица с рисом" not in titles(search(client, exclude="Курица"))
+    assert titles(search(client, exclude="курица\nрис\nмука")) == ["Борщ"]
+    assert sorted(titles(search(client, diet="vegan"))) == ["Борщ", "Ореховый пирог"]
+    assert titles(search(client, diet="vegetarian", exclude="Мука")) == ["Борщ"]
+
+
+def test_filter_for_a_variant_without_an_ingredient(client: TestClient, database: Database) -> None:
+    shelf(client, database)
+    edit = new_recipe(client)
+    nuts = lines(("Мука", "200"), ("Грецкий орех", "100"))
+    send(
+        client,
+        edit,
+        form(database, nuts, ["Смешать."], title="Пирог", **swap(1, name="Семечки")),
+        "submit",
+    )
+    database.run_jobs()
+    make(client, database, "Кекс", lines(("Мука", "200"), ("Грецкий орех", "100")))
+
+    assert titles(search(client, without="nut_free")) == ["Пирог"]
+
+
+def test_profile_exclusions_apply_by_default_and_can_be_switched_off(
+    client: TestClient, database: Database
+) -> None:
+    seeded(client, database)
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["nuts"], dislikes="Свекла")
+
+    mine = search(client, cuisine="french")
+    assert titles(mine) == [] and "анкет" in mine.text
+    assert titles(search(client, cuisine="russian")) == ["Курица с рисом"]
+    assert "private" in mine.headers["cache-control"]
+
+    everything = search(client, cuisine="french", all="1")
+    assert titles(everything) == ["Ореховый пирог"]
+    assert "не подходит" in everything.text
+    assert "аллерген" in everything.text
+
+
+def test_guest_gets_no_personal_filtering(client: TestClient, database: Database) -> None:
+    seeded(client, database)
+    logout(client)
+
+    assert len(titles(search(client))) == 3
+
+
+def test_what_to_cook_from_what_there_is_sorts_by_the_share_of_what_is_at_hand(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Рис с курицей", lines(("Курица", "300"), ("Рис", "100")))
+    make(
+        client,
+        database,
+        "Пудинг",
+        lines(("Рис", "100"), ("Молоко", "200"), ("Мука", "20"), ("Семечки", "5")),
+    )
+    make(client, database, "Курица", lines(("Курица", "400")))
+
+    response = search(client, have="рис\nкурица")
+
+    assert titles(response) == ["Рис с курицей", "Курица", "Пудинг"]
+    assert "1 из 4" in response.text and "2 из 2" in response.text and "1 из 1" in response.text
+    assert titles(search(client, have="кефир")) == []
+
+
+def test_unpublished_and_hidden_recipes_are_not_listed(
+    client: TestClient, database: Database
+) -> None:
+    seeded(client, database)
+    new_recipe(client)
+
+    assert len(titles(search(client))) == 3
+    database.fetch("UPDATE recipe SET hidden = true WHERE slug IS NOT NULL")
+    assert titles(search(client)) == []
+
+
+def test_edit_of_a_published_recipe_shows_in_search_after_it_is_published(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    page = make(client, database, "Каша", lines(("Рис", "100")))
+    assert titles(search(client, q="пюре")) == []
+    [row] = database.fetch("SELECT id FROM recipe")
+    draft = client.post(
+        f"/my/recipes/{row['id']}/revise",
+        data={"csrf_token": csrf_token(client, "/my/recipes")},
+        follow_redirects=False,
+    ).headers["location"]
+    send(client, draft, form(database, lines(("Рис", "100")), ["Смешать."], title="Пюре"), "submit")
+    database.run_jobs()
+
+    assert titles(search(client, q="пюре")) == ["Пюре"]
+    assert titles(search(client, q="каша")) == []
+    assert page
+
+
+def counted(client: TestClient, action: Callable[[], object]) -> int:
+    """How many statements the application sent to the database while doing this."""
+    engine = client.app.state.engine.sync_engine  # type: ignore[attr-defined]
+    total = []
+    listener = lambda *args: total.append(1)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        action()
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    return len(total)
+
+
+def bulk(database: Database, count: int, start: int = 1) -> None:
+    database.fetch(
+        "INSERT INTO recipe (slug, author_id) SELECT 'seed-' || n, NULL FROM generate_series("
+        f"{start}, {start + count - 1}) n"
+    )
+    database.fetch(
+        "INSERT INTO recipe_revision (recipe_id, number, status, title, servings, total_minutes,"
+        " kcal_total) SELECT id, 1, 'published', 'Салат ' || id || ' с огурцом', 2, id % 120,"
+        " 400 FROM recipe WHERE slug LIKE 'seed-%' AND published_revision_id IS NULL"
+    )
+    database.fetch(
+        "UPDATE recipe SET published_revision_id = (SELECT id FROM recipe_revision rr"
+        " WHERE rr.recipe_id = recipe.id) WHERE slug LIKE 'seed-%'"
+    )
+
+
+def pages(client: TestClient, **params: str) -> list[list[str]]:
+    result: list[list[str]] = []
+    response = search(client, **params)
+    while True:
+        result.append(titles(response))
+        link = re.search(r'<a class="next" href="([^"]+)"', response.text)
+        if not link:
+            return result
+        response = client.get(link.group(1).replace("&amp;", "&"))
+
+
+def test_pagination_by_key_has_no_gaps_or_repeats_in_every_sort(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    bulk(database, 95)
+    database.reindex()
+
+    for sort in ("new", "fast", "relevance"):
+        params = {"sort": sort} | ({"q": "огурцом"} if sort == "relevance" else {})
+        got = pages(client, **params)
+        flat = [title for page in got for title in page]
+        assert len(got) == 5 and len(flat) == 95, sort
+        assert len(set(flat)) == 95, sort
+    assert pages(client, sort="new")[0][0] == "Салат 95 с огурцом"
+    fast = [t for p in pages(client, sort="fast") for t in p]
+    minutes = [int(t.split()[1]) % 120 for t in fast]
+    assert minutes == sorted(minutes)
+
+
+def test_number_of_queries_does_not_grow_with_the_number_of_recipes(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    bulk(database, 50)
+    database.reindex()
+    scenarios = {
+        "words": lambda: search(client, q="огурцом"),
+        "typo": lambda: search(client, q="огурцм", cuisine="russian"),
+        "all": lambda: search(client, sort="fast"),
+        "have": lambda: search(client, have="рис"),
+    }
+    before = {name: counted(client, action) for name, action in scenarios.items()}
+    bulk(database, 2950, start=51)
+    database.reindex()
+
+    after = {name: counted(client, action) for name, action in scenarios.items()}
+
+    assert after == before, (before, after)
+    assert max(after.values()) <= 14, after
+    big = search(client, q="огурцом", sort="new")
+    assert big.status_code == 200 and len(titles(big)) == 20

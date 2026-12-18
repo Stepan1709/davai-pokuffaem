@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from davai_pokuffaem.catalog import index as catalog_index
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.grams import UnknownConversionError
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
@@ -610,6 +611,8 @@ async def publish(db: AsyncSession, recipe: Recipe, revision: RecipeRevision) ->
     revision.status = PUBLISHED
     recipe.published_revision_id = revision.id
     try:
+        await db.flush()
+        await catalog_index.reindex(db, [recipe.id])
         await db.commit()
     except IntegrityError as error:
         await db.rollback()

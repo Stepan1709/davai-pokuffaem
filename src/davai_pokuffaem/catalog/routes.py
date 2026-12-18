@@ -1,0 +1,101 @@
+"""The catalog page: search, filters, sorting and the next page."""
+
+import re
+from typing import Annotated
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, Request
+from fastapi.responses import HTMLResponse, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from davai_pokuffaem.accounts.dependencies import current_user
+from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.catalog import search
+from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.profiles import service as profiles
+from davai_pokuffaem.recipes import service as recipes
+from davai_pokuffaem.recipes import variants
+from davai_pokuffaem.web.templating import render
+
+router = APIRouter()
+Db = Annotated[AsyncSession, Depends(get_db)]
+
+_NUMBER = re.compile(r"[0-9]{1,5}")
+_CODE = re.compile(r"[a-z0-9_-]{1,40}")
+RANGES = ("kcal", "protein", "fat", "carbs")
+
+
+def _number(value: str) -> int | None:
+    return int(value) if _NUMBER.fullmatch(value.strip()) else None
+
+
+def _code(value: str) -> str:
+    return value if _CODE.fullmatch(value) else ""
+
+
+def _read(request: Request) -> search.Query:
+    get = request.query_params.get
+
+    def text(key: str, limit: int = 200) -> str:
+        return (get(key) or "")[:limit]
+
+    page = _number(text("page", 5))
+    return search.Query(
+        q=text("q"),
+        cuisine=_code(text("cuisine")),
+        dish_type=_code(text("dish_type")),
+        difficulty=_code(text("difficulty")),
+        max_minutes=_number(text("max_minutes", 6)),
+        ranges={
+            f"{key}_{edge}": _number(text(f"{key}_{edge}", 6))
+            for key in RANGES
+            for edge in ("min", "max")
+        },
+        exclude=text("exclude", 500),
+        diet=_code(text("diet")),
+        without=_code(text("without")),
+        have=text("have", 500),
+        sort=text("sort", 12),
+        cursor=text("cursor", 30),
+        page=page or 1,
+        show_all=get("all") == "1",
+    )
+
+
+def _link(request: Request, **extra: object) -> str:
+    kept = {
+        key: value
+        for key, value in request.query_params.items()
+        if value and key not in ("cursor", "page")
+    }
+    return "/catalog?" + urlencode(kept | {k: str(v) for k, v in extra.items()})
+
+
+@router.get("/catalog", response_class=HTMLResponse)
+async def catalog(
+    request: Request, db: Db, viewer: Annotated[User | None, Depends(current_user)]
+) -> Response:
+    query = _read(request)
+    user_id = viewer.id if viewer is not None else None
+    found = await search.run(db, query, user_id)
+    options = await recipes.choices(db)
+    next_url = ""
+    if found.next_cursor:
+        next_url = _link(request, cursor=found.next_cursor, sort=found.sort)
+    elif found.next_page:
+        next_url = _link(request, page=found.next_page)
+    context: dict[str, object] = {
+        "query": query,
+        "found": found,
+        "next_url": next_url,
+        "cuisines": options.names("cuisine"),
+        "dish_types": options.names("dish_type"),
+        "difficulties": recipes.DIFFICULTIES,
+        "kinds": variants.KINDS,
+        "diets": await profiles.diets(db),
+        "show_all_link": _link(request, all="1") if found.personal else "",
+        "signed_in": viewer is not None,
+    }
+    # What suits a person is personal, such a page must not be kept by a shared cache.
+    headers = {"Cache-Control": "private, no-store"} if viewer is not None else None
+    return await render(request, "catalog.html", context, headers=headers)
