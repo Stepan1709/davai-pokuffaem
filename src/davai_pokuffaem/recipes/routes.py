@@ -19,6 +19,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
+from davai_pokuffaem.moderation import reports as moderation_reports
 from davai_pokuffaem.moderation import service as moderation
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.profiles import warnings
@@ -308,6 +309,11 @@ async def recipe_page(
         return await render(request, "recipes/page.html", {"recipe": found, "verdict": None})
     # What suits this user is personal: such a page must not be kept by a shared cache.
     verdict = None
+    can_report = (
+        viewer.email_confirmed_at is not None
+        and await moderation_reports.author_of(db, found.recipe_id) != viewer.id
+        and not await moderation_reports.has_reported(db, found.recipe_id, viewer.id)
+    )
     if exclusions := await profiles.exclusions(db, viewer.id):
         verdict = await warnings.check(
             db, exclusions, found.recipe_id, found.revision_id, found.dish_type_id
@@ -315,7 +321,7 @@ async def recipe_page(
     return await render(
         request,
         "recipes/page.html",
-        {"recipe": found, "verdict": verdict},
+        {"recipe": found, "verdict": verdict, "can_report": can_report, "slug": slug},
         headers={"Cache-Control": "private, no-store"},
     )
 

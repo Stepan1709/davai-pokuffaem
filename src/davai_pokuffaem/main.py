@@ -61,6 +61,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(recipe_routes.public)
     app.include_router(recipe_routes.admin_router)
     app.include_router(moderation_routes.router)
+    app.include_router(moderation_routes.public)
     app.include_router(notifications.router)
     app.include_router(profile_routes.router)
     add_error_handlers(app)
