@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.datastructures import FormData
+from starlette.datastructures import FormData, UploadFile
 
 from davai_pokuffaem.accounts.dependencies import require_admin, require_confirmed
 from davai_pokuffaem.accounts.models import User
@@ -17,9 +17,10 @@ from davai_pokuffaem.core import notifications, site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
+from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.moderation import service as moderation
-from davai_pokuffaem.recipes import dictionaries, page, service
+from davai_pokuffaem.recipes import dictionaries, page, photos, service
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
 from davai_pokuffaem.web.templating import render, templates
@@ -63,7 +64,11 @@ def _read(form: FormData) -> service.RecipeData:
             )
         )
     steps = [
-        service.StepData(_field(form, f"step_text_{i}"), _field(form, f"step_minutes_{i}"))
+        service.StepData(
+            _field(form, f"step_text_{i}"),
+            _field(form, f"step_minutes_{i}"),
+            "" if f"step_photo_drop_{i}" in form else _field(form, f"step_photo_key_{i}"),
+        )
         for i in range(_count(form, "step_count"))
     ]
     return service.RecipeData(
@@ -78,7 +83,48 @@ def _read(form: FormData) -> service.RecipeData:
         finished_weight=_field(form, "finished_weight"),
         lines=lines,
         steps=steps,
+        photos=[str(key) for key in form.getlist("photo_keep")],
     )
+
+
+def _file(form: FormData, key: str) -> UploadFile | None:
+    """The file chosen in a form field; None when nothing was chosen."""
+    item = form.get(key)
+    return item if isinstance(item, UploadFile) and item.filename else None
+
+
+async def _read_file(upload: UploadFile) -> bytes:
+    # One byte over the limit is enough to know that it is too big.
+    return await upload.read(photos.MAX_BYTES + 1)
+
+
+async def _uploads(form: FormData, storage: Storage, data: service.RecipeData) -> dict[str, str]:
+    """Store the photos chosen in the form and put their keys into the data.
+
+    Returns the problems found: a file that is not a photo is an error of the author, a storage
+    that does not answer raises StorageError.
+    """
+    errors: dict[str, str] = {}
+    chosen = [f for f in form.getlist("photo_new") if isinstance(f, UploadFile) and f.filename]
+    if len(data.photos) + len(chosen) > service.MAX_PHOTOS:
+        errors["photos"] = f"Фото блюда: не больше {service.MAX_PHOTOS}."
+        chosen = []
+    targets: list[tuple[str, UploadFile]] = [("photos", f) for f in chosen]
+    for i in range(len(data.steps)):
+        if upload := _file(form, f"step_photo_new_{i}"):
+            targets.append((f"photo_step_{i}", upload))
+    for where, upload in targets:
+        try:
+            stored = await photos.store(storage, await _read_file(upload))
+        except photos.PhotoError as error:
+            errors[where] = f"{upload.filename}: {error}"
+            continue
+        data.fresh[stored.key] = (stored.width, stored.height)
+        if where == "photos":
+            data.photos.append(stored.key)
+        else:
+            data.steps[int(where.removeprefix("photo_step_"))].photo_key = stored.key
+    return errors
 
 
 @dataclass(frozen=True)
@@ -117,10 +163,13 @@ async def _editor(
         "values": data,
         "errors": errors,
         "saved": "saved" in request.query_params,
+        "photo_failed": "photo_failed" in request.query_params,
         "units": list(await db.scalars(select(Unit).order_by(Unit.id))),
         "cuisines": options.names("cuisine"),
         "dish_types": options.names("dish_type"),
         "difficulties": service.DIFFICULTIES,
+        "thumb": lambda key: photos.url(request.app.state.storage, key, "s"),
+        "max_photos": service.MAX_PHOTOS,
     }
     return await render(request, "recipes/edit.html", context, status_code)
 
@@ -161,21 +210,50 @@ async def edit_page(request: Request, db: Db, author: Author, recipe_id: int) ->
 @router.post("/{recipe_id}/edit", dependencies=[Depends(verify_csrf)])
 async def edit(request: Request, db: Db, author: Author, recipe_id: int) -> Response:
     recipe, draft = await _draft(db, recipe_id, author)
+    storage: Storage = request.app.state.storage
     form = await request.form()
     data = _read(form)
     author_id = author.id
+    submitting = _field(form, "action") == "submit"
     hints = Hints.of(draft)
+    before = await photos.keys_of(db, draft.id)
+    storage_down = False
     try:
-        if _field(form, "action") == "submit":
+        problems = await _uploads(form, storage, data)
+    except StorageError:
+        problems, storage_down = {}, True
+    stored = set(data.fresh)
+    try:
+        if storage_down and submitting:
+            problems = {"photos": "Хранилище фото сейчас недоступно, попробуйте позже."}
+        if problems:
+            raise service.RecipeError(problems)
+        if submitting:
             await service.submit(db, author_id, draft, data)
             outcome = await moderation.send(db, recipe, draft, request.app.state.ai)
             where = f"/my/recipes/{recipe_id}/edit" if outcome == "returned" else "/my/recipes"
-            return RedirectResponse(f"{where}?sent={outcome}", status.HTTP_303_SEE_OTHER)
-        await service.save(db, author_id, draft, data)
+            result = RedirectResponse(f"{where}?sent={outcome}", status.HTTP_303_SEE_OTHER)
+        else:
+            await service.save(db, author_id, draft, data)
+            flag = "photo_failed=1" if storage_down else "saved=1"
+            result = RedirectResponse(
+                f"/my/recipes/{recipe_id}/edit?{flag}", status.HTTP_303_SEE_OTHER
+            )
     except service.RecipeError as error:
         await db.rollback()
-        return await _editor(request, db, recipe_id, hints, data, error.errors, 422)
-    return RedirectResponse(f"/my/recipes/{recipe_id}/edit?saved=1", status.HTTP_303_SEE_OTHER)
+        await _forget(db, storage, before | stored)
+        code = 503 if storage_down else 422
+        return await _editor(
+            request, db, recipe_id, hints, data, {**problems, **error.errors}, code
+        )
+    # Files of photos that no revision shows any more, and of uploads that were not kept.
+    await _forget(db, storage, before | stored)
+    return result
+
+
+async def _forget(db: AsyncSession, storage: Storage, keys: set[str]) -> None:
+    for key in await photos.unused(db, keys):
+        await photos.remove(storage, key)
 
 
 @router.post("/{recipe_id}/revise", dependencies=[Depends(verify_csrf)])
@@ -192,7 +270,7 @@ async def recipe_page(request: Request, db: Db, slug: str, servings: str = "") -
     if not PATTERN.fullmatch(slug):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     wanted = int(servings) if re.fullmatch(r"[0-9]{1,4}", servings) else None
-    found = await page.load(db, slug, wanted)
+    found = await page.load(db, slug, request.app.state.storage, wanted)
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     return await render(request, "recipes/page.html", {"recipe": found})

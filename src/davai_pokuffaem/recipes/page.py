@@ -7,8 +7,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
-from davai_pokuffaem.recipes import service
+from davai_pokuffaem.recipes import photos, service
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.nutrition import Facts, Nutrition
 
@@ -33,6 +34,22 @@ class PageLine:
 
 
 @dataclass
+class PagePhoto:
+    medium: str
+    large: str
+    width: int
+    height: int
+
+
+@dataclass
+class PageStep:
+    text: str
+    minutes: int | None
+    photo: str | None
+    photo_large: str | None
+
+
+@dataclass
 class Page:
     title: str
     description: str
@@ -44,7 +61,8 @@ class Page:
     active_minutes: int | None
     total_minutes: int | None
     lines: list[PageLine]
-    steps: list[tuple[str, int | None]]
+    steps: list[PageStep]
+    photos: list[PagePhoto]
     per_serving: Facts
     per_100g: Facts | None
     whole: Facts
@@ -69,6 +87,7 @@ def _markup(
     stored: Nutrition,
     cuisine: str,
     dish_type: str,
+    images: list[str],
 ) -> str:
     data: dict[str, object] = {
         "@context": "https://schema.org",
@@ -83,6 +102,8 @@ def _markup(
     }
     if revision.description:
         data["description"] = revision.description
+    if images:
+        data["image"] = images
     if cuisine:
         data["recipeCuisine"] = cuisine
     if dish_type:
@@ -105,7 +126,9 @@ def _markup(
     return json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
 
 
-async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page | None:
+async def load(
+    db: AsyncSession, slug: str, storage: Storage, servings: int | None = None
+) -> Page | None:
     """What a guest sees: the published revision of a visible recipe, nothing else."""
     recipe = await db.scalar(
         select(Recipe).where(
@@ -119,10 +142,12 @@ async def load(db: AsyncSession, slug: str, servings: int | None = None) -> Page
     revision = await service.load_revision(db, recipe.published_revision_id)
     if revision is None:
         return None
-    return await build(db, revision, servings)
+    return await build(db, revision, storage, servings)
 
 
-async def build(db: AsyncSession, revision: RecipeRevision, servings: int | None = None) -> Page:
+async def build(
+    db: AsyncSession, revision: RecipeRevision, storage: Storage, servings: int | None = None
+) -> Page:
     """The page of any revision; the caller decides who may see it."""
     names = dict(
         (await db.execute(select(Ingredient.id, Ingredient.name).where(
@@ -134,6 +159,12 @@ async def build(db: AsyncSession, revision: RecipeRevision, servings: int | None
     options = await service.choices(db)
     cuisine = options.name_of("cuisine", revision.cuisine_id)
     dish_type = options.name_of("dish_type", revision.dish_type_id)
+    gallery = [
+        PagePhoto(
+            photos.url(storage, p.key, "m"), photos.url(storage, p.key, "l"), p.width, p.height
+        )
+        for p in revision.photos
+    ]
     wanted = servings if servings and 1 <= servings <= service.MAX_SERVINGS else revision.servings
     factor = Decimal(wanted) / revision.servings
     stored = _stored(revision)
@@ -168,11 +199,18 @@ async def build(db: AsyncSession, revision: RecipeRevision, servings: int | None
         total_minutes=revision.total_minutes,
         lines=lines,
         steps=[
-            (s.text, s.timer_seconds // 60 if s.timer_seconds else None) for s in revision.steps
+            PageStep(
+                s.text,
+                s.timer_seconds // 60 if s.timer_seconds else None,
+                photos.url(storage, s.photo_key, "m") if s.photo_key else None,
+                photos.url(storage, s.photo_key, "l") if s.photo_key else None,
+            )
+            for s in revision.steps
         ],
+        photos=gallery,
         per_serving=stored.per_serving(revision.servings),
         per_100g=stored.per_100g(),
         whole=stored.total.times(factor).rounded(),
         missing=stored.missing,
-        markup=_markup(revision, plain, stored, cuisine, dish_type),
+        markup=_markup(revision, plain, stored, cuisine, dish_type, [p.large for p in gallery]),
     )
