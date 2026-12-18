@@ -1,0 +1,149 @@
+"""Recipes: a permanent record, and revisions that hold the content."""
+
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from davai_pokuffaem.core.db import Base
+
+# Products and units are referred to by name below, so their tables must be known.
+from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
+
+DRAFT = "draft"
+PUBLISHED = "published"
+SUPERSEDED = "superseded"
+
+
+class Cuisine(Base):
+    """Cuisines a recipe can belong to; the administrator can add more."""
+
+    __tablename__ = "cuisine"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int]
+
+
+class DishType(Base):
+    __tablename__ = "dish_type"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), unique=True)
+    name: Mapped[str] = mapped_column(String(40))
+    position: Mapped[int]
+
+
+class Recipe(Base):
+    __tablename__ = "recipe"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Given when the recipe is first published.
+    slug: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Empty after the author deletes the account: the recipe stays.
+    author_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), index=True
+    )
+    single_version: Mapped[bool] = mapped_column(server_default=false())
+    hidden: Mapped[bool] = mapped_column(server_default=false())
+    # Readers see only this revision.
+    published_revision_id: Mapped[int | None] = mapped_column(
+        ForeignKey("recipe_revision.id", ondelete="SET NULL", use_alter=True)
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class RecipeIngredient(Base):
+    __tablename__ = "recipe_ingredient"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(
+        ForeignKey("recipe_revision.id", ondelete="CASCADE"), index=True
+    )
+    # The same in every revision of the recipe, so that changes can follow a line.
+    line_key: Mapped[uuid.UUID]
+    position: Mapped[int]
+    group_name: Mapped[str] = mapped_column(String(50), server_default="")
+    ingredient_id: Mapped[int] = mapped_column(ForeignKey("ingredient.id"), index=True)
+    # Empty means "to taste".
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
+    unit_id: Mapped[int | None] = mapped_column(ForeignKey("unit.id"))
+    grams: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    optional: Mapped[bool] = mapped_column(server_default=false())
+
+
+class RecipeStep(Base):
+    __tablename__ = "recipe_step"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    revision_id: Mapped[int] = mapped_column(
+        ForeignKey("recipe_revision.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int]
+    text: Mapped[str] = mapped_column(Text)
+    timer_seconds: Mapped[int | None]
+
+
+class RecipeRevision(Base):
+    __tablename__ = "recipe_revision"
+    __table_args__ = (
+        UniqueConstraint("recipe_id", "number"),
+        # One unfinished text at a time.
+        Index(
+            "uq_recipe_revision_one_draft",
+            "recipe_id",
+            unique=True,
+            postgresql_where=text("status = 'draft'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    recipe_id: Mapped[int] = mapped_column(ForeignKey("recipe.id", ondelete="CASCADE"), index=True)
+    number: Mapped[int]
+    status: Mapped[str] = mapped_column(String(16))
+    title: Mapped[str] = mapped_column(String(100), server_default="")
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    cuisine_id: Mapped[int | None] = mapped_column(
+        ForeignKey("cuisine.id", ondelete="SET NULL"), index=True
+    )
+    dish_type_id: Mapped[int | None] = mapped_column(
+        ForeignKey("dish_type.id", ondelete="SET NULL"), index=True
+    )
+    difficulty: Mapped[str | None] = mapped_column(String(8))
+    servings: Mapped[int] = mapped_column(server_default="4")
+    active_minutes: Mapped[int | None]
+    total_minutes: Mapped[int | None]
+    finished_weight: Mapped[Decimal | None] = mapped_column(Numeric(9, 2))
+    # Nutrition of the whole dish, counted when the revision is saved.
+    kcal_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
+    protein_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
+    fat_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
+    carbs_total: Mapped[Decimal] = mapped_column(Numeric(10, 2), server_default="0")
+    weight_g: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    nutrition_missing: Mapped[list[str]] = mapped_column(JSON, server_default=text("'[]'"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    ingredients: Mapped[list[RecipeIngredient]] = relationship(
+        lazy="raise", cascade="all, delete-orphan", order_by=RecipeIngredient.position
+    )
+    steps: Mapped[list[RecipeStep]] = relationship(
+        lazy="raise", cascade="all, delete-orphan", order_by=RecipeStep.position
+    )

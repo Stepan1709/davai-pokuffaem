@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Кухни и типы блюд{% endblock %}
+{% block content %}
+<p><a href="/admin">Админка</a></p>
+<h1>Кухни и типы блюд</h1>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<p>Новые пункты сразу появляются в форме рецепта. Удалять пункты нельзя: на них могут ссылаться рецепты.</p>
+{% for kind, rows in lists.items() %}
+<h2>{{ titles[kind] }}</h2>
+<ul>
+  {% for row in rows %}
+  <li>
+    <form class="form" method="post" action="/admin/dictionaries/{{ kind }}/{{ row.id }}">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <label for="{{ kind }}-{{ row.id }}">{{ row.code }}</label>
+      <input id="{{ kind }}-{{ row.id }}" name="name" value="{{ row.name }}">
+      <button type="submit">Переименовать</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+<form class="form" method="post" action="/admin/dictionaries/{{ kind }}">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="new-{{ kind }}">Добавить</label>
+  <input id="new-{{ kind }}" name="name">
+  <button type="submit">Добавить</button>
+</form>
+{% endfor %}
+{% endblock %}
