@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Готовим: {{ recipe.title }}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="cook" data-key="cook:{{ slug }}:{{ recipe.revision_id }}" data-title="{{ recipe.title }}">
+  <header class="cook-bar">
+    <a href="/recipe/{{ slug }}/?servings={{ recipe.servings }}">← К рецепту</a>
+    <button type="button" id="open-ingredients">Ингредиенты</button>
+    <button type="button" id="fullscreen" hidden>Во весь экран</button>
+    <button type="button" id="notify" hidden>Включить уведомления</button>
+  </header>
+  <main class="content">
+    <h1>{{ recipe.title }}</h1>
+    {% include "recipes/_verdict.html" %}
+
+    <ul class="cook-timers" id="timers" aria-live="assertive"></ul>
+
+    <ol class="cook-steps">
+      {% for step in recipe.steps %}
+      <li class="cook-step">
+        <p class="cook-number">Шаг {{ loop.index }} из {{ recipe.steps | length }}</p>
+        <p class="text">{{ step.text }}</p>
+        {% if step.photo %}<img src="{{ step.photo_large }}" alt="Шаг {{ loop.index }}">{% endif %}
+        {% if step.minutes %}<p><button type="button" class="start-timer" data-minutes="{{ step.minutes }}">Запустить таймер: {{ step.minutes }} мин</button></p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+
+    <section class="cook-ingredients" id="ingredients">
+      <h2>Ингредиенты</h2>
+      <form class="servings" method="get">
+        <label for="servings">Число порций</label>
+        <input id="servings" name="servings" type="number" min="1" max="100" value="{{ recipe.servings }}">
+        <button type="submit">Пересчитать</button>
+      </form>
+      <ul>
+        {% for line in recipe.lines %}
+        <li><label class="check"><input type="checkbox" data-line="{{ loop.index0 }}">
+          <span>{{ line.name }} — {% if line.to_taste %}по вкусу{% else %}{{ line.quantity }} {{ line.unit }}{% if line.grams %} (≈ {{ line.grams }} г){% endif %}{% endif %}{% if line.optional %}, по желанию{% endif %}</span></label></li>
+        {% endfor %}
+      </ul>
+      <button type="button" id="close-ingredients" hidden>Закрыть</button>
+    </section>
+
+    <nav class="cook-nav" hidden>
+      <button type="button" id="back">← Назад</button>
+      <button type="button" id="next">Вперёд →</button>
+    </nav>
+  </main>
+  <script src="/static/cook.js" defer></script>
+</body>
+</html>
