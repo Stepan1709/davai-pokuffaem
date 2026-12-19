@@ -2,6 +2,7 @@
 {% block title %}Подборки: редактор{% endblock %}
 {% block content %}
 <h1>Редактор подборок</h1>
+<p><a href="/admin/drafts">Черновик карточки от ИИ</a></p>
 <p>Сохранённую здесь подборку автосборка не меняет. Удалённая подборка дня соберётся заново.</p>
 <form class="form" method="post" action="/admin/collections">
   <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">

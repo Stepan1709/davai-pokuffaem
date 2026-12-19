@@ -36,6 +36,7 @@
   <input id="{{ key }}" name="{{ key }}" inputmode="decimal" value="{{ values[key] }}">
   {% if errors[key] %}<p class="error">{{ errors[key] }}</p>{% endif %}
   {% endfor %}
+  <label class="check"><input type="checkbox" name="single_version"{% if values.single_version %} checked{% endif %}> только одна версия: не добавлять замены от ИИ</label>
 
   <h2>Ингредиенты</h2>
   <p>Выберите продукт из подсказок. Нет нужного? <a href="/ingredients/propose">Предложите новый продукт</a>.

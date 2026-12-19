@@ -36,6 +36,14 @@ logger = logging.getLogger(__name__)
 Handler = Callable[[dict[str, object]], Awaitable[None]]
 
 
+class Postpone(Exception):  # noqa: N818 - not a failure
+    """The job cannot run yet: try again later, without counting an attempt."""
+
+    def __init__(self, delay: timedelta) -> None:
+        super().__init__(delay)
+        self.delay = delay
+
+
 class Job(Base):
     __tablename__ = "job"
     __table_args__ = (
@@ -98,6 +106,12 @@ async def run_once(
     finish: Executable
     try:
         await handlers[job.kind](job.payload)
+    except Postpone as later:
+        finish = (
+            update(Job)
+            .where(ours)
+            .values(status="pending", run_at=func.now() + later.delay, attempts=Job.attempts - 1)
+        )
     except Exception as error:
         # Only the type and the frames: messages may carry addresses or other personal data.
         logger.error(

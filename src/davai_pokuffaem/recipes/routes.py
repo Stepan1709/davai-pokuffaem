@@ -103,6 +103,7 @@ def _read(form: FormData) -> service.RecipeData:
         lines=lines,
         steps=steps,
         photos=[str(key) for key in form.getlist("photo_keep")],
+        single_version="single_version" in form,
     )
 
 

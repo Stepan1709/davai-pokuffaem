@@ -5,12 +5,13 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import ColumnElement, case, delete, exists, or_, select
+from sqlalchemy import text as sql_text
 from sqlalchemy import update as update_rows
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from davai_pokuffaem.core import audit
+from davai_pokuffaem.core import audit, queue
 from davai_pokuffaem.ingredients.grams import UnknownConversionError, to_grams
 from davai_pokuffaem.ingredients.models import (
     Ingredient,
@@ -23,11 +24,15 @@ from davai_pokuffaem.ingredients.models import (
 VERIFIED = "verified"
 PENDING = "pending"
 AUTHOR_SOURCE = "author"
+AI_SOURCE = "ai"
+# The worker rechecks the replacements that use a changed product.
+RECHECK = "recheck"
 SOURCES = {
     "usda": "USDA FoodData Central",
     "label": "этикетка производителя",
     "manual": "внесено вручную",
     AUTHOR_SOURCE: "предложено автором",
+    AI_SOURCE: "предложено ИИ",
 }
 # Field, label and the largest value per 100 g.
 NUTRIENTS = (
@@ -360,6 +365,7 @@ async def update(
     before = summary(ingredient, await parent_name(db, ingredient))
     await _apply(db, ingredient, data)
     await _flush(db)
+    await _recheck(db, ingredient.id)
     fresh = await load(db, ingredient.id)
     assert fresh is not None  # noqa: S101 - it was just written
     after = summary(fresh, await parent_name(db, fresh))
@@ -378,6 +384,10 @@ async def update(
     await db.commit()
 
 
+async def _recheck(db: AsyncSession, ingredient_id: int) -> None:
+    await queue.enqueue(db, RECHECK, {"ingredient_id": ingredient_id})
+
+
 async def verify(db: AsyncSession, actor_id: int, ingredient_ids: Sequence[int]) -> None:
     """Confirm several checked products at once."""
     checked = await db.scalars(
@@ -394,12 +404,21 @@ async def verify(db: AsyncSession, actor_id: int, ingredient_ids: Sequence[int])
             f"ingredient:{ingredient_id}",
             {"old": PENDING, "new": VERIFIED},
         )
+        await _recheck(db, ingredient_id)
     await db.commit()
 
 
 async def reject(db: AsyncSession, actor_id: int, ingredient_id: int) -> bool:
     """Delete a product that was never checked; checked ones stay."""
     try:
+        # What the model suggested does not keep a product in the directory.
+        await db.execute(
+            sql_text(
+                "DELETE FROM substitution s USING ingredient i WHERE i.id = s.ingredient_id"
+                " AND i.id = :id AND i.status = 'pending' AND s.origin = 'ai'"
+            ),
+            {"id": ingredient_id},
+        )
         name = await db.scalar(
             delete(Ingredient)
             .where(Ingredient.id == ingredient_id, Ingredient.status == PENDING)
