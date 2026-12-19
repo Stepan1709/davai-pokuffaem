@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     DateTime,
     ForeignKey,
     Index,
@@ -66,6 +67,8 @@ class Recipe(Base):
     )
     single_version: Mapped[bool] = mapped_column(server_default=false())
     hidden: Mapped[bool] = mapped_column(server_default=false())
+    # Raised by database triggers when the public page changes; part of its cache key.
+    page_version: Mapped[int] = mapped_column(BigInteger, server_default=text("1"))
     # Readers see only this revision.
     published_revision_id: Mapped[int | None] = mapped_column(
         ForeignKey("recipe_revision.id", ondelete="SET NULL", use_alter=True)

@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 from redis import Redis
@@ -10,7 +12,8 @@ from .forms import login, logout
 from .test_catalog import counted, make, search, seeded, shelf, titles
 from .test_ingredients import sign_up
 from .test_profiles import fill
-from .test_substitutions import lines
+from .test_recipes import form, new_recipe, send
+from .test_substitutions import lines, product, swap
 
 pytestmark = pytest.mark.integration
 
@@ -113,3 +116,87 @@ def test_without_the_cache_server_the_data_is_still_loaded() -> None:
             await broken.aclose()
 
     assert asyncio.run(run()) == 7
+
+
+def two_recipes(client: TestClient, database: Database) -> tuple[str, str]:
+    """A cached guest's view of two pages and of the list; the cook is signed out."""
+    shelf(client, database)
+    porridge = make(client, database, "Каша", lines(("Рис", "100")))
+    soup = make(client, database, "Щи", lines(("Капуста", "300")))
+    logout(client)
+    warm(client, porridge, soup)
+    return porridge, soup
+
+
+def warm(client: TestClient, *pages: str) -> None:
+    for page in pages:
+        client.get(page)
+    search(client)
+
+
+def is_cached(client: TestClient, request: Callable[[], object]) -> bool:
+    """Only the versions are read from the database."""
+    return counted(client, request) == 1
+
+
+def test_a_change_of_one_recipe_keeps_the_pages_of_the_others(
+    client: TestClient, database: Database
+) -> None:
+    porridge, soup = two_recipes(client, database)
+
+    database.fetch("UPDATE recipe SET hidden = true WHERE slug LIKE 'kasha%'")
+
+    assert client.get(porridge).status_code == 404
+    assert is_cached(client, lambda: client.get(soup))
+    assert titles(search(client)) == ["Щи"]
+
+
+def test_a_change_of_a_product_resets_only_the_pages_that_use_it(
+    client: TestClient, database: Database
+) -> None:
+    porridge, soup = two_recipes(client, database)
+
+    database.fetch("UPDATE ingredient SET name = 'Рис басмати' WHERE name = 'Рис'")
+
+    assert is_cached(client, lambda: client.get(soup))
+    assert is_cached(client, lambda: search(client))
+    assert "Рис басмати" in client.get(porridge).text
+
+
+def test_what_a_guest_does_not_see_resets_nothing(client: TestClient, database: Database) -> None:
+    porridge, soup = two_recipes(client, database)
+    sign_up(client, database, "writer@example.com")
+    draft = new_recipe(client)
+    nuts = lines(("Мука", "200"), ("Грецкий орех", "100"))
+    send(client, draft, form(database, nuts, ["Смешать."], **swap(1, name="Семечки")))
+    product(database, "Новый продукт", status="pending")
+    logout(client)
+
+    assert is_cached(client, lambda: client.get(porridge))
+    assert is_cached(client, lambda: client.get(soup))
+    assert is_cached(client, lambda: search(client))
+
+
+def test_a_new_publication_resets_the_lists_and_keeps_the_pages(
+    client: TestClient, database: Database
+) -> None:
+    porridge, soup = two_recipes(client, database)
+    sign_up(client, database, "writer@example.com")
+    make(client, database, "Плов", lines(("Рис", "100")))
+    logout(client)
+
+    assert is_cached(client, lambda: client.get(porridge))
+    assert is_cached(client, lambda: client.get(soup))
+    assert titles(search(client)) == ["Плов", "Щи", "Каша"]
+
+
+def test_lists_searched_by_product_names_are_not_kept(
+    client: TestClient, database: Database, redis: Redis
+) -> None:
+    two_recipes(client, database)
+    redis.flushdb()
+
+    search(client, have="Рис")
+    search(client, exclude="Рис")
+
+    assert redis.keys("catalog:*") == []

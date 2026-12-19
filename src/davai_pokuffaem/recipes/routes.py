@@ -305,7 +305,10 @@ async def recipe_page(
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     wanted = int(servings) if re.fullmatch(r"[0-9]{1,4}", servings) else None
     # The public page is the same for everyone, so it is shared; what is personal is added below.
-    key = f"recipe:{await cache.version(db)}:{slug}:{wanted or ''}"
+    stamp = await page.stamp(db, slug)
+    if stamp is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    key = f"recipe:{stamp}:{wanted or ''}"
     found = await cache.cached(
         request.app.state.redis,
         _PAGE,

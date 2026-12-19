@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.core.cache import DIRECTORY, CacheVersion
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
 from davai_pokuffaem.recipes import photos, service, variants
@@ -192,6 +193,21 @@ async def _variants(
             )
         )
     return found
+
+
+async def stamp(db: AsyncSession, slug: str) -> str | None:
+    """The identity and versions of a public page, in one query; None if there is no page."""
+    directory = select(CacheVersion.version).where(CacheVersion.id == DIRECTORY).scalar_subquery()
+    row = (
+        await db.execute(
+            select(Recipe.id, Recipe.page_version, directory).where(
+                Recipe.slug == slug,
+                Recipe.hidden.is_(False),
+                Recipe.published_revision_id.is_not(None),
+            )
+        )
+    ).first()
+    return None if row is None else f"{row[0]}.{row[1]}.{row[2]}"
 
 
 async def load(

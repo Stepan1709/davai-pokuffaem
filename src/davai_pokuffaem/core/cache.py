@@ -1,8 +1,8 @@
 """Public data kept in Redis. Only what a guest may see goes in here.
 
-Every key carries the version of the public data. The database raises the version itself
-(triggers, when the change commits), so whatever changed it, old entries are not read again;
-they expire on their own.
+Every key carries versions that the database raises itself (triggers), so whatever made a
+change, old entries are not read again; they expire on their own. A recipe page has its own
+version (`recipe.page_version`); the lists have one, and so has the directory both show.
 """
 
 import logging
@@ -18,12 +18,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from davai_pokuffaem.core.db import Base
 
 TTL_SECONDS = 600
+LISTS = 1
+DIRECTORY = 2
 
 logger = logging.getLogger(__name__)
 
 
 class CacheVersion(Base):
-    """One row."""
+    """A row per thing that has a version: LISTS, DIRECTORY."""
 
     __tablename__ = "cache_version"
 
@@ -31,9 +33,10 @@ class CacheVersion(Base):
     version: Mapped[int] = mapped_column(BigInteger)
 
 
-async def version(db: AsyncSession) -> int:
+async def versions(db: AsyncSession) -> dict[int, int]:
     """Read before the data: what was loaded later is never kept under a newer version."""
-    return await db.scalar(select(CacheVersion.version).where(CacheVersion.id == 1)) or 0
+    rows = await db.execute(select(CacheVersion.id, CacheVersion.version))
+    return {key: value for key, value in rows}
 
 
 def adapter[T](kind: type[T]) -> TypeAdapter[T]:

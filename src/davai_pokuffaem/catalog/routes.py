@@ -100,13 +100,16 @@ async def _cached_listing(
     request: Request, db: AsyncSession, query: search.Query, user_id: int | None
 ) -> Listing:
     """Shared between visitors only when nothing personal shapes the answer."""
-    if user_id is not None and (
-        # Names typed by a signed-in user may be of products only that user sees.
-        query.have or query.exclude or await profiles.exclusions(db, user_id)
-    ):
+    # Names of products may be ones only that user sees, and the directory that resolves them
+    # changes often: such answers are not kept at all.
+    if query.have or query.exclude or (user_id and await profiles.exclusions(db, user_id)):
         return await _listing(db, query, user_id)
     asked = json.dumps(asdict(query), sort_keys=True, ensure_ascii=False)
-    key = f"catalog:{await cache.version(db)}:{hashlib.sha256(asked.encode()).hexdigest()}"
+    versions = await cache.versions(db)
+    key = (
+        f"catalog:{versions[cache.LISTS]}.{versions[cache.DIRECTORY]}:"
+        f"{hashlib.sha256(asked.encode()).hexdigest()}"
+    )
     return await cache.cached(
         request.app.state.redis, _LISTING, key, lambda: _listing(db, query, None)
     )
