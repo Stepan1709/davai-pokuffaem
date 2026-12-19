@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
@@ -13,7 +14,7 @@ from starlette.datastructures import FormData, UploadFile
 from davai_pokuffaem.accounts.dependencies import current_user, require_admin, require_confirmed
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.accounts.roles import ADMIN, MODERATOR
-from davai_pokuffaem.core import notifications, site_settings
+from davai_pokuffaem.core import cache, notifications, site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
@@ -35,6 +36,7 @@ templates.env.filters["num"] = page.number
 
 router = APIRouter(prefix="/my/recipes", dependencies=[Depends(require_confirmed)])
 public = APIRouter()
+_PAGE: TypeAdapter[page.Page | None] = TypeAdapter(page.Page | None)
 admin_router = APIRouter(prefix="/admin/dictionaries", dependencies=[Depends(require_admin)])
 
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -302,7 +304,17 @@ async def recipe_page(
     if not PATTERN.fullmatch(slug):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     wanted = int(servings) if re.fullmatch(r"[0-9]{1,4}", servings) else None
-    found = await page.load(db, slug, request.app.state.storage, wanted)
+    # The public page is the same for everyone, so it is shared; what is personal is added below.
+    stamp = await page.stamp(db, slug)
+    if stamp is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    key = f"recipe:{stamp}:{wanted or ''}"
+    found = await cache.cached(
+        request.app.state.redis,
+        _PAGE,
+        key,
+        lambda: page.load(db, slug, request.app.state.storage, wanted),
+    )
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     if viewer is None:
