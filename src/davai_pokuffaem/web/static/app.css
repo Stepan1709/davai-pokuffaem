@@ -39,3 +39,24 @@ li.unread { font-weight: bold; }
 
 .photos img, .steps img, .thumb { max-width: 100%; height: auto; }
 .thumb { max-width: 160px; }
+
+.cook { font-size: 1.375rem; }
+.cook-bar { display: flex; flex-wrap: wrap; padding: 0.5rem var(--space); align-items: center; }
+.cook button { font: inherit; padding: 0.6rem 1rem; }
+.cook-bar { font-size: 1rem; gap: 0.5rem; }
+.cook h1 { font-size: 1.25rem; margin: 0 0 0.5rem; }
+.cook [hidden] { display: none; }
+.cook-steps { list-style: none; padding: 0; }
+.cook-step img { max-width: 100%; height: auto; }
+.cook-number { font-size: 1rem; font-weight: 700; }
+.cook.scripted .cook-step .text { font-size: 1.75rem; line-height: 1.4; }
+.cook.scripted .content { padding-bottom: 6rem; }
+.cook.scripted .cook-ingredients { display: none; }
+.cook.scripted .cook-ingredients.open { display: block; position: fixed; inset: 0; overflow: auto; padding: var(--space); background: var(--color-bg); z-index: 1; }
+.cook-ingredients input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; }
+.cook-ingredients input:checked + span { text-decoration: line-through; opacity: 0.6; }
+.cook-nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: var(--space); padding: var(--space); background: var(--color-bg); }
+.cook-nav button { flex: 1; }
+.cook-timers { list-style: none; padding: 0; position: sticky; top: 0; background: var(--color-bg); }
+.cook-timers li { display: flex; gap: 0.5rem; margin-bottom: 0.25rem; }
+.cook-timers li.done button { background: var(--color-accent); color: #fff; }

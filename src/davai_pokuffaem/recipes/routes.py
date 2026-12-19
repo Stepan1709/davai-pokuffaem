@@ -294,18 +294,12 @@ async def revise(db: Db, author: Author, recipe_id: int) -> Response:
     return RedirectResponse(f"/my/recipes/{recipe_id}/edit", status.HTTP_303_SEE_OTHER)
 
 
-@public.get("/recipe/{slug}/", response_class=HTMLResponse)
-async def recipe_page(
-    request: Request,
-    db: Db,
-    viewer: Annotated[User | None, Depends(viewing_user)],
-    slug: str,
-    servings: str = "",
-) -> Response:
+async def _public_recipe(request: Request, db: AsyncSession, slug: str, servings: str) -> page.Page:
+    """The page as everyone sees it; 404 when there is none."""
     if not PATTERN.fullmatch(slug):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     wanted = int(servings) if re.fullmatch(r"[0-9]{1,4}", servings) else None
-    # The public page is the same for everyone, so it is shared; what is personal is added below.
+    # The public page is the same for everyone, so it is shared; what is personal is added later.
     stamp = await page.stamp(db, slug)
     if stamp is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
@@ -318,25 +312,56 @@ async def recipe_page(
     )
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return found
+
+
+async def _verdict(db: AsyncSession, user: User, found: page.Page) -> warnings.Verdict | None:
+    if exclusions := await profiles.exclusions(db, user.id):
+        return await warnings.check(
+            db, exclusions, found.recipe_id, found.revision_id, found.dish_type_id
+        )
+    return None
+
+
+# What suits a user is personal: such a page must not be kept by a shared cache.
+_PERSONAL = {"Cache-Control": "private, no-store"}
+
+
+@public.get("/recipe/{slug}/", response_class=HTMLResponse)
+async def recipe_page(
+    request: Request,
+    db: Db,
+    viewer: Annotated[User | None, Depends(viewing_user)],
+    slug: str,
+    servings: str = "",
+) -> Response:
+    found = await _public_recipe(request, db, slug, servings)
+    context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
     if viewer is None:
-        return await render(request, "recipes/page.html", {"recipe": found, "verdict": None})
-    # What suits this user is personal: such a page must not be kept by a shared cache.
-    verdict = None
-    can_report = (
+        return await render(request, "recipes/page.html", context)
+    context["can_report"] = (
         viewer.email_confirmed_at is not None
         and await moderation_reports.author_of(db, found.recipe_id) != viewer.id
         and not await moderation_reports.has_reported(db, found.recipe_id, viewer.id)
     )
-    if exclusions := await profiles.exclusions(db, viewer.id):
-        verdict = await warnings.check(
-            db, exclusions, found.recipe_id, found.revision_id, found.dish_type_id
-        )
-    return await render(
-        request,
-        "recipes/page.html",
-        {"recipe": found, "verdict": verdict, "can_report": can_report, "slug": slug},
-        headers={"Cache-Control": "private, no-store"},
-    )
+    context["verdict"] = await _verdict(db, viewer, found)
+    return await render(request, "recipes/page.html", context, headers=_PERSONAL)
+
+
+@public.get("/cook/{slug}", response_class=HTMLResponse)
+async def cook_page(
+    request: Request,
+    db: Db,
+    viewer: Annotated[User | None, Depends(viewing_user)],
+    slug: str,
+    servings: str = "",
+) -> Response:
+    found = await _public_recipe(request, db, slug, servings)
+    context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
+    if viewer is None:
+        return await render(request, "recipes/cook.html", context)
+    context["verdict"] = await _verdict(db, viewer, found)
+    return await render(request, "recipes/cook.html", context, headers=_PERSONAL)
 
 
 async def _dictionaries(
