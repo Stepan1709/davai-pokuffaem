@@ -135,6 +135,9 @@ def test_without_redis_pages_still_read_and_login_is_refused(
         client.cookies.set("session", "anything")
 
         assert client.get("/").status_code == 200
+        assert client.get("/collections/week").status_code == 200
+        assert client.get("/catalog").status_code == 200
+        assert client.get("/recipe/net-takogo/").status_code == 404
         assert client.get("/auth/login").status_code == 503
         assert client.post("/auth/login", data={"email": "a@b.ru"}).status_code == 503
         assert client.post("/auth/register", data={"email": "a@b.ru"}).status_code == 503

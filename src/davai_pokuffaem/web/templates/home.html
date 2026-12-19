@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <h1>Что приготовить сегодня?</h1>
-<p>Здесь будет подборка дня: завтрак, обед и ужин.</p>
+{% include "collections/_views.html" %}
+{% if not views %}<p>Подборка дня ещё собирается. Загляните в <a href="/catalog">каталог</a>.</p>{% endif %}
+<p><a href="/collections/week">Что будет завтра и на неделе</a> · <a href="/collections">Праздничные подборки и кухни мира</a></p>
 {% endblock %}

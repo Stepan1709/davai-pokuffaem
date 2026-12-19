@@ -57,6 +57,18 @@
 </form>
 {% endif %}
 
+<h2>День рождения</h2>
+<p>В этот день на главной появится праздничная подборка. Год не нужен.</p>
+<form class="form" method="post" action="/profile/birthday">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="day">День</label>
+  <input id="day" name="day" inputmode="numeric" value="{{ owner.birth_day or '' }}">
+  <label for="month">Месяц (числом)</label>
+  <input id="month" name="month" inputmode="numeric" value="{{ owner.birth_month or '' }}">
+  <button type="submit">Сохранить дату</button>
+</form>
+{% if owner.birth_day %}<p>Оставьте поля пустыми, чтобы удалить дату. <a href="/collections/birthday">Посмотреть подборку</a></p>{% endif %}
+
 <h2>Мои данные</h2>
 <p><a href="/profile/export">Скачать мои данные</a> (файл JSON).</p>
 <form class="form" method="post" action="/profile/delete">

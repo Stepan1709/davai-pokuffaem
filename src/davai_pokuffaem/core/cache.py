@@ -20,6 +20,7 @@ from davai_pokuffaem.core.db import Base
 TTL_SECONDS = 600
 LISTS = 1
 DIRECTORY = 2
+COLLECTIONS = 3
 
 logger = logging.getLogger(__name__)
 

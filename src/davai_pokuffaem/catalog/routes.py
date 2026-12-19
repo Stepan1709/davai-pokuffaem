@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from davai_pokuffaem.accounts.dependencies import current_user
+from davai_pokuffaem.accounts.dependencies import viewing_user
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core import cache
@@ -117,7 +117,7 @@ async def _cached_listing(
 
 @router.get("/catalog", response_class=HTMLResponse)
 async def catalog(
-    request: Request, db: Db, viewer: Annotated[User | None, Depends(current_user)]
+    request: Request, db: Db, viewer: Annotated[User | None, Depends(viewing_user)]
 ) -> Response:
     query = _read(request)
     user_id = viewer.id if viewer is not None else None

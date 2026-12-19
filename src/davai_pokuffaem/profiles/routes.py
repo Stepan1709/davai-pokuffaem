@@ -1,6 +1,7 @@
 """Pages of the questionnaire, the download of data and the deletion of the account."""
 
 import json
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -57,6 +58,7 @@ async def _page(
         "allergens": await service.allergens(db),
         "consented": await service.has_consent(db, user_id),
         "saved": "saved" in request.query_params,
+        "owner": await db.get(User, user_id),
     }
     return await render(
         request, "profile.html", context, status_code, {"Cache-Control": "no-store"}
@@ -78,6 +80,27 @@ async def save_profile(request: Request, db: Db, user: Confirmed) -> Response:
         await db.rollback()
         return await _page(request, db, user_id, data, error.errors, 422)
     return RedirectResponse("/profile?saved=1", status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/birthday", dependencies=[Depends(verify_csrf)])
+async def save_birthday(request: Request, db: Db, user: Confirmed) -> Response:
+    """Day and month only; empty fields remove the date."""
+    form = await request.form()
+    day, month = str(form.get("day", "")).strip(), str(form.get("month", "")).strip()
+    chosen: tuple[int | None, int | None] = (None, None)
+    if day or month:
+        try:
+            # A leap year, so that 29 February is accepted.
+            date(2000, int(month), int(day))
+        except ValueError as error:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Укажите настоящие день и месяц."
+            ) from error
+        chosen = (int(day), int(month))
+    user.birth_day, user.birth_month = chosen
+    await db.merge(user)
+    await db.commit()
+    return RedirectResponse("/profile", status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/revoke", dependencies=[Depends(verify_csrf)])

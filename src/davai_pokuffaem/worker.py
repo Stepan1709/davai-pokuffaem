@@ -2,10 +2,13 @@
 
 import asyncio
 import logging
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import emails
+from davai_pokuffaem.collections import build
+from davai_pokuffaem.collections import jobs as collection_jobs
 from davai_pokuffaem.core import queue
 from davai_pokuffaem.core.logs import configure_logging
 from davai_pokuffaem.moderation import jobs as moderation_jobs
@@ -19,7 +22,20 @@ logger = logging.getLogger("davai_pokuffaem.worker")
 def handlers(
     settings: Settings, sessions: async_sessionmaker[AsyncSession]
 ) -> dict[str, queue.Handler]:
-    return emails.handlers(settings, sessions) | moderation_jobs.handlers(settings, sessions)
+    return (
+        emails.handlers(settings, sessions)
+        | moderation_jobs.handlers(settings, sessions)
+        | collection_jobs.handlers(settings, sessions)
+    )
+
+
+def _period() -> str:
+    """Periodic jobs are added once an hour, so that new recipes fill empty places."""
+    return datetime.now(build.ZONE).strftime("%Y-%m-%dT%H")
+
+
+async def schedule(sessions: async_sessionmaker[AsyncSession]) -> None:
+    await collection_jobs.enqueue(sessions, _period())
 
 
 async def run(settings: Settings) -> None:
@@ -29,8 +45,12 @@ async def run(settings: Settings) -> None:
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     registered = handlers(settings, sessions)
     logger.info("worker started")
+    scheduled = ""
     while True:
         try:
+            if scheduled != _period():
+                await schedule(sessions)
+                scheduled = _period()
             busy = await queue.run_once(sessions, registered)
         except Exception as error:
             # The database may be restarting; keep polling.
