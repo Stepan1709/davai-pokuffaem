@@ -16,6 +16,7 @@ from davai_pokuffaem.core import (  # noqa: F401
     queue,
     site_settings,
 )
+from davai_pokuffaem.core import cache as cache_model  # noqa: F401
 from davai_pokuffaem.core.db import Base
 from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
 from davai_pokuffaem.moderation import models as moderation_models  # noqa: F401
