@@ -4,16 +4,17 @@ import uuid
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from davai_pokuffaem.catalog import index as catalog_index
+from davai_pokuffaem.core import queue
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.grams import UnknownConversionError
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
-from davai_pokuffaem.recipes import nutrition, photos, substitutions, variants, words
+from davai_pokuffaem.recipes import ai_jobs, nutrition, photos, substitutions, variants, words
 from davai_pokuffaem.recipes.models import (
     DRAFT,
     EDITABLE,
@@ -115,6 +116,8 @@ class RecipeData:
     finished_weight: str = ""
     lines: list[LineData] = field(default_factory=list)
     steps: list[StepData] = field(default_factory=list)
+    # The author wants no replacements from the model.
+    single_version: bool = False
     # Keys of the dish photos to keep, in order.
     photos: list[str] = field(default_factory=list)
     # Photos uploaded with this request and not saved yet: key and size.
@@ -301,6 +304,9 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
     options = await choices(db)
     typed = await _typed_subs(db, revision)
     return RecipeData(
+        single_version=bool(
+            await db.scalar(select(Recipe.single_version).where(Recipe.id == revision.recipe_id))
+        ),
         title=revision.title,
         description=revision.description,
         cuisine=options.code_of("cuisine", revision.cuisine_id),
@@ -558,6 +564,11 @@ async def save(
     )
     revision.variants = await substitutions.summarize(db, built, swaps, weight)
     await substitutions.replace_all(db, revision.id, swaps)
+    await db.execute(
+        update(Recipe)
+        .where(Recipe.id == revision.recipe_id)
+        .values(single_version=data.single_version)
+    )
     revision.ingredients = lines
     revision.steps = steps
     revision.photos = [
@@ -613,6 +624,9 @@ async def publish(db: AsyncSession, recipe: Recipe, revision: RecipeRevision) ->
     try:
         await db.flush()
         await catalog_index.reindex(db, [recipe.id])
+        await queue.enqueue(
+            db, ai_jobs.SUBSTITUTE, {"revision_id": revision.id}, f"substitute:{revision.id}"
+        )
         await db.commit()
     except IntegrityError as error:
         await db.rollback()

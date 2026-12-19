@@ -7,11 +7,13 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import emails
-from davai_pokuffaem.collections import build
 from davai_pokuffaem.collections import jobs as collection_jobs
+from davai_pokuffaem.content import drafts
 from davai_pokuffaem.core import queue
+from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.logs import configure_logging
 from davai_pokuffaem.moderation import jobs as moderation_jobs
+from davai_pokuffaem.recipes import ai_jobs
 from davai_pokuffaem.settings import Settings
 
 IDLE_SECONDS = 1.0
@@ -26,12 +28,14 @@ def handlers(
         emails.handlers(settings, sessions)
         | moderation_jobs.handlers(settings, sessions)
         | collection_jobs.handlers(settings, sessions)
+        | ai_jobs.handlers(settings, sessions)
+        | drafts.handlers(settings, sessions)
     )
 
 
 def _period() -> str:
     """Periodic jobs are added once an hour, so that new recipes fill empty places."""
-    return datetime.now(build.ZONE).strftime("%Y-%m-%dT%H")
+    return datetime.now(ZONE).strftime("%Y-%m-%dT%H")
 
 
 async def schedule(sessions: async_sessionmaker[AsyncSession]) -> None:

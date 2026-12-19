@@ -5,8 +5,8 @@ import pytest
 from davai_pokuffaem.ai import interface, providers
 
 
-def moderate(provider: interface.Moderator, **fields: str) -> interface.Moderation:
-    return asyncio.run(provider.moderate(interface.RecipeText(fields)))
+def moderate(provider: interface.Model, **fields: str) -> interface.Moderation:
+    return asyncio.run(provider.moderate(interface.RecipeText(fields))).answer
 
 
 def test_disabled_provider_is_off_and_says_so() -> None:

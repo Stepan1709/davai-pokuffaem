@@ -1,17 +1,16 @@
 """Assemble the sets of the coming days from what is published."""
 
 from collections.abc import Collection as Many
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import Integer, String, bindparam, delete, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.collections.models import Collection, CollectionItem
+from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.recipes.models import Recipe
 
-# The site is in Russian and counts days by Moscow time, which has no daylight saving.
-ZONE = timezone(timedelta(hours=3))
 DAILY = "daily"
 SLOTS = {"breakfast": "Завтрак", "lunch": "Обед", "dinner": "Ужин"}
 DAYS_AHEAD = 7

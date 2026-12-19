@@ -106,7 +106,7 @@ def database(settings: Settings, alembic_config: Config) -> Database:
     command.upgrade(alembic_config, "head")
     database = Database(settings)
     database.fetch(
-        'TRUNCATE "user", job, site_setting, audit_log, search_lexeme, collection'
+        'TRUNCATE "user", job, site_setting, audit_log, search_lexeme, collection, ai_call'
         " RESTART IDENTITY CASCADE"
     )
     # Rows the migration seeds stay; rows that tests added do not.

@@ -8,7 +8,8 @@ from enum import StrEnum
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from davai_pokuffaem.ai.interface import Moderator, RecipeText
+from davai_pokuffaem.ai import ledger
+from davai_pokuffaem.ai.interface import Model, RecipeText, Unavailable
 from davai_pokuffaem.core import audit, notifications, queue, site_settings
 from davai_pokuffaem.moderation import filters
 from davai_pokuffaem.recipes import photos, words
@@ -51,9 +52,7 @@ def _title(revision: RecipeRevision) -> str:
     return f"«{revision.title[:80]}»" if revision.title else "без названия"
 
 
-async def send(
-    db: AsyncSession, recipe: Recipe, revision: RecipeRevision, ai: Moderator
-) -> Outcome:
+async def send(db: AsyncSession, recipe: Recipe, revision: RecipeRevision, ai: Model) -> Outcome:
     """Take a complete recipe through the filters and decide who looks at it next."""
     revision.submitted_at = datetime.now(UTC)
     revision.note = None
@@ -91,9 +90,7 @@ def _give_back(
     )
 
 
-async def judge(
-    sessions: async_sessionmaker[AsyncSession], ai: Moderator, revision_id: int
-) -> None:
+async def judge(sessions: async_sessionmaker[AsyncSession], ai: Model, revision_id: int) -> None:
     """The job: ask the model, publish what is clean, pass the rest to people."""
     async with sessions() as db:
         revision = await recipes.load_revision(db, revision_id)
@@ -101,7 +98,13 @@ async def judge(
             return
         fields = words.texts(revision)
     try:
-        answer = await ai.moderate(RecipeText(fields))
+        if not ai.enabled:
+            raise Unavailable
+        answer = await ledger.call(
+            sessions, "moderate", ai.name, lambda: ai.moderate(RecipeText(fields))
+        )
+    except queue.Postpone:
+        raise
     except Exception as error:
         # Switched off, no answer, an answer that breaks the schema: a person decides.
         logger.warning(
