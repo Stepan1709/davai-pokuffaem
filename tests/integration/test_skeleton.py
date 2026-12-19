@@ -10,6 +10,8 @@ from pydantic import SecretStr
 from davai_pokuffaem.main import create_app
 from davai_pokuffaem.settings import Settings
 
+from .conftest import Database
+
 pytestmark = pytest.mark.integration
 
 
@@ -56,7 +58,7 @@ def test_health_returns_503_when_a_dependency_is_down(
     assert response.json()[failed] == "unavailable"
 
 
-def test_home_page_is_rendered(settings: Settings) -> None:
+def test_home_page_is_rendered(settings: Settings, database: Database) -> None:
     with TestClient(create_app(settings)) as client:
         response = client.get("/")
         styles = client.get("/static/app.css")

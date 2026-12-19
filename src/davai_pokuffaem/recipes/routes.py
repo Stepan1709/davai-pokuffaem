@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
 
-from davai_pokuffaem.accounts.dependencies import current_user, require_admin, require_confirmed
+from davai_pokuffaem.accounts.dependencies import require_admin, require_confirmed, viewing_user
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.accounts.roles import ADMIN, MODERATOR
 from davai_pokuffaem.core import cache, notifications, site_settings
@@ -297,7 +297,7 @@ async def revise(db: Db, author: Author, recipe_id: int) -> Response:
 async def recipe_page(
     request: Request,
     db: Db,
-    viewer: Annotated[User | None, Depends(current_user)],
+    viewer: Annotated[User | None, Depends(viewing_user)],
     slug: str,
     servings: str = "",
 ) -> Response:
