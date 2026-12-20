@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ recipe.title }}{% endblock %}
+{% block head %}{% if not recipe.complete %}<meta name="robots" content="noindex">{% endif %}{% endblock %}
 {% block content %}
 {% include "recipes/_verdict.html" %}
 <p><a href="/cook/{{ slug }}?servings={{ recipe.servings }}">Готовить по шагам</a></p>

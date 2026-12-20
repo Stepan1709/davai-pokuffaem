@@ -81,6 +81,23 @@ class Database:
 
         asyncio.run(drain())
 
+    def complete(self) -> None:
+        """Give every revision what a complete card has: a cuisine, a step and a photo."""
+        self.fetch(
+            "UPDATE recipe_revision SET cuisine_id = coalesce(cuisine_id, 1),"
+            " nutrition_missing = '[]'"
+        )
+        self.fetch(
+            "INSERT INTO recipe_step (revision_id, position, text) SELECT id, 0, 'Шаг.'"
+            " FROM recipe_revision r WHERE NOT EXISTS"
+            " (SELECT 1 FROM recipe_step s WHERE s.revision_id = r.id)"
+        )
+        self.fetch(
+            "INSERT INTO recipe_photo (revision_id, position, key, width, height)"
+            " SELECT id, 0, 'photo' || id, 100, 100 FROM recipe_revision r WHERE NOT EXISTS"
+            " (SELECT 1 FROM recipe_photo p WHERE p.revision_id = r.id)"
+        )
+
     def reindex(self) -> None:
         """Rebuild the search table of every published recipe."""
 

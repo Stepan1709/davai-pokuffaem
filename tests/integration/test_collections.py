@@ -36,6 +36,7 @@ def seed(database: Database, slot: str, count: int, prefix: str = "") -> None:
         "UPDATE recipe SET published_revision_id = (SELECT id FROM recipe_revision rr"
         f" WHERE rr.recipe_id = recipe.id) WHERE slug LIKE '{name}-%'"
     )
+    database.complete()
     database.reindex()
 
 
@@ -203,6 +204,7 @@ def test_unsuitable_dish_is_replaced_from_the_same_slot_for_that_user_only(
         client, database, "Ореховая каша", lines(("Грецкий орех", "50")), dish_type="breakfast"
     )
     plain = make(client, database, "Рисовая каша", lines(("Рис", "100")), dish_type="breakfast")
+    database.complete()
     today = build.today()
     database.fetch(f"INSERT INTO collection (kind, day, manual) VALUES ('daily', '{today}', true)")
     database.fetch(

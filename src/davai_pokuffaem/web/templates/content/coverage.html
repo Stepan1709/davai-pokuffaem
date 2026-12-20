@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Наполнение{% endblock %}
+{% block content %}
+<h1>Наполнение</h1>
+<p>Опубликовано рецептов: {{ coverage.published }}, из них с полной карточкой: {{ coverage.complete }}.</p>
+
+<h2>Загрузить рецепты из файла</h2>
+<p><a href="/admin/content/template.csv">Скачать пример CSV</a>. Колонки: {{ columns | join(", ") }}.</p>
+<p>Ингредиенты и шаги внутри ячейки разделяются знаком | или переносом строки: «Рис=100 г|Соль|Семечки=1 ст. л.?» (без количества — по вкусу, ? — по желанию), «Промойте.|Варите. {20}» ({20} — таймер 20 минут). Строка с уже загруженным code пропускается.</p>
+<form class="form" method="post" action="/admin/content/import" enctype="multipart/form-data">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <input type="file" name="file" accept=".csv" required>
+  <label class="check"><input type="checkbox" name="publish" checked> сразу опубликовать готовые рецепты, без модерации</label>
+  <button type="submit">Загрузить</button>
+</form>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if result %}
+<p>Добавлено: {{ result.created }}. Уже были: {{ result.skipped }}. Ошибок: {{ result.errors | length }}.</p>
+<ul>
+  {% for message in result.errors %}<li class="error">{{ message }}</li>{% endfor %}
+  {% for message in result.drafts %}<li>{{ message }}</li>{% endfor %}
+</ul>
+{% endif %}
+
+{% for heading, rows in (("По кухням", coverage.cuisines), ("По типам блюд", coverage.dish_types), ("По ограничениям", coverage.restrictions)) %}
+<h2>{{ heading }}</h2>
+<table class="nutrition">
+  {% for name, count in rows %}<tr><td>{{ name }}</td><td>{{ count }}</td></tr>{% endfor %}
+</table>
+{% endfor %}
+
+<h2>Неполные карточки</h2>
+<p>Они не индексируются и не попадают в подборки.</p>
+<ul>
+  {% for card in coverage.incomplete %}
+  <li>{% if card.slug %}<a href="/recipe/{{ card.slug }}/">{{ card.title }}</a>{% else %}<a href="/my/recipes">{{ card.title }}</a>{% endif %}: не хватает {{ card.lacks | join(", ") }}</li>
+  {% else %}
+  <li>Все карточки полные.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

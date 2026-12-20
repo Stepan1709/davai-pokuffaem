@@ -65,6 +65,8 @@ class Recipe(Base):
     author_id: Mapped[int | None] = mapped_column(
         ForeignKey("user.id", ondelete="SET NULL"), index=True
     )
+    # The code of the row the recipe was loaded from; loading it again changes nothing.
+    import_key: Mapped[str | None] = mapped_column(String(64), unique=True)
     single_version: Mapped[bool] = mapped_column(server_default=false())
     hidden: Mapped[bool] = mapped_column(server_default=false())
     # Raised by database triggers when the public page changes; part of its cache key.

@@ -70,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_routes.router)
     app.include_router(collection_routes.router)
     app.include_router(content_routes.router)
+    app.include_router(content_routes.admin_router)
     app.include_router(collection_routes.admin_router)
     add_error_handlers(app)
     app.add_middleware(RequestLogMiddleware)

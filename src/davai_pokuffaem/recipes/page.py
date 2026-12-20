@@ -4,9 +4,10 @@ import json
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.content.completeness import COMPLETE
 from davai_pokuffaem.core.cache import DIRECTORY, CacheVersion
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
@@ -64,6 +65,8 @@ class Page:
     recipe_id: int
     revision_id: int
     dish_type_id: int | None
+    # An incomplete card is kept out of search engines.
+    complete: bool
     title: str
     description: str
     cuisine: str
@@ -275,6 +278,13 @@ async def build(
         recipe_id=revision.recipe_id,
         revision_id=revision.id,
         dish_type_id=revision.dish_type_id,
+        complete=bool(
+            await db.scalar(
+                # Only constants are interpolated.
+                text(f"SELECT {COMPLETE} FROM recipe_revision rr WHERE rr.id = :id"),  # noqa: S608
+                {"id": revision.id},
+            )
+        ),
         title=revision.title,
         description=revision.description,
         cuisine=cuisine,
