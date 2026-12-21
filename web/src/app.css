@@ -889,3 +889,28 @@ mark {
 	padding: 0 0.2rem;
 	border-radius: 4px;
 }
+
+.feedback-prompt {
+	position: fixed;
+	right: 1rem;
+	bottom: 1rem;
+	z-index: 40;
+	width: min(24rem, calc(100vw - 2rem));
+	padding: 1.1rem;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	box-shadow: var(--shadow);
+}
+.feedback-prompt h2 {
+	margin: 0 0 0.4rem;
+	font-size: 1.1rem;
+}
+
+.menu-links {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.4rem;
+}
