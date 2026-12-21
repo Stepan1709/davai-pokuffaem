@@ -6,7 +6,7 @@ type Query = {
 	ranges: Record<string, number | null>; exclude: string; diet: string; without: string;
 	have: string; sort: string;
 };
-type Card = { title: string; slug: string; minutes: number | null; kcal: number; cuisine: string; have: string; problems: string[] };
+type Card = { title: string; slug: string; minutes: number | null; kcal: number; cuisine: string; have: string; problems: string[]; swaps: string[] };
 type Data = {
 	query: Query;
 	found: { cards: Card[]; personal: boolean; unknown_have: string[]; conflicts: string[] };

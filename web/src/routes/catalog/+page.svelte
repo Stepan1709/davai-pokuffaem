@@ -82,6 +82,7 @@
 					<span>{num(Math.round(card.kcal))} ккал на порцию</span>
 					{#if card.have}<span>есть {card.have}</span>{/if}
 				</div>
+				{#if card.swaps.length}<span class="swap-note">С заменой: {card.swaps.join('; ')}</span>{/if}
 				{#if card.problems.length}<span class="field-error">Вам не подходит: {card.problems.join('; ')}</span>{/if}
 			</a>
 		{:else}

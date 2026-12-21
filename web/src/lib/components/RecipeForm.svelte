@@ -38,7 +38,10 @@
 
 	async function chosen(line: LineValues) {
 		const answer = await fetch('/my/recipes/conflicts?name=' + encodeURIComponent(line.name)).catch(() => null);
-		if (answer?.ok) line.conflicts = await answer.json();
+		if (!answer?.ok) return;
+		const found: { kinds: string[]; alternatives: Record<string, string[]> } = await answer.json();
+		line.conflicts = found.kinds;
+		line.alternatives = found.alternatives;
 	}
 
 	function hints(field: string) {
@@ -105,6 +108,14 @@
 					{#if line.conflicts.includes(kind) || line.subs[kind].name || line.subs[kind].remove}
 						<fieldset class="sub">
 							<legend>{kindName}: заменить на</legend>
+							{#if line.alternatives?.[kind]?.length && !line.subs[kind].name && !line.subs[kind].remove}
+								<p class="alt-hint">
+									Безопасный аналог из справочника:
+									{#each line.alternatives[kind] as alternative (alternative)}
+										<button type="button" class="btn btn-secondary btn-small" onclick={() => (line.subs[kind].name = alternative)}>{alternative}</button>
+									{/each}
+								</p>
+							{/if}
 							<div class="filters">
 								<div class="field">
 									<label for="sub_{i}_{kind}_name">Продукт</label>

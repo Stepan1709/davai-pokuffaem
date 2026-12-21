@@ -91,6 +91,8 @@ class LineData:
     subs: dict[str, substitutions.SubData] = field(default_factory=dict)
     # Kinds of variant that the product of this line breaks: the editor offers replacements.
     conflicts: list[str] = field(default_factory=list)
+    # Safe products from the directory for each of those kinds.
+    alternatives: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -372,14 +374,13 @@ async def _typed_subs(
 
 
 async def mark_conflicts(db: AsyncSession, data: RecipeData, user_id: int) -> None:
-    """Note on each line which kinds of variant its product breaks, to offer a replacement."""
-    forbidden = await substitutions.bans(db)
+    """Note on each line which kinds of variant its product breaks, and what can replace it."""
     for line in data.lines:
-        product = await products.find(db, line.name, user_id) if line.name.strip() else None
-        tags = (await substitutions.tags_of(db, [product.id])) if product else {}
-        line.conflicts = (
-            variants.conflicts(tags.get(product.id, frozenset()), forbidden) if product else []
-        )
+        if line.name.strip():
+            found = await substitutions.conflict_kinds(db, line.name, user_id)
+            line.conflicts, line.alternatives = found.kinds, found.alternatives
+        else:
+            line.conflicts, line.alternatives = [], {}
 
 
 def with_blank_rows(data: RecipeData, lines: int = 3, steps: int = 2) -> RecipeData:

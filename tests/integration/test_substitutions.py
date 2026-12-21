@@ -177,7 +177,28 @@ def test_conflicts_of_a_chosen_product_are_available_while_the_author_types(
     found = client.get("/my/recipes/conflicts", params={"name": "Грецкий орех"})
     plain = client.get("/my/recipes/conflicts", params={"name": "Мука"})
 
-    assert found.json() == ["nut_free"] and plain.json() == []
+    assert found.json() == {"kinds": ["nut_free"], "alternatives": {}}
+    assert plain.json() == {"kinds": [], "alternatives": {}}
+
+
+def test_the_editor_hints_the_safe_alternatives_of_a_product_by_kind(
+    client: TestClient, database: Database
+) -> None:
+    nut_recipe(client, database)
+    milk = product(database, "Молоко", 60, 3, 5, ("milk", "lactose"))
+    soy = product(database, "Соевое молоко", 54, 3, 6)
+    goat = product(database, "Козье молоко", 68, 3, 4, ("milk", "lactose"))
+    for position, alternative in enumerate((soy, goat)):
+        database.fetch(
+            "INSERT INTO ingredient_alternative (ingredient_id, alternative_id, position)"
+            f" VALUES ({milk}, {alternative}, {position}) RETURNING 1"
+        )
+
+    found = client.get("/my/recipes/conflicts", params={"name": "молоко"}).json()
+
+    # Goat milk has lactose too: it is no alternative for any kind that milk breaks.
+    assert found["alternatives"] == {kind: ["Соевое молоко"] for kind in found["kinds"]}
+    assert "lactose_free" in found["kinds"]
 
 
 def published_with_swap(client: TestClient, database: Database) -> str:

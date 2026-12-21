@@ -19,6 +19,7 @@ export interface LineValues {
 	key: string;
 	subs: Record<string, SubData>;
 	conflicts: string[];
+	alternatives?: Record<string, string[]>;
 }
 
 export interface StepValues {

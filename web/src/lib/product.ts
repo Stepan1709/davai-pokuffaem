@@ -6,6 +6,7 @@ export interface ProductPage {
 		density?: string;
 		parent?: string;
 		synonyms: string[];
+		alternatives?: string[];
 		tag_ids: number[];
 		unit_grams: Record<string, string>;
 		verified: boolean;

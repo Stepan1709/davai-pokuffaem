@@ -1028,3 +1028,22 @@ mark {
 	color: var(--danger);
 	font-weight: 600;
 }
+
+/* Safe alternatives offered in the recipe editor */
+.alt-hint {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	margin: 0 0 0.6rem;
+	color: var(--muted);
+}
+.btn.btn-small {
+	padding: 0.25rem 0.8rem;
+	font-size: 0.9rem;
+}
+.swap-note {
+	color: var(--ok);
+	font-weight: 600;
+	font-size: 0.95rem;
+}

@@ -354,3 +354,39 @@ def test_a_product_both_at_hand_and_excluded_is_only_excluded(
 
     assert titles(response) == ["Рис"]
     assert response.json()["found"]["conflicts"] == ["Курица"]
+
+
+def test_a_recipe_with_a_safe_replacement_is_found_by_those_who_exclude_the_product(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    product(database, "Молоко", 60, 3, 5, ("milk", "lactose"))
+    product(database, "Соевое молоко", 54, 3, 6)
+    edit = new_recipe(client)
+    rows = lines(("Мука", "200"), ("Молоко", "300"))
+    send(
+        client,
+        edit,
+        form(
+            database,
+            rows,
+            ["Влить молоко."],
+            title="Блины",
+            **swap(1, "lactose_free", name="Соевое молоко"),
+        ),
+        "submit",
+    )
+    database.run_jobs()
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+
+    found = search(client, exclude="Молоко")
+
+    assert titles(found) == ["Блины"]
+    [card] = found.json()["found"]["cards"]
+    assert card["swaps"] == ["Молоко → Соевое молоко"]
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["milk"])
+    mine = search(client)
+    assert titles(mine) == ["Блины"]
+    assert mine.json()["found"]["cards"][0]["swaps"] == ["Молоко → Соевое молоко"]

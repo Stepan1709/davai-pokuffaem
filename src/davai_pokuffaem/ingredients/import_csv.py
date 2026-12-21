@@ -17,7 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from davai_pokuffaem.core import audit
 from davai_pokuffaem.ingredients import service
-from davai_pokuffaem.ingredients.models import Ingredient, IngredientTag, Tag, Unit
+from davai_pokuffaem.ingredients.models import (
+    Ingredient,
+    IngredientAlternative,
+    IngredientTag,
+    Tag,
+    Unit,
+)
 from davai_pokuffaem.settings import Settings
 
 STARTER = Path(__file__).parent / "data" / "starter_products.csv"
@@ -32,6 +38,7 @@ COLUMNS = (
     "synonyms",
     "tags",
     "units",
+    "alternatives",
 )
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 5000
@@ -39,7 +46,7 @@ MAX_ROWS = 5000
 TEMPLATE = "\ufeff" + (
     ";".join(COLUMNS)
     + "\r\nПример: творог 5%;label;;121;17,2;5;1,8;;;"
-    + "творожок|зернёный творог;milk|lactose;tbsp=20\r\n"
+    + "творожок|зернёный творог;milk|lactose;tbsp=20;соевый творог\r\n"
 )
 
 
@@ -202,7 +209,45 @@ async def run(
         except service.ProductError as error:
             await db.rollback()
             report.errors.append(f"Строка {line}: {' '.join(error.errors.values())}")
+    # Alternatives last: one may be further down in the same file.
+    for line, row, extra in rows:
+        names = _split(row.get("alternatives", ""))
+        if extra or not names:
+            continue
+        ingredient_id = await _find(db, row)
+        if ingredient_id is not None:
+            unknown = await _add_alternatives(db, ingredient_id, names)
+            if unknown:
+                report.errors.append(
+                    f"Строка {line}: нет в справочнике аналога {', '.join(unknown)}."
+                )
     return report
+
+
+async def _add_alternatives(db: AsyncSession, ingredient_id: int, names: list[str]) -> list[str]:
+    """Only add, like tags; returns the names that are not in the directory."""
+    have = list(
+        await db.scalars(
+            select(IngredientAlternative.alternative_id)
+            .where(IngredientAlternative.ingredient_id == ingredient_id)
+            .order_by(IngredientAlternative.position)
+        )
+    )
+    unknown: list[str] = []
+    for name in names:
+        key = service.normalize(name)
+        found = (
+            await db.scalar(select(Ingredient.id).where(Ingredient.name_normalized == key))
+            if key.isprintable()
+            else None
+        )
+        if found is None:
+            unknown.append(name)
+        elif found != ingredient_id and found not in have:
+            have.append(found)
+    await service.set_alternatives(db, ingredient_id, have[: service.MAX_ALTERNATIVES])
+    await db.commit()
+    return unknown
 
 
 async def _run(settings: Settings, content: bytes, verified: bool) -> Report:

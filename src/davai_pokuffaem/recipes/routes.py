@@ -225,8 +225,8 @@ async def my_recipes(request: Request, db: Db, author: Author) -> Response:
 
 
 @router.get("/conflicts")
-async def conflicts(db: Db, author: Author, name: str = "") -> list[str]:
-    """Kinds of variant that the chosen product breaks, for the hint while the author types."""
+async def conflicts(db: Db, author: Author, name: str = "") -> substitutions.Conflicts:
+    """Kinds of variant the chosen product breaks and safe alternatives, for the editor."""
     return await substitutions.conflict_kinds(db, name[:100], author.id)
 
 

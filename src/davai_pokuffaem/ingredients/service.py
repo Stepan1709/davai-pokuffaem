@@ -14,6 +14,7 @@ from davai_pokuffaem.core import audit, queue
 from davai_pokuffaem.ingredients.grams import UnknownConversionError, to_grams
 from davai_pokuffaem.ingredients.models import (
     Ingredient,
+    IngredientAlternative,
     IngredientSynonym,
     IngredientTag,
     IngredientUnit,
@@ -42,6 +43,7 @@ NUTRIENTS = (
 )
 MAX_NAME_LENGTH = 100
 MAX_SYNONYMS = 30
+MAX_ALTERNATIVES = 10
 MAX_GRAMS = Decimal(100_000)
 
 
@@ -67,6 +69,8 @@ class ProductData:
     density: str = ""
     parent: str = ""
     synonyms: str = ""
+    # Safe products to put instead of this one, one name per line.
+    alternatives: str = ""
     tag_ids: Sequence[int] = ()
     # Grams in one unit, by unit id; an empty string removes it.
     unit_grams: Mapping[int, str] = field(default_factory=dict)
@@ -218,7 +222,9 @@ async def load(db: AsyncSession, ingredient_id: int) -> Ingredient | None:
     )
 
 
-def summary(ingredient: Ingredient, parent_name: str) -> dict[str, object]:
+def summary(
+    ingredient: Ingredient, parent_name: str, alternatives: Sequence[str] = ()
+) -> dict[str, object]:
     """The product as plain values: for the edit form and for the change log."""
     return {
         "name": ingredient.name,
@@ -227,10 +233,63 @@ def summary(ingredient: Ingredient, parent_name: str) -> dict[str, object]:
         "density": show(ingredient.density),
         "parent": parent_name,
         "synonyms": [synonym.name for synonym in ingredient.synonyms],
+        "alternatives": list(alternatives),
         "tag_ids": sorted(tag.tag_id for tag in ingredient.tags),
         "unit_grams": {str(unit.unit_id): show(unit.grams) for unit in ingredient.units},
         "verified": ingredient.status == VERIFIED,
     }
+
+
+async def alternatives_of(db: AsyncSession, ingredient_id: int | None) -> list[str]:
+    """Names of the safe alternatives of a product, in the order the administrator gave."""
+    if ingredient_id is None:
+        return []
+    found = await db.scalars(
+        select(Ingredient.name)
+        .join(IngredientAlternative, IngredientAlternative.alternative_id == Ingredient.id)
+        .where(IngredientAlternative.ingredient_id == ingredient_id)
+        .order_by(IngredientAlternative.position)
+    )
+    return list(found)
+
+
+async def set_alternatives(db: AsyncSession, ingredient_id: int, ids: Sequence[int]) -> None:
+    await db.execute(
+        delete(IngredientAlternative).where(IngredientAlternative.ingredient_id == ingredient_id)
+    )
+    db.add_all(
+        IngredientAlternative(ingredient_id=ingredient_id, alternative_id=i, position=n)
+        for n, i in enumerate(ids)
+    )
+
+
+async def _alternative_ids(
+    db: AsyncSession, own_name: str, names: str, errors: dict[str, str]
+) -> list[int]:
+    """Products named as alternatives; an error when one is unknown or is the product itself."""
+    wanted: dict[str, str] = {}
+    for line in names.splitlines():
+        if name := clean_name(line):
+            wanted.setdefault(normalize(name), name)
+    if not wanted:
+        return []
+    if len(wanted) > MAX_ALTERNATIVES:
+        errors["alternatives"] = f"Не больше {MAX_ALTERNATIVES} аналогов."
+        return []
+    if normalize(own_name) in wanted:
+        errors["alternatives"] = "Продукт не может быть аналогом самого себя."
+        return []
+    rows = await db.execute(
+        select(Ingredient.name_normalized, Ingredient.id).where(
+            Ingredient.name_normalized.in_(list(wanted))
+        )
+    )
+    found = {key: ingredient_id for key, ingredient_id in rows}
+    missing = [name for key, name in wanted.items() if key not in found]
+    if missing:
+        errors["alternatives"] = "Нет в справочнике: " + ", ".join(missing) + "."
+        return []
+    return [found[key] for key in wanted]
 
 
 async def parent_name(db: AsyncSession, ingredient: Ingredient) -> str:
@@ -252,8 +311,8 @@ async def _is_within(db: AsyncSession, ingredient_id: int, ancestor_id: int) -> 
     return False
 
 
-async def _apply(db: AsyncSession, ingredient: Ingredient, data: ProductData) -> None:
-    """Check the entered values and put them on the product."""
+async def _apply(db: AsyncSession, ingredient: Ingredient, data: ProductData) -> list[int]:
+    """Check the entered values and put them on the product; returns the alternatives."""
     errors: dict[str, str] = {}
 
     name = clean_name(data.name)
@@ -326,6 +385,8 @@ async def _apply(db: AsyncSession, ingredient: Ingredient, data: ProductData) ->
         elif ingredient.id is not None and await _is_within(db, parent_id, ingredient.id):
             errors["parent"] = "Обобщающие продукты замыкаются по кругу."
 
+    alternatives = await _alternative_ids(db, name, data.alternatives, errors)
+
     if errors:
         raise ProductError(errors)
 
@@ -349,6 +410,7 @@ async def _apply(db: AsyncSession, ingredient: Ingredient, data: ProductData) ->
     ingredient.units = [measured.get(i) or IngredientUnit(unit_id=i) for i in units]
     for row in ingredient.units:
         row.grams = units[row.unit_id]
+    return alternatives
 
 
 async def _flush(db: AsyncSession) -> None:
@@ -363,10 +425,11 @@ async def create(
     db: AsyncSession, actor_id: int | None, data: ProductData, proposed_by: int | None = None
 ) -> int:
     ingredient = Ingredient(synonyms=[], units=[], tags=[], proposed_by=proposed_by)
-    await _apply(db, ingredient, data)
+    alternatives = await _apply(db, ingredient, data)
     ingredient.source_ref = data.source_ref or None
     db.add(ingredient)
     await _flush(db)
+    await set_alternatives(db, ingredient.id, alternatives)
     if proposed_by is None:
         audit.record(
             db,
@@ -382,13 +445,17 @@ async def create(
 async def update(
     db: AsyncSession, actor_id: int, ingredient: Ingredient, data: ProductData
 ) -> None:
-    before = summary(ingredient, await parent_name(db, ingredient))
-    await _apply(db, ingredient, data)
+    before = summary(
+        ingredient, await parent_name(db, ingredient), await alternatives_of(db, ingredient.id)
+    )
+    alternatives = await _apply(db, ingredient, data)
     await _flush(db)
+    await set_alternatives(db, ingredient.id, alternatives)
+    await db.flush()
     await _recheck(db, ingredient.id)
     fresh = await load(db, ingredient.id)
     assert fresh is not None  # noqa: S101 - it was just written
-    after = summary(fresh, await parent_name(db, fresh))
+    after = summary(fresh, await parent_name(db, fresh), await alternatives_of(db, fresh.id))
     changed = [key for key in before if before[key] != after[key]]
     if changed:
         audit.record(

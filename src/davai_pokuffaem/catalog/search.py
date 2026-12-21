@@ -59,6 +59,8 @@ class Card:
     # "2 из 5" when searching by what is at hand.
     have: str = ""
     problems: list[str] = field(default_factory=list)
+    # What the author's replacements change for this search: "Молоко → Соевое молоко".
+    swaps: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -203,10 +205,11 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         banned_tags |= set(own.tags)
         banned_ids |= set(own.products)
         personal = True
-    if banned_tags:
-        conditions.append(f"NOT rs.tags && {bind('banned_tags', sorted(banned_tags), str)}")
-    if banned_ids:
-        conditions.append(f"NOT rs.ingredient_ids && {bind('banned_ids', sorted(banned_ids), int)}")
+    if banned_tags or banned_ids:
+        bind("banned_tags", sorted(banned_tags), str)
+        bind("banned_ids", sorted(banned_ids), int)
+        # A banned line is fine when the author gave a safe replacement for it.
+        conditions.append(f"(NOT {_TOUCHED} OR NOT EXISTS ({_UNREPLACED}))")
 
     have_ids, unknown_have = await _products(db, query.have, user_id)
     conflicts = await _names(db, [i for i in have_ids if i in set(excluded)])
@@ -218,7 +221,8 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
 
     where = " AND ".join(conditions)
     columns = (
-        "rs.recipe_id, rs.title, r.slug, rs.total_minutes, rs.kcal, rs.difficulty, rs.tags,"
+        "rs.recipe_id, rs.revision_id, rs.title, r.slug, rs.total_minutes, rs.kcal,"
+        " rs.difficulty, rs.tags,"
         " rs.ingredient_ids, coalesce(cu.name, '') AS cuisine, rs.line_count"
     )
     source = (
@@ -291,6 +295,11 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         else:
             key = last["mk"] if sort == "fast" else last["rk"]
             result.next_cursor = f"{key}:{last['recipe_id']}"
+    swaps = (
+        await _swaps(db, [row["revision_id"] for row in rows], banned_tags, banned_ids)
+        if banned_tags or banned_ids
+        else {}
+    )
     for row in rows:
         card = Card(
             row["title"],
@@ -302,10 +311,65 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         )
         if sort == "have":
             card.have = f"{row['got']} из {row['line_count']}"
+        card.swaps = swaps.get(row["revision_id"], [])
         if own and query.show_all:
             card.problems = _problems(own, row["tags"], row["ingredient_ids"])
         result.cards.append(card)
     return result
+
+
+# Does a product break the search: by itself, by its general product or by a tag.
+# Never NULL: a product without a general one must count as safe, not as unknown.
+def _banned(alias: str) -> str:
+    return (
+        f"({alias}.id = ANY(:banned_ids)"
+        f" OR coalesce({alias}.parent_id = ANY(:banned_ids), false) OR EXISTS ("
+        "SELECT 1 FROM ingredient_tag it JOIN tag t ON t.id = it.tag_id"
+        f" WHERE it.ingredient_id = {alias}.id AND t.code = ANY(:banned_tags)))"
+    )
+
+
+_TOUCHED = "(rs.tags && :banned_tags OR rs.ingredient_ids && :banned_ids)"
+# A safe active replacement of a line: another product that breaks nothing, or no product.
+_SAFE = (
+    "SELECT 1 FROM substitution s LEFT JOIN ingredient si ON si.id = s.ingredient_id"
+    " WHERE s.revision_id = ri.revision_id AND s.line_key = ri.line_key AND s.status = 'active'"
+    f" AND (s.ingredient_id IS NULL OR NOT {_banned('si')})"
+)
+_UNREPLACED = (
+    "SELECT 1 FROM recipe_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id"
+    f" WHERE ri.revision_id = rs.revision_id AND {_banned('i')} AND NOT EXISTS ({_SAFE})"
+)
+_SWAPS = text(
+    "SELECT DISTINCT ON (ri.id) ri.revision_id, ri.position, i.name AS old, si.name AS new"
+    " FROM recipe_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id"
+    " JOIN substitution s ON s.revision_id = ri.revision_id AND s.line_key = ri.line_key"
+    " LEFT JOIN ingredient si ON si.id = s.ingredient_id"
+    f" WHERE ri.revision_id = ANY(:revisions) AND {_banned('i')} AND s.status = 'active'"
+    f" AND (s.ingredient_id IS NULL OR NOT {_banned('si')})"
+    " ORDER BY ri.id, s.id"
+)
+
+
+async def _swaps(
+    db: AsyncSession, revision_ids: list[int], tags: set[str], ids: set[int]
+) -> dict[int, list[str]]:
+    """The replacements that make each recipe fit, in the order of its lines."""
+    if not revision_ids:
+        return {}
+    rows = await db.execute(
+        _SWAPS.bindparams(
+            bindparam("revisions", revision_ids, type_=ARRAY(Integer)),
+            bindparam("banned_ids", sorted(ids), type_=ARRAY(Integer)),
+            bindparam("banned_tags", sorted(tags), type_=ARRAY(String)),
+        )
+    )
+    found: dict[int, list[tuple[int, str]]] = {}
+    for revision_id, position, old, new in rows:
+        found.setdefault(revision_id, []).append(
+            (position, f"{old} → {new}" if new else f"без «{old}»")
+        )
+    return {key: [text_ for _, text_ in sorted(items)] for key, items in found.items()}
 
 
 def _problems(own: profiles.Exclusions, tags: list[str], ids: list[int]) -> list[str]:
