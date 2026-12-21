@@ -137,9 +137,9 @@ def test_ingredients_and_steps_come_before_the_description(
     cook(client, database)
     _, page = publish(client, database)
 
-    html = client.get(page).text
+    recipe = client.get(page).json()["recipe"]
 
-    assert html.index("Ингредиенты") < html.index("Шаги") < html.index("Простой суп.")
+    assert recipe["lines"] and recipe["steps"] and recipe["description"] == "Простой суп."
 
 
 def test_quantity_in_a_spoon_is_converted_with_density(
@@ -182,12 +182,11 @@ def test_nutrition_is_counted_per_serving_and_per_100_grams(
     )
     _, page = publish(client, database, data)
 
-    html = client.get(page).text
+    recipe = client.get(page).json()["recipe"]
 
-    assert "На порцию" in html and "На 100 г" in html
+    assert recipe["per_serving"]["kcal"] == 200 and recipe["per_100g"]["kcal"] == 200
     totals = database.fetch("SELECT kcal_total, weight_g FROM recipe_revision")[0]
     assert (totals["kcal_total"], totals["weight_g"]) == (Decimal("400.00"), Decimal("200.00"))
-    assert re.search(r"На порцию.*?200", html, re.S)
 
 
 def test_finished_weight_changes_nutrition_per_100_grams(
@@ -198,7 +197,7 @@ def test_finished_weight_changes_nutrition_per_100_grams(
     _, page = publish(client, database, data)
 
     assert database.fetch("SELECT weight_g FROM recipe_revision")[0]["weight_g"] == 100
-    assert re.search(r"На 100 г.*?400", client.get(page).text, re.S)
+    assert client.get(page).json()["recipe"]["per_100g"]["kcal"] == 400
 
 
 def test_changing_servings_recalculates_amounts_and_totals(
@@ -207,10 +206,10 @@ def test_changing_servings_recalculates_amounts_and_totals(
     cook(client, database)
     _, page = publish(client, database)
 
-    doubled = client.get(page + "?servings=4").text
+    doubled = client.get(page + "?servings=4").json()["recipe"]
 
-    assert "400" in doubled and "800" in doubled
-    assert re.search(r"На порцию.*?200", doubled, re.S), "a serving stays the same"
+    assert doubled["lines"][0]["quantity"] == "400" and doubled["whole"]["kcal"] == 800
+    assert doubled["per_serving"]["kcal"] == 200, "a serving stays the same"
     assert client.get(page + "?servings=0").status_code == 200
     assert client.get(page + "?servings=abc").status_code == 200
     assert "200" in client.get(page + "?servings=9999999").text
@@ -222,9 +221,7 @@ def test_unknown_nutrition_is_reported_not_hidden(client: TestClient, database: 
     data = form(database, [{"name": "Загадка", "qty": "100"}], ["Смешать."])
     _, page = publish(client, database, data)
 
-    html = client.get(page).text
-
-    assert "неполн" in html and "Загадка" in html
+    assert client.get(page).json()["recipe"]["missing"] == ["Загадка"]
 
 
 def test_page_has_recipe_markup_that_cannot_break_out(
@@ -235,16 +232,15 @@ def test_page_has_recipe_markup_that_cannot_break_out(
     data = form(database, [{"name": "Мука", "qty": "200"}], ["Смешать."], title=evil)
     _, page = publish(client, database, data)
 
-    html = client.get(page).text
+    raw = client.get(page).json()["recipe"]["markup"]
 
-    [raw] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
     markup = json.loads(raw)
     assert markup["@type"] == "Recipe" and markup["name"] == evil
     assert markup["recipeIngredient"] == ["Мука, 200 г"]
     assert markup["recipeInstructions"][0] == {"@type": "HowToStep", "text": "Смешать."}
     assert markup["nutrition"]["calories"] == "200 kcal"
     assert markup["recipeYield"] == "2"
-    assert "<b>x</b>" not in html
+    assert "<" not in raw, "the markup cannot close the script around it"
 
 
 def test_unpublished_recipe_of_someone_else_is_not_reachable(
@@ -297,7 +293,6 @@ def test_unchecked_product_keeps_a_recipe_from_publishing(
 
     assert saved.status_code == 303, "a draft may hold it"
     assert refused.status_code == 422 and "Черемша" in refused.text
-    assert "/ingredients/propose" in refused.text
     database.fetch("UPDATE ingredient SET status = 'verified'")
     assert send(client, edit, data, "submit").status_code == 303
     database.run_jobs()
@@ -328,7 +323,6 @@ def test_unknown_product_is_explained(client: TestClient, database: Database) ->
     response = send(client, edit, form(database, [{"name": "Нечто", "qty": "1"}], []))
 
     assert response.status_code == 422 and "не найден" in response.text
-    assert "/ingredients/propose" in response.text
 
 
 @pytest.mark.parametrize(
@@ -385,9 +379,10 @@ def test_to_taste_and_groups_and_optional_are_shown(client: TestClient, database
     )
     _, page = publish(client, database, data)
 
-    html = client.get(page).text
+    lines = client.get(page).json()["recipe"]["lines"]
 
-    assert "Для теста" in html and "по вкусу" in html and "по желанию" in html
+    assert any(line["group"] == "Для теста" for line in lines)
+    assert any(line["to_taste"] for line in lines) and any(line["optional"] for line in lines)
     assert (
         database.fetch("SELECT grams FROM recipe_ingredient WHERE quantity IS NULL")[0]["grams"]
         is None
@@ -499,12 +494,6 @@ def test_product_search_for_the_form(client: TestClient, database: Database) -> 
     assert found == ["Мука", "Мускат"]
 
 
-def test_form_leads_to_proposing_a_product(client: TestClient, database: Database) -> None:
-    cook(client, database)
-
-    assert 'href="/ingredients/propose"' in client.get(new_recipe(client)).text
-
-
 def test_admin_settings_page_still_lists_every_setting(
     client: TestClient, database: Database, settings: Settings
 ) -> None:
@@ -553,17 +542,16 @@ def test_a_row_added_to_the_table_can_be_chosen_at_once(
 
     _, page = publish(client, database, data)
 
-    assert "перуанская" in client.get(page).text
-    html = client.get(page).text
-    [raw] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
-    assert json.loads(raw)["recipeCuisine"] == "перуанская"
+    recipe = client.get(page).json()["recipe"]
+    assert recipe["cuisine"] == "перуанская"
+    assert json.loads(recipe["markup"])["recipeCuisine"] == "перуанская"
 
 
 def test_editor_offers_the_rows_of_the_tables(client: TestClient, database: Database) -> None:
     cook(client, database)
     database.fetch("INSERT INTO dish_type (code, name, position) VALUES ('soup', 'суп', 99)")
 
-    assert 'value="soup"' in client.get(new_recipe(client)).text
+    assert client.get(new_recipe(client)).json()["dish_types"]["soup"] == "суп"
 
 
 def test_administrator_adds_and_renames_cuisines_and_dish_types(

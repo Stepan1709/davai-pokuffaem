@@ -121,7 +121,6 @@ def test_the_buttons_show_only_configured_providers(client: TestClient) -> None:
     names = [p["name"] for p in client.get("/api/session").json()["providers"]]
 
     assert names == ["fake"]
-    assert 'value="fake"' in client.get("/auth/register").text
 
 
 def test_a_signed_in_person_links_a_provider_and_signs_in_with_it(

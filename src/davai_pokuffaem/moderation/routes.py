@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.moderation import reports, service
 from davai_pokuffaem.recipes import page, words
 from davai_pokuffaem.recipes.models import SUBMITTED, Recipe, RecipeRevision
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Moderator = Annotated[User, Depends(require_moderator)]
@@ -42,7 +42,7 @@ async def _waiting(db: AsyncSession, revision_id: int) -> RecipeRevision:
     return revision
 
 
-@router.get("", response_class=HTMLResponse)
+@router.get("")
 async def queue(request: Request, db: Db) -> Response:
     return await render(
         request,
@@ -94,7 +94,7 @@ async def _review(
     return await render(request, "moderation/review.html", context, status_code)
 
 
-@router.get("/{revision_id}", response_class=HTMLResponse)
+@router.get("/{revision_id}")
 async def review(request: Request, db: Db, revision_id: int) -> Response:
     return await _review(request, db, revision_id)
 

@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import require_editor, viewing_user
@@ -16,7 +16,7 @@ from davai_pokuffaem.core import cache
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.profiles import service as profiles
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
 admin_router = APIRouter(prefix="/admin/collections", dependencies=[Depends(require_editor)])
@@ -77,19 +77,19 @@ async def home(request: Request, db: Db, viewer: Viewer) -> Response:
     return JSONResponse(jsonable_encoder(body), headers=headers)
 
 
-@router.get("/collections", response_class=HTMLResponse)
+@router.get("/collections")
 async def listing(request: Request, db: Db) -> Response:
     context: dict[str, object] = {"collections": await service.specials(db, build.today())}
     return await render(request, "collections/list.html", context)
 
 
-@router.get("/collections/week", response_class=HTMLResponse)
+@router.get("/collections/week")
 async def week(request: Request, db: Db, viewer: Viewer) -> Response:
     views = await _shared(request, db, "week", build.today())
     return await _show(request, db, viewer, "collections/view.html", views, {"heading": "Неделя"})
 
 
-@router.get("/collections/birthday", response_class=HTMLResponse)
+@router.get("/collections/birthday")
 async def birthday(request: Request, db: Db, viewer: Viewer) -> Response:
     if viewer is None or viewer.birth_day is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
@@ -99,7 +99,7 @@ async def birthday(request: Request, db: Db, viewer: Viewer) -> Response:
     )
 
 
-@router.get("/collections/{collection_id}", response_class=HTMLResponse)
+@router.get("/collections/{collection_id}")
 async def show(request: Request, db: Db, viewer: Viewer, collection_id: int) -> Response:
     view = await service.one(db, collection_id, build.today())
     if view is None:
@@ -127,7 +127,7 @@ async def _editor_page(
     return await render(request, "collections/admin.html", context, status_code)
 
 
-@admin_router.get("", response_class=HTMLResponse)
+@admin_router.get("")
 async def editor_page(request: Request, db: Db, edit: int | None = None) -> Response:
     draft = await service.draft_of(db, edit) if edit else None
     return await _editor_page(request, db, draft or service.Draft())
@@ -150,7 +150,7 @@ async def save(request: Request, db: Db, editor: Editor) -> Response:
     return RedirectResponse("/admin/collections", status.HTTP_303_SEE_OTHER)
 
 
-@admin_router.get("/{collection_id}/preview", response_class=HTMLResponse)
+@admin_router.get("/{collection_id}/preview")
 async def preview(request: Request, db: Db, collection_id: int) -> Response:
     view = await service.one(db, collection_id, None)
     if view is None:

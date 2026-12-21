@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
@@ -13,7 +13,7 @@ from davai_pokuffaem.content import drafts, recipe_csv, report
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.recipes import service as recipes
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 router = APIRouter(prefix="/admin/drafts", dependencies=[Depends(require_editor)])
 
@@ -24,7 +24,7 @@ Admin = Annotated[User, Depends(require_admin)]
 admin_router = APIRouter(prefix="/admin/content", dependencies=[Depends(require_admin)])
 
 
-@router.get("", response_class=HTMLResponse)
+@router.get("")
 async def page(request: Request) -> Response:
     context: dict[str, object] = {"enabled": request.app.state.ai.enabled}
     return await render(request, "content/drafts.html", context)
@@ -61,7 +61,7 @@ async def _content_page(
     return await render(request, "content/coverage.html", context, status_code)
 
 
-@admin_router.get("", response_class=HTMLResponse)
+@admin_router.get("")
 async def content_page(request: Request, db: Db) -> Response:
     return await _content_page(request, db)
 

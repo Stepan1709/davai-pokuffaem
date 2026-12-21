@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,7 @@ from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.audit import AuditLog
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 AUDIT_PAGE_SIZE = 100
 
@@ -24,7 +24,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 Admin = Annotated[User, Depends(require_admin)]
 
 
-@router.get("", response_class=HTMLResponse)
+@router.get("")
 async def index(request: Request) -> Response:
     return await render(request, "admin/index.html")
 
@@ -41,7 +41,7 @@ async def _settings_page(
     return await render(request, "admin/settings.html", context, status_code)
 
 
-@router.get("/settings", response_class=HTMLResponse)
+@router.get("/settings")
 async def settings_page(request: Request, db: Db) -> Response:
     return await _settings_page(request, dict(await site_settings.get_all(db)), {})
 
@@ -80,7 +80,7 @@ async def _users_page(
     return await render(request, "admin/users.html", context, status_code)
 
 
-@router.get("/users", response_class=HTMLResponse)
+@router.get("/users")
 async def users_page(request: Request, db: Db) -> Response:
     return await _users_page(request, db)
 
@@ -95,7 +95,7 @@ async def assign_role(request: Request, db: Db, admin: Admin) -> Response:
     return RedirectResponse("/admin/users?saved=1", status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/audit", response_class=HTMLResponse)
+@router.get("/audit")
 async def audit_page(request: Request, db: Db) -> Response:
     entries = await db.execute(
         select(

@@ -53,16 +53,14 @@ def test_errors_of_the_api_are_json(client: TestClient) -> None:
     forbidden = client.post("/auth/logout")
 
     assert missing.status_code == 404 and "detail" in missing.json()
-    assert forbidden.status_code == 403
-    assert client.get("/no-such-page").headers["content-type"].startswith("text/html")
-    assert client.get("/no-such-page", headers={"Accept": "application/json"}).json()["detail"]
+    assert forbidden.status_code == 403 and "detail" in forbidden.json()
+    assert client.get("/no-such-page").json()["detail"]
 
 
 def test_a_page_answers_with_its_data_when_the_site_asks_for_json(client: TestClient) -> None:
-    html = client.get("/collections", headers={"Accept": "text/html"})
-    data = client.get("/collections", headers={"Accept": "application/json"})
+    data = client.get("/collections")
 
-    assert html.headers["content-type"].startswith("text/html")
+    assert data.headers["content-type"].startswith("application/json")
     body = data.json()
     assert body["page"] == "collections/list.html" and body["collections"] == []
     assert "request" not in body and "session" not in body

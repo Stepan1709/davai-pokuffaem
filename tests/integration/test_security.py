@@ -143,11 +143,11 @@ def test_without_redis_pages_still_read_and_login_is_refused(
         assert client.post("/auth/register", data={"email": "a@b.ru"}).status_code == 503
 
 
-def test_unknown_page_is_an_html_error_page(client: TestClient) -> None:
+def test_unknown_page_is_a_json_error(client: TestClient) -> None:
     response = client.get("/no-such-page")
 
     assert response.status_code == 404
-    assert '<html lang="ru">' in response.text
+    assert response.json() == {"detail": "Такой страницы нет."}
 
 
 def test_database_errors_do_not_show_query_values(client: TestClient) -> None:

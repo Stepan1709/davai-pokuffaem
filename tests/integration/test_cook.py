@@ -27,11 +27,11 @@ def test_cooking_page_has_the_steps_timers_and_ingredients(
     page = client.get(f"/cook/{slug}")
 
     assert page.status_code == 200
-    assert 'class="cook-step"' in page.text and "Смешать." in page.text
-    assert 'data-minutes="10"' in page.text
-    assert "Грецкий орех" in page.text and 'type="checkbox"' in page.text
-    assert "/static/cook.js" in page.text and "noindex" in page.text
-    assert f'href="/cook/{slug}' in client.get(f"/recipe/{slug}/").text
+    recipe = page.json()["recipe"]
+    assert page.json()["slug"] == slug
+    assert [(step["text"], step["minutes"]) for step in recipe["steps"]] == [("Смешать.", 10)]
+    assert {line["name"] for line in recipe["lines"]} == {"Рис", "Грецкий орех"}
+    assert page.json()["verdict"] is None
 
 
 def test_ingredients_are_recounted_for_other_servings(
@@ -39,11 +39,13 @@ def test_ingredients_are_recounted_for_other_servings(
 ) -> None:
     slug = porridge(client, database)
 
-    doubled = client.get(f"/cook/{slug}?servings=4").text
+    doubled = client.get(f"/cook/{slug}?servings=4").json()["recipe"]
 
-    assert "200 г" in doubled and "100 г" in doubled
-    assert f'href="/cook/{slug}' in client.get(f"/recipe/{slug}/?servings=4").text
-    assert "servings=4" in client.get(f"/recipe/{slug}/?servings=4").text
+    assert doubled["servings"] == 4
+    assert {(line["name"], line["quantity"], line["unit"]) for line in doubled["lines"]} == {
+        ("Рис", "200", "г"),
+        ("Грецкий орех", "100", "г"),
+    }
 
 
 def test_cooking_page_warns_the_user_it_does_not_suit(
@@ -55,7 +57,9 @@ def test_cooking_page_warns_the_user_it_does_not_suit(
 
     page = client.get(f"/cook/{slug}")
 
-    assert "Вам не подходит" in page.text and "private" in page.headers["cache-control"]
+    problems = page.json()["verdict"]["problems"]
+    assert [p["line"] for p in problems] == ["Грецкий орех"]
+    assert "private" in page.headers["cache-control"]
 
 
 def test_there_is_no_cooking_page_for_a_missing_or_hidden_recipe(

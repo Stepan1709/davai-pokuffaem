@@ -5,7 +5,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData
 
@@ -16,7 +16,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import COOKIE_NAME, delete_user_sessions
 from davai_pokuffaem.profiles import account, service
 from davai_pokuffaem.recipes import photos
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 router = APIRouter(prefix="/profile")
 
@@ -65,7 +65,7 @@ async def _page(
     )
 
 
-@router.get("", response_class=HTMLResponse)
+@router.get("")
 async def profile_page(request: Request, db: Db, user: Confirmed) -> Response:
     return await _page(request, db, user.id, await service.as_data(db, user.id), {})
 

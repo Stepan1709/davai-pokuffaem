@@ -1,5 +1,4 @@
 import json
-import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -27,20 +26,13 @@ def as_admin(client: TestClient, database: Database) -> None:
     sign_up(client, database, "boss@example.com", "admin")
 
 
-def form_values(page: str) -> dict[str, str]:
-    """What the browser would send from the settings form as it is."""
-    values = dict(re.findall(r'<input id="[^"]+" name="([^"]+)"[^>]*value="([^"]*)"', page))
-    for name, options in re.findall(
-        r'<select id="[^"]+" name="([^"]+)">(.*?)</select>', page, re.S
-    ):
-        selected = re.search(r'<option value="([^"]*)" selected', options)
-        assert selected
-        values[name] = selected.group(1)
-    return values
+def form_values(page: dict) -> dict[str, str]:  # type: ignore[type-arg]
+    """What the site would send from the settings form as it is."""
+    return {key: str(value) for key, value in page["values"].items()}
 
 
 def save_settings(client: TestClient, **changes: str):  # type: ignore[no-untyped-def]
-    values = form_values(client.get("/admin/settings").text) | changes
+    values = form_values(client.get("/admin/settings").json()) | changes
     values["csrf_token"] = csrf_token(client, "/admin/settings")
     return client.post("/admin/settings", data=values, follow_redirects=False)
 
@@ -91,7 +83,7 @@ def test_settings_page_shows_every_setting_with_its_default(
 ) -> None:
     as_admin(client, database)
 
-    values = form_values(client.get("/admin/settings").text)
+    values = form_values(client.get("/admin/settings").json())
 
     values.pop("csrf_token", None)
     assert values == {
@@ -121,7 +113,7 @@ def test_change_applies_without_restart_and_is_logged(
 
     assert save_settings(client, login_email_attempts="1").status_code == 303
 
-    assert form_values(client.get("/admin/settings").text)["login_email_attempts"] == "1"
+    assert form_values(client.get("/admin/settings").json())["login_email_attempts"] == "1"
     assert audit(database) == [("setting.changed", "login_email_attempts", {"old": 5, "new": 1})]
     assert database.fetch("SELECT actor_id FROM audit_log")[0]["actor_id"] is not None
     logout(client)
@@ -246,3 +238,14 @@ def test_command_line_refuses_bad_input(
     database: Database, settings: Settings, arguments: list[str]
 ) -> None:
     assert set_role.main(arguments, settings) != 0
+
+
+def test_audit_and_staff_rows_are_given_as_lists(client: TestClient, database: Database) -> None:
+    as_admin(client, database)
+    save_settings(client, report_threshold="5")
+
+    entries = client.get("/admin/audit").json()["entries"]
+    staff = client.get("/admin/users").json()["staff"]
+
+    assert entries and entries[0][1] == "boss@example.com" and entries[0][2] == "setting.changed"
+    assert staff == [["boss@example.com", "admin"]]

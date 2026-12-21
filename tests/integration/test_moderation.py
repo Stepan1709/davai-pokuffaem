@@ -259,12 +259,12 @@ def test_typos_do_not_block_publication_and_are_shown_while_editing(
         data={"csrf_token": csrf_token(client, "/my/recipes")},
         follow_redirects=False,
     )
-    html = client.get(revise.headers["location"]).text
-    assert "<mark>малако</mark>" in html and "молоко" in html
+    [typo] = client.get(revise.headers["location"]).json()["typos"]["description"]
+    assert typo["word"] == "малако" and typo["suggestion"] == "молоко"
     # once the word is fixed the hint is gone
     fixed = form(database, *SOUP, title="Каша", description="Налейте молоко")
     send(client, revise.headers["location"], fixed)
-    assert "<mark>" not in client.get(revise.headers["location"]).text
+    assert client.get(revise.headers["location"]).json()["typos"] == {}
 
 
 def test_typos_found_by_the_ai_are_checked_against_the_text(
@@ -291,16 +291,16 @@ def test_author_cannot_edit_a_recipe_on_review(client: TestClient, database: Dat
     refused = send(client, edit, form(database, *SOUP, title="Другое"))
     assert refused.status_code == 404
     assert revision(database)["title"] == "Суп"
-    assert "на проверке" in client.get("/my/recipes").text
+    assert client.get("/my/recipes").json()["rows"][0]["open_state"] == "submitted"
 
 
 def test_my_recipes_shows_the_reason_of_a_return(client: TestClient, database: Database) -> None:
     cook(client, database)
     submit(client, database, description="Это говно")
 
-    html = client.get("/my/recipes").text
+    [row] = client.get("/my/recipes").json()["rows"]
 
-    assert "возвращён" in html and "нецензур" in html
+    assert row["open_state"] == "returned" and "нецензур" in row["note"]
 
 
 def test_queue_is_for_moderators_and_administrators(client: TestClient, database: Database) -> None:
@@ -351,10 +351,10 @@ def test_notifications_are_listed_and_read_by_their_owner_only(
     submit(client, database)
     database.run_jobs()
 
-    assert "Новых уведомлений: 1" in client.get("/my/recipes").text
+    assert client.get("/my/recipes").json()["unread"] == 1
     page = client.get("/my/notifications")
     assert page.status_code == 200 and "опубликован" in page.text
-    assert "Новых уведомлений" not in client.get("/my/recipes").text
+    assert client.get("/my/recipes").json()["unread"] == 0
     logout(client)
     cook(client, database, "other@example.com")
     assert "опубликован" not in client.get("/my/notifications").text

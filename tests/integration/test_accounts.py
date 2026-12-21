@@ -9,27 +9,6 @@ from .forms import PASSWORD, is_logged_in, login, logout, register
 pytestmark = pytest.mark.integration
 
 
-def test_registration_form_asks_only_for_email_password_and_consent(client: TestClient) -> None:
-    page = client.get("/auth/register").text
-
-    assert set(re.findall(r'<input[^>]*name="([^"]+)"', page)) == {
-        "csrf_token",
-        "email",
-        "password",
-        "consent",
-    }
-
-
-def test_consent_checkbox_is_not_prefilled_and_links_to_the_policy(client: TestClient) -> None:
-    page = client.get("/auth/register").text
-
-    checkbox = re.search(r'<input[^>]*name="consent"[^>]*>', page)
-    assert checkbox
-    assert "checked" not in checkbox.group(0)
-    assert 'href="/policy"' in page
-    assert client.get("/policy").status_code == 200
-
-
 def test_registration_creates_the_account_and_logs_in(
     client: TestClient, database: Database
 ) -> None:

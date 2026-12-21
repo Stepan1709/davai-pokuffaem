@@ -160,8 +160,8 @@ def test_the_editor_offers_a_replacement_for_an_allergen_and_it_can_be_skipped(
     edit = nut_recipe(client, database)
     save(client, database, edit, NUTS)
 
-    page = client.get(edit).text
-    assert "sub_1_nut_free_name" in page and "Можно пропустить" in page
+    lines = client.get(edit).json()["values"]["lines"]
+    assert "nut_free" in lines[1]["conflicts"], "the editor offers a replacement for the nuts"
 
     sent = save(client, database, edit, NUTS, "submit")
     assert sent.status_code == 303 and stored(database) == []
@@ -194,9 +194,10 @@ def test_published_page_shows_the_variant_with_the_replacement(
 
     [recipe] = database.fetch("SELECT slug FROM recipe")
     logout(client)
-    html = client.get(f"/recipe/{recipe['slug']}/").text
-    assert "Без орехов" in html and "вместо" in html.lower()
-    assert "Грецкий орех" in html and "Семечки" in html
+    page = client.get(f"/recipe/{recipe['slug']}/").json()["recipe"]
+    [variant] = page["variants"]
+    assert variant["name"] == "Без орехов"
+    assert any("Грецкий орех" in c and "Семечки" in c for c in variant["changes"])
 
 
 def revised(client: TestClient, database: Database, edit: str) -> list[dict[str, str]]:
@@ -244,7 +245,8 @@ def test_replacement_of_a_changed_line_is_hidden_until_the_author_confirms_it(
     assert [s["status"] for s in draft] == ["awaiting_author"]
     rev = database.fetch("SELECT variants FROM recipe_revision ORDER BY id DESC")[0]
     assert json.loads(rev["variants"]) == {}, "an unconfirmed replacement does not make a variant"
-    assert "подтвердите" in client.get(edit).text.lower()
+    awaiting = client.get(edit).json()["values"]["lines"][1]["subs"]["nut_free"]
+    assert awaiting["awaiting"] is True
 
     save(client, database, edit, rows, **swap(1, name="Семечки", ok="on"))
 

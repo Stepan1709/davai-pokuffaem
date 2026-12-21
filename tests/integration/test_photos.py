@@ -95,7 +95,7 @@ def test_recipe_without_a_photo_is_published_and_offers_to_add_one(
 ) -> None:
     edit = start(client, database)
 
-    assert "Необязательно" in client.get(edit).text, "the editor offers a photo"
+    assert client.get(edit).json()["max_photos"] > 0, "the editor offers a photo"
     _, page = publish(client, database)
 
     logout(client)
@@ -134,9 +134,10 @@ def test_moderator_publishes_a_recipe_with_photos_and_the_page_shows_them(
     [recipe] = database.fetch("SELECT slug FROM recipe")
     [dish_row] = database.fetch("SELECT key FROM recipe_photo")
     [step_row] = database.fetch("SELECT photo_key FROM recipe_step")
-    html = client.get(f"/recipe/{recipe['slug']}/").text
-    assert f"{dish_row['key']}-m.webp" in html and f"{step_row['photo_key']}-m.webp" in html
-    assert '"image"' in html, "schema.org markup carries the photo"
+    page = client.get(f"/recipe/{recipe['slug']}/").json()["recipe"]
+    assert f"{dish_row['key']}-m.webp" in page["photos"][0]["medium"]
+    assert f"{step_row['photo_key']}-m.webp" in page["steps"][0]["photo"]
+    assert '"image"' in page["markup"], "schema.org markup carries the photo"
 
 
 def test_new_draft_of_a_published_recipe_keeps_the_photos_and_unchanged_photos_skip_the_ai(
@@ -186,7 +187,7 @@ def test_storage_failure_keeps_the_text_and_says_so(client: TestClient, database
     [row] = database.fetch("SELECT title FROM recipe_revision")
     assert row["title"] == "Мой суп"
     assert database.fetch("SELECT 1 FROM recipe_photo") == []
-    assert "хранилище недоступно" in client.get(response.headers["location"]).text
+    assert client.get(response.headers["location"]).json()["photo_failed"] is True
 
 
 def test_storage_failure_on_sending_does_not_send_and_keeps_the_form(

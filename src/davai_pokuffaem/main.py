@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -23,9 +22,8 @@ from davai_pokuffaem.profiles import routes as profile_routes
 from davai_pokuffaem.recipes import favorites as favorite_routes
 from davai_pokuffaem.recipes import routes as recipe_routes
 from davai_pokuffaem.settings import Settings
-from davai_pokuffaem.web import admin, api, routes
+from davai_pokuffaem.web import admin, api
 from davai_pokuffaem.web.errors import add_error_handlers
-from davai_pokuffaem.web.templating import WEB_DIR
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -57,9 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ai = providers.build(settings.ai_provider)
     app.state.providers = external.build(settings)
     app.state.storage = storage.build(settings)
-    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.include_router(health.router)
-    app.include_router(routes.router)
     app.include_router(api.router)
     app.include_router(accounts_routes.router)
     app.include_router(admin.router)

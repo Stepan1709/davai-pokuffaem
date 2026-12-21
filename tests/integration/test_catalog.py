@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 
 import pytest
@@ -48,7 +47,7 @@ def shelf(client: TestClient, database: Database) -> None:
 
 
 def titles(response) -> list[str]:  # type: ignore[no-untyped-def]
-    return re.findall(r'<a class="card-title"[^>]*>([^<]+)</a>', response.text)
+    return [card["title"] for card in response.json()["found"]["cards"]]
 
 
 def search(client: TestClient, **params: str):  # type: ignore[no-untyped-def]
@@ -167,14 +166,14 @@ def test_profile_exclusions_apply_by_default_and_can_be_switched_off(
     fill(client, allergy=["nuts"], dislikes="Свекла")
 
     mine = search(client, cuisine="french")
-    assert titles(mine) == [] and "анкет" in mine.text
+    assert titles(mine) == [] and mine.json()["found"]["personal"] is True
     assert titles(search(client, cuisine="russian")) == ["Курица с рисом"]
     assert "private" in mine.headers["cache-control"]
 
     everything = search(client, cuisine="french", all="1")
     assert titles(everything) == ["Ореховый пирог"]
-    assert "не подходит" in everything.text
-    assert "аллерген" in everything.text
+    problems = [p for card in everything.json()["found"]["cards"] for p in card["problems"]]
+    assert any("аллерген" in problem for problem in problems)
 
 
 def test_guest_gets_no_personal_filtering(client: TestClient, database: Database) -> None:
@@ -269,10 +268,10 @@ def pages(client: TestClient, **params: str) -> list[list[str]]:
     response = search(client, **params)
     while True:
         result.append(titles(response))
-        link = re.search(r'<a class="next" href="([^"]+)"', response.text)
+        link = response.json()["next_url"]
         if not link:
             return result
-        response = client.get(link.group(1).replace("&amp;", "&"))
+        response = client.get(link)
 
 
 def test_pagination_by_key_has_no_gaps_or_repeats_in_every_sort(

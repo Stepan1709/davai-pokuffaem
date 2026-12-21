@@ -102,8 +102,8 @@ def test_admin_creates_a_product_with_everything(client: TestClient, database: D
     assert [s["name"] for s in synonyms] == ["Жирные сливки", "сливки кулинарные"]
     assert len(database.fetch("SELECT 1 FROM ingredient_tag")) == 2
     assert database.fetch("SELECT grams FROM ingredient_unit")[0]["grams"] == Decimal("250.00")
-    page = client.get(f"/admin/ingredients/{ingredient_id}").text
-    assert "Жирные сливки" in page and 'value="206"' in page
+    values = client.get(f"/admin/ingredients/{ingredient_id}").json()["values"]
+    assert "Жирные сливки" in values["synonyms"] and values["kcal"] == "206"
 
 
 def test_admin_edits_and_the_change_is_logged(client: TestClient, database: Database) -> None:

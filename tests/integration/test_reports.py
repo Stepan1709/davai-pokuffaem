@@ -114,8 +114,8 @@ def test_hidden_recipe_waits_in_the_moderation_queue_and_can_be_restored(
     logout(client)
     sign_up(client, database, "mod@example.com", "moderator")
 
-    queue = client.get("/admin/moderation").text
-    assert "обман" in queue and "жалоб" in queue
+    [reported] = client.get("/admin/moderation").json()["reported"]
+    assert reported["reasons"] == ["обман"]
     [row] = database.fetch("SELECT id FROM recipe")
     restore = client.post(
         f"/admin/moderation/reports/{row['id']}/restore",
@@ -186,10 +186,10 @@ def test_report_button_is_shown_to_confirmed_readers_only(
     client: TestClient, database: Database
 ) -> None:
     page = published(client, database)
-    assert "Пожаловаться" not in client.get(page).text
+    assert client.get(page).json().get("can_report", False) is False
     logout(client)
-    assert "Пожаловаться" not in client.get(page).text
+    assert client.get(page).json().get("can_report", False) is False
     sign_up(client, database, "a@example.com")
-    assert "Пожаловаться" in client.get(page).text
+    assert client.get(page).json()["can_report"] is True
     report(client, page)
-    assert "Пожаловаться" not in client.get(page).text
+    assert client.get(page).json().get("can_report", False) is False

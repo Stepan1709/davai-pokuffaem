@@ -66,10 +66,6 @@ def shown(response) -> list[str]:  # type: ignore[no-untyped-def]
     return [d["slug"] for view in response.json()["views"] for d in view["dishes"]]
 
 
-def slugs(html: str) -> list[str]:
-    return [part.split("/")[0] for part in html.split('href="/recipe/')[1:]]
-
-
 def editor(client: TestClient, database: Database) -> None:
     sign_up(client, database, "editor@example.com", "editor")
 
@@ -162,7 +158,7 @@ def test_editor_plans_a_date_and_assembly_keeps_it(client: TestClient, database:
     assert (tomorrow, "dinner") not in chosen
     [row] = database.fetch(f"SELECT id FROM collection WHERE day = '{tomorrow}'")
     preview = client.get(f"/admin/collections/{row['id']}/preview")
-    assert preview.status_code == 200 and "breakfast-2" in slugs(preview.text)
+    assert preview.status_code == 200 and "breakfast-2" in shown(preview)
     assert database.fetch("SELECT 1 FROM audit_log WHERE action = 'collection.saved'")
 
 
@@ -196,8 +192,8 @@ def test_home_shows_today_and_the_week_shows_what_comes(
     week = client.get("/collections/week")
 
     assert shown(home) == [chosen[today, slot] for slot in SLOTS]
-    assert len(slugs(week.text)) == 21
-    assert chosen[today + timedelta(days=1), "lunch"] in slugs(week.text)
+    assert len(shown(week)) == 21
+    assert chosen[today + timedelta(days=1), "lunch"] in shown(week)
 
 
 def test_unsuitable_dish_is_replaced_from_the_same_slot_for_that_user_only(

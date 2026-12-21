@@ -12,6 +12,7 @@ from enum import Enum
 from typing import Any
 
 from pydantic import BaseModel
+from sqlalchemy import Row
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm.exc import UnmappedInstanceError
 
@@ -59,7 +60,7 @@ def _value(value: object, drop: tuple[str, ...]) -> Any:
     if isinstance(value, set | frozenset):
         items: Iterable[object] = sorted(value, key=str)
         return [shown for item in items if (shown := _value(item, drop)) is not _DROP]
-    if isinstance(value, list | tuple):
+    if isinstance(value, list | tuple | Row):
         return [shown for item in value if (shown := _value(item, drop)) is not _DROP]
     if (columns := _model_columns(value)) is not None:
         return _value(columns, drop)

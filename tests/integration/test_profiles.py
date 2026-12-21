@@ -49,7 +49,7 @@ def test_profile_can_be_skipped_and_filled_later(client: TestClient, database: D
     reader(client, database)
 
     assert client.get(page).status_code == 200
-    assert "не подходит" not in client.get(page).text
+    assert client.get(page).json()["verdict"] is None
     assert client.get("/profile").status_code == 200
 
 
@@ -104,10 +104,11 @@ def test_allergic_reader_sees_the_warning_with_the_reason_and_it_counts_optional
     reader(client, database)
     fill(client, allergy=["nuts"])
 
-    html = client.get(f"/recipe/{row['slug']}/").text
+    found = client.get(f"/recipe/{row['slug']}/").json()["verdict"]
 
-    assert "вам не подходит" in html.lower()
-    assert "Грецкий орех" in html and "орехи" in html
+    assert found is not None
+    assert [problem["line"] for problem in found["problems"]] == ["Грецкий орех"]
+    assert any("орехи" in reason for reason in found["problems"][0]["reasons"])
 
 
 def test_warning_offers_the_replacement_that_makes_the_recipe_fit(
@@ -118,10 +119,12 @@ def test_warning_offers_the_replacement_that_makes_the_recipe_fit(
     reader(client, database)
     fill(client, allergy=["nuts"])
 
-    html = client.get(page).text
+    found = client.get(page).json()["verdict"]
 
-    assert "вам не подходит" in html.lower()
-    assert "подойдёт с заменами" in html.lower() and "Семечки" in html
+    assert found is not None
+    assert [(item["old"], item["new"]) for item in found["instead"]] == [
+        ("Грецкий орех", "Семечки")
+    ]
 
 
 def test_without_a_replacement_a_similar_fitting_recipe_is_offered(
@@ -135,9 +138,10 @@ def test_without_a_replacement_a_similar_fitting_recipe_is_offered(
     reader(client, database)
     fill(client, allergy=["nuts"])
 
-    html = client.get(page).text
+    found = client.get(page).json()["verdict"]
 
-    assert "вам не подходит" in html.lower() and "Лепёшки" in html
+    assert found is not None and found["instead"] is None
+    assert any(title == "Лепёшки" for _, title in found["similar"])
 
 
 def test_diet_and_disliked_products_also_warn(client: TestClient, database: Database) -> None:
@@ -151,10 +155,10 @@ def test_diet_and_disliked_products_also_warn(client: TestClient, database: Data
     reader(client, database)
 
     fill(client, diet="vegan")
-    assert "тип питания" in client.get(page).text.lower()
+    assert "тип питания" in str(client.get(page).json()["verdict"]).lower()
 
     fill(client, diet="", dislikes="Мука")
-    assert "не любите" in client.get(page).text.lower()
+    assert "не любите" in str(client.get(page).json()["verdict"]).lower()
 
 
 def test_personal_block_is_for_the_owner_only_and_never_cached(
@@ -171,11 +175,9 @@ def test_personal_block_is_for_the_owner_only_and_never_cached(
     sign_up(client, database, "other@example.com")
     other = client.get(page)
 
-    assert "вам не подходит" in mine.text.lower()
+    assert mine.json()["verdict"] is not None
     assert "private" in mine.headers["cache-control"] or "no-store" in mine.headers["cache-control"]
-    assert (
-        "вам не подходит" not in guest.text.lower() and "вам не подходит" not in other.text.lower()
-    )
+    assert guest.json()["verdict"] is None and other.json()["verdict"] is None
 
 
 def test_revoking_the_consent_deletes_the_questionnaire_and_switches_warnings_off(
@@ -197,7 +199,7 @@ def test_revoking_the_consent_deletes_the_questionnaire_and_switches_warnings_of
     assert database.fetch("SELECT 1 FROM dietary_exclusion") == []
     [consent] = database.fetch("SELECT revoked_at FROM consent WHERE kind = 'health_data'")
     assert consent["revoked_at"] is not None
-    assert "вам не подходит" not in client.get(page).text.lower()
+    assert client.get(page).json()["verdict"] is None
     assert fill(client, consent=False, allergy=["nuts"]).status_code == 422, "needs a new consent"
 
 
@@ -271,10 +273,3 @@ def test_deleting_needs_the_confirmation_box(client: TestClient, database: Datab
 
     assert response.status_code == 422 and len(database.fetch('SELECT 1 FROM "user"')) == 1
     login(client)
-
-
-def test_policy_and_consent_text_are_published(client: TestClient) -> None:
-    html = client.get("/policy").text
-
-    assert "готовится" not in html
-    assert "здоровь" in html and "отозвать" in html.lower()
