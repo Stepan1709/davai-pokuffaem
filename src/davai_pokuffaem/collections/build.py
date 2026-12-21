@@ -8,7 +8,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.collections.models import Collection, CollectionItem
-from davai_pokuffaem.content.completeness import COMPLETE
+from davai_pokuffaem.content.completeness import COLLECTABLE
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.recipes.models import Recipe
 
@@ -50,7 +50,7 @@ _PICK = text(
         CASE WHEN used.near < :window THEN -used.near ELSE 0 END,
         md5(rs.recipe_id || ':' || CAST(:day AS text))
     LIMIT 1
-    """.replace("__COMPLETE__", COMPLETE)
+    """.replace("__COMPLETE__", COLLECTABLE)
 ).bindparams(
     bindparam("taken", type_=ARRAY(Integer)),
     bindparam("tags", type_=ARRAY(String)),
@@ -104,7 +104,7 @@ async def week(db: AsyncSession, start: date) -> None:
         # A recipe hidden or left incomplete since the last run gives up its place.
         visible = text(
             "SELECT r.id FROM recipe r JOIN recipe_revision rr ON rr.id = r.published_revision_id"  # noqa: S608 - constants only
-            f" WHERE NOT r.hidden AND {COMPLETE}"
+            f" WHERE NOT r.hidden AND {COLLECTABLE}"
         ).columns(Recipe.id)
         await db.execute(
             delete(CollectionItem).where(
