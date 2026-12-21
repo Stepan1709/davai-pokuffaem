@@ -24,7 +24,15 @@ from davai_pokuffaem.moderation import reports as moderation_reports
 from davai_pokuffaem.moderation import service as moderation
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.profiles import warnings
-from davai_pokuffaem.recipes import dictionaries, page, photos, service, substitutions, variants
+from davai_pokuffaem.recipes import (
+    dictionaries,
+    favorites,
+    page,
+    photos,
+    service,
+    substitutions,
+    variants,
+)
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
 from davai_pokuffaem.web.templating import render, templates
@@ -339,6 +347,8 @@ async def recipe_page(
     context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
     if viewer is None:
         return await render(request, "recipes/page.html", context)
+    context["confirmed"] = viewer.email_confirmed_at is not None
+    context["kept"] = await favorites.is_kept(db, viewer.id, slug)
     context["can_report"] = (
         viewer.email_confirmed_at is not None
         and await moderation_reports.author_of(db, found.recipe_id) != viewer.id

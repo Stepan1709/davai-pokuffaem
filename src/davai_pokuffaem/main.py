@@ -18,6 +18,7 @@ from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.ingredients import routes as ingredient_routes
 from davai_pokuffaem.moderation import routes as moderation_routes
 from davai_pokuffaem.profiles import routes as profile_routes
+from davai_pokuffaem.recipes import favorites as favorite_routes
 from davai_pokuffaem.recipes import routes as recipe_routes
 from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.web import admin, routes
@@ -70,6 +71,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(catalog_routes.router)
     app.include_router(collection_routes.router)
     app.include_router(content_routes.router)
+    app.include_router(favorite_routes.router)
     app.include_router(content_routes.admin_router)
     app.include_router(collection_routes.admin_router)
     add_error_handlers(app)

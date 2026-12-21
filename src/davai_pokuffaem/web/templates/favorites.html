@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Избранное{% endblock %}
+{% block content %}
+<h1>Избранное</h1>
+<ul>
+  {% for item in items %}
+  <li>
+    {% if item.hidden %}{{ item.title }} <em>(рецепт скрыт)</em>{% else %}<a href="/recipe/{{ item.slug }}/">{{ item.title }}</a>{% endif %}
+    <form method="post" action="/favorites/{{ item.slug }}/remove">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <input type="hidden" name="back" value="list">
+      <button class="link" type="submit">убрать</button>
+    </form>
+  </li>
+  {% else %}
+  <li>Пока пусто. Добавляйте рецепты кнопкой «В избранное» на их страницах.</li>
+  {% endfor %}
+</ul>
+{% endblock %}
