@@ -1,0 +1,22 @@
+<script lang="ts">
+	import '../app.css';
+	import { page } from '$app/state';
+	import favicon from '#lib/assets/favicon.svg';
+	import ArtDefs from '#lib/art/ArtDefs.svelte';
+	import Header from '#lib/components/Header.svelte';
+	import Footer from '#lib/components/Footer.svelte';
+
+	let { data, children } = $props();
+</script>
+
+<svelte:head>
+	<link rel="icon" href={favicon} />
+	<title>Давай покуфаем</title>
+</svelte:head>
+
+<ArtDefs />
+<div class="page">
+	<Header session={data.session} theme={data.theme} path={page.url.pathname + page.url.search} />
+	{@render children()}
+	<Footer />
+</div>

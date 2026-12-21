@@ -13,7 +13,7 @@ pytestmark = pytest.mark.integration
 
 
 def test_session_cookie_has_safe_flags(client: TestClient) -> None:
-    cookie = client.get("/auth/login").headers["set-cookie"].lower()
+    cookie = client.get("/api/session").headers["set-cookie"].lower()
 
     assert "httponly" in cookie
     assert "secure" in cookie
@@ -21,7 +21,7 @@ def test_session_cookie_has_safe_flags(client: TestClient) -> None:
 
 
 def test_reading_the_home_page_does_not_create_a_session(client: TestClient) -> None:
-    assert "set-cookie" not in client.get("/").headers
+    assert "set-cookie" not in client.get("/api/home").headers
 
 
 def test_login_replaces_the_session_id(client: TestClient) -> None:
@@ -50,7 +50,7 @@ def test_old_session_cookie_is_useless_after_logout(client: TestClient) -> None:
 def test_post_without_the_right_csrf_token_is_rejected(
     client: TestClient, database: Database, path: str, token: str | None
 ) -> None:
-    client.get("/auth/login")
+    client.get("/api/session")
     data = {"email": "cook@example.com", "password": PASSWORD, "consent": "on"}
     if token is not None:
         data["csrf_token"] = token
@@ -65,9 +65,9 @@ def test_csrf_token_is_accepted_from_the_header(client: TestClient) -> None:
     register(client)
     token = csrf_token(client, "/")
 
-    response = client.post("/auth/logout", headers={"X-CSRF-Token": token})
+    response = client.post("/auth/logout", headers={"X-CSRF-Token": token}, follow_redirects=False)
 
-    assert response.status_code == 200
+    assert response.status_code == 303
     assert not is_logged_in(client)
 
 
@@ -134,11 +134,11 @@ def test_without_redis_pages_still_read_and_login_is_refused(
     with TestClient(create_app(broken), base_url="https://testserver") as client:
         client.cookies.set("session", "anything")
 
-        assert client.get("/").status_code == 200
+        assert client.get("/api/home").status_code == 200
         assert client.get("/collections/week").status_code == 200
         assert client.get("/catalog").status_code == 200
         assert client.get("/recipe/net-takogo/").status_code == 404
-        assert client.get("/auth/login").status_code == 503
+        assert client.get("/api/session").status_code == 503
         assert client.post("/auth/login", data={"email": "a@b.ru"}).status_code == 503
         assert client.post("/auth/register", data={"email": "a@b.ru"}).status_code == 503
 

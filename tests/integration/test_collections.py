@@ -61,6 +61,11 @@ def daily(database: Database) -> dict[tuple[date, str], str]:
     return {(row["day"], row["slot"]): row["slug"] for row in rows}
 
 
+def shown(response) -> list[str]:  # type: ignore[no-untyped-def]
+    """The recipes of the home page, in order."""
+    return [d["slug"] for view in response.json()["views"] for d in view["dishes"]]
+
+
 def slugs(html: str) -> list[str]:
     return [part.split("/")[0] for part in html.split('href="/recipe/')[1:]]
 
@@ -187,11 +192,10 @@ def test_home_shows_today_and_the_week_shows_what_comes(
     chosen = daily(database)
     today = build.today()
 
-    home = client.get("/")
+    home = client.get("/api/home")
     week = client.get("/collections/week")
 
-    assert slugs(home.text) == [chosen[today, slot] for slot in SLOTS]
-    assert 'href="/collections/week"' in home.text
+    assert shown(home) == [chosen[today, slot] for slot in SLOTS]
     assert len(slugs(week.text)) == 21
     assert chosen[today + timedelta(days=1), "lunch"] in slugs(week.text)
 
@@ -213,29 +217,30 @@ def test_unsuitable_dish_is_replaced_from_the_same_slot_for_that_user_only(
         f" WHERE r.slug = '{nutty.split('/')[2]}'"
     )
     logout(client)
-    guest = slugs(client.get("/").text)
+    guest = shown(client.get("/api/home"))
     sign_up(client, database, "reader@example.com")
     fill(client, allergy=["nuts"])
 
-    mine = client.get("/")
+    mine = client.get("/api/home")
 
     assert guest == [nutty.split("/")[2]]
-    assert slugs(mine.text) == [plain.split("/")[2]]
-    assert "заменили" in mine.text and "private" in mine.headers["cache-control"]
+    assert shown(mine) == [plain.split("/")[2]]
+    assert mine.json()["views"][0]["dishes"][0]["replaced"]
+    assert "private" in mine.headers["cache-control"]
     logout(client)
-    assert slugs(client.get("/").text) == guest
+    assert shown(client.get("/api/home")) == guest
 
 
 def test_hidden_recipe_leaves_the_collections(client: TestClient, database: Database) -> None:
     seed(database, "lunch", 3)
     assemble(database)
-    shown = daily(database)[build.today(), "lunch"]
+    today_lunch = daily(database)[build.today(), "lunch"]
 
-    database.fetch(f"UPDATE recipe SET hidden = true WHERE slug = '{shown}'")
+    database.fetch(f"UPDATE recipe SET hidden = true WHERE slug = '{today_lunch}'")
 
-    assert shown not in slugs(client.get("/").text)
+    assert today_lunch not in shown(client.get("/api/home"))
     assemble(database)
-    assert shown not in daily(database).values() and len(daily(database)) == 7
+    assert today_lunch not in daily(database).values() and len(daily(database)) == 7
 
 
 def test_holiday_collection_appears_on_its_date(client: TestClient, database: Database) -> None:
@@ -248,9 +253,10 @@ def test_holiday_collection_appears_on_its_date(client: TestClient, database: Da
     plan(client, kind="special", title="Потом", day=later.isoformat(), recipes="dessert-2")
     logout(client)
 
-    home = client.get("/")
-    assert "Праздник" in home.text and "Потом" not in home.text
-    assert "dessert-1" in slugs(home.text)
+    home = client.get("/api/home")
+    titles = [view["title"] for view in home.json()["views"]]
+    assert "Праздник" in titles and "Потом" not in titles
+    assert "dessert-1" in shown(home)
     [row] = database.fetch("SELECT id FROM collection WHERE title = 'Потом'")
     assert client.get(f"/collections/{row['id']}").status_code == 404
 
@@ -271,13 +277,14 @@ def test_birthday_collection_is_shown_on_the_day_and_the_date_can_be_removed(
     today = build.today()
 
     assert birthday(client, str(today.day), str(today.month)).status_code == 303
-    home = client.get("/")
-    assert "С днём рождения" in home.text and slugs(home.text)
+    home = client.get("/api/home")
+    assert any(view["kind"] == "birthday" for view in home.json()["views"]) and shown(home)
     exported = json.loads(client.get("/profile/export").text)
     assert exported["account"]["birthday"] == {"day": today.day, "month": today.month}
 
     birthday(client, "", "")
-    assert "С днём рождения" not in client.get("/").text
+    kinds = [view["kind"] for view in client.get("/api/home").json()["views"]]
+    assert "birthday" not in kinds
     [row] = database.fetch('SELECT birth_day, birth_month FROM "user"')
     assert (row["birth_day"], row["birth_month"]) == (None, None)
 
@@ -299,9 +306,9 @@ def test_the_leap_day_is_kept_on_the_last_day_of_february() -> None:
 def test_guest_home_is_cached_and_an_edit_resets_it(client: TestClient, database: Database) -> None:
     three_slots(database)
     assemble(database)
-    client.get("/")
+    client.get("/api/home")
 
-    assert counted(client, lambda: client.get("/")) == 1
+    assert counted(client, lambda: client.get("/api/home")) == 1
     today = build.today()
     database.fetch(f"DELETE FROM collection WHERE day = '{today}'")
-    assert slugs(client.get("/").text) == []
+    assert shown(client.get("/api/home")) == []

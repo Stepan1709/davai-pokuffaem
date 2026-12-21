@@ -12,7 +12,7 @@
 docker compose up --build
 ```
 
-Сайт: http://localhost:8000, проверка готовности: http://localhost:8000/health.
+Сайт: http://localhost:8000 (сервис `frontend`). Python-сервис `web` с данными доступен для отладки на http://127.0.0.1:8001 (`/health`, `/docs`).
 Письма локально никуда не уходят, они видны в Mailpit: http://localhost:58025.
 
 Админка: http://localhost:8000/admin. Первого администратора назначают из консоли после
@@ -217,10 +217,11 @@ uv run ruff format --check . && uv run ruff check . && uv run mypy src
 
 Настройки читаются из переменных окружения, пример в `.env.example`.
 
+Фронтенд (`frontend/`, нужен Node.js 24): `npm run dev` (адрес Python-сервиса в `API_URL`), `npm run check`, `npx vitest run`. В compose он идёт в режиме разработки с автоперезагрузкой. Для боевой сборки есть этап `prod` в `frontend/Dockerfile`; там обязательно задать `ORIGIN` (публичный адрес сайта), иначе формы будут отклоняться как чужие.
+
 ## Архитектура
 
-Модульный монолит: серверные страницы на FastAPI, Jinja2 и HTMX, данные в PostgreSQL,
-сессии и кэш в Redis. Фоновые задачи записываются в PostgreSQL одной транзакцией с данными
+Два сервиса. `frontend` (SvelteKit, `frontend/`) рисует страницы и принимает формы, это единственный публичный вход; он ходит по внутренней сети в Python-сервис `web`, модульный монолит на FastAPI, который отдаёт данные в JSON. Данные в PostgreSQL, сессии и кэш в Redis. Страницы, которых во фронтенде ещё нет, он пока проксирует из Python. Фоновые задачи записываются в PostgreSQL одной транзакцией с данными
 и выполняются отдельным процессом из того же образа.
 
 | Путь | Что там |
@@ -229,7 +230,8 @@ uv run ruff format --check . && uv run ruff check . && uv run mypy src
 | `src/davai_pokuffaem/worker.py` | фоновый процесс |
 | `src/davai_pokuffaem/core/` | общие части: сессии, CSRF, лимиты, очередь, письма, настройки сайта, журнал, логи, проверка готовности |
 | `src/davai_pokuffaem/accounts/` | учётные записи, согласия и роли |
-| `src/davai_pokuffaem/web/` | страницы, шаблоны, стили |
+| `src/davai_pokuffaem/web/` | JSON-API страниц, старые шаблоны (уходят) |
+| `frontend/` | сайт: страницы, две темы, иллюстрации, работа с API (`src/lib/server/`) |
 | `src/davai_pokuffaem/ingredients/` | справочник продуктов и перевод в граммы |
 | `src/davai_pokuffaem/recipes/` | рецепты: черновики, ревизии, КБЖУ, страница |
 | `src/davai_pokuffaem/moderation/` | фильтры, очередь модераторов, фоновая проверка |

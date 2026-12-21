@@ -190,7 +190,6 @@ def test_forgotten_password_can_be_replaced_once(
     [message] = outbox.deliver()
 
     assert reset(client, message).headers["location"] == "/auth/login?reset=1"
-    assert "Пароль изменён" in client.get("/auth/login?reset=1").text
     assert login(client, password=PASSWORD).status_code == 422
     assert login(client, password=NEW_PASSWORD).status_code == 303
     assert confirmed(database), "the link proves that the mailbox is theirs"

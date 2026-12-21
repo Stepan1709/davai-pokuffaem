@@ -1,0 +1,51 @@
+<script lang="ts">
+	import type { Session } from '#lib/types.js';
+	import type { Theme } from '#lib/theme.js';
+	import ThemeToggle from './ThemeToggle.svelte';
+
+	let { session, theme, path }: { session: Session; theme: Theme; path: string } = $props();
+	const user = $derived(session.user);
+</script>
+
+<header class="header">
+	<div class="container">
+		<a class="logo" href="/">
+			<svg viewBox="0 0 100 100" aria-hidden="true">
+				<path d="M50 27C61 17 83 21 85 45C87 69 72 91 58 91C54 91 52 89 50 89C48 89 46 91 42 91C28 91 13 69 15 45C17 21 39 17 50 27Z" fill="var(--accent)" />
+				<path d="M50 27C50 19 52 13 57 8" stroke="var(--heading)" stroke-width="5" fill="none" stroke-linecap="round" />
+				<path d="M55 15C63 6 76 9 78 13C71 19 61 19 55 15Z" fill="var(--ok)" />
+			</svg>
+			Давай покуфаем!
+		</a>
+		<nav class="nav" aria-label="Основное меню">
+			<a href="/catalog">Каталог</a>
+			<a href="/collections">Подборки</a>
+			{#if user}
+				<details class="menu">
+					<summary>
+						<span>Профиль</span>
+						{#if user.unread}<span class="badge" title="Непрочитанные уведомления">{user.unread}</span>{/if}
+					</summary>
+					<div class="menu-list">
+						<a href="/my/recipes">Мои рецепты</a>
+						<a href="/favorites">Избранное</a>
+						<a href="/my/notifications">Уведомления{#if user.unread} ({user.unread}){/if}</a>
+						<a href="/profile">Анкета</a>
+						<a href="/account">Аккаунт</a>
+						<a href="/ingredients/propose">Предложить продукт</a>
+						{#if user.role !== 'user'}<hr />{/if}
+						{#if user.role === 'editor' || user.role === 'admin'}<a href="/admin/collections">Редактор подборок</a>{/if}
+						{#if user.role === 'moderator' || user.role === 'admin'}<a href="/admin/moderation">Модерация</a>{/if}
+						{#if user.role === 'admin'}<a href="/admin">Админка</a>{/if}
+						<hr />
+						<form method="post" action="/logout"><button type="submit">Выйти</button></form>
+					</div>
+				</details>
+			{:else}
+				<a class="btn btn-secondary" href="/auth/login">Войти</a>
+				<a class="btn" href="/auth/register">Регистрация</a>
+			{/if}
+			<ThemeToggle {theme} back={path} />
+		</nav>
+	</div>
+</header>

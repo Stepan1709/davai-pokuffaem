@@ -58,12 +58,9 @@ def test_health_returns_503_when_a_dependency_is_down(
     assert response.json()[failed] == "unavailable"
 
 
-def test_home_page_is_rendered(settings: Settings, database: Database) -> None:
+def test_home_data_is_served(settings: Settings, database: Database) -> None:
     with TestClient(create_app(settings)) as client:
-        response = client.get("/")
-        styles = client.get("/static/app.css")
+        response = client.get("/api/home")
 
     assert response.status_code == 200
-    assert '<html lang="ru">' in response.text
-    assert "Давай покуфаем" in response.text
-    assert styles.status_code == 200
+    assert response.json()["views"] == []

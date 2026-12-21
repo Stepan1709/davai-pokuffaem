@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from .conftest import Database
 from .forms import csrf_token
-from .test_collections import assemble, daily, seed
+from .test_collections import assemble, daily, seed, shown
 from .test_ingredients import as_admin, sign_up
 from .test_substitutions import product
 
@@ -179,4 +179,4 @@ def test_card_without_steps_is_not_in_collections_or_indexed(
     assert 'content="noindex"' in client.get("/recipe/lunch-1/").text
     assert 'content="noindex"' not in client.get("/recipe/lunch-2/").text
     database.fetch("DELETE FROM recipe_step")
-    assert client.get("/").text.count('href="/recipe/') == 0
+    assert shown(client.get("/api/home")) == []

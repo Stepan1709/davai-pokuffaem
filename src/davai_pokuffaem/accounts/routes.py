@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request, Response, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import service
@@ -101,12 +101,6 @@ async def register(
     return await _sign_in(request, session, user.id, "/auth/pending")
 
 
-@router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, reset: bool = False) -> Response:
-    context: dict[str, object] = {"error": None, "email": "", "reset": reset}
-    return await _form_page(request, "auth/login.html", context)
-
-
 @router.post("/login")
 async def login(
     request: Request,
@@ -119,8 +113,10 @@ async def login(
     await _limit(request, db, LOGIN_PER_EMAIL, service.normalize_email(email))
     user_id = await service.authenticate(db, email, password)
     if user_id is None:
-        context: dict[str, object] = {"error": "Неверная почта или пароль.", "email": email}
-        return await _form_page(request, "auth/login.html", context, 422)
+        return JSONResponse(
+            {"error": "Неверная почта или пароль.", "email": email},
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
     return await _sign_in(request, session, user_id)
 
 

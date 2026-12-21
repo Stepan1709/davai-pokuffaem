@@ -5,7 +5,8 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import require_editor, viewing_user
@@ -40,6 +41,15 @@ async def _shared(request: Request, db: AsyncSession, page: str, today: date) ->
     )
 
 
+async def _fit(
+    db: AsyncSession, viewer: User | None, views: list[service.View]
+) -> list[service.View]:
+    """Replace what does not suit a signed-in user; such an answer is theirs alone."""
+    if viewer is not None and (own := await profiles.exclusions(db, viewer.id)):
+        return [await service.personalise(db, view, own, build.today()) for view in views]
+    return views
+
+
 async def _show(
     request: Request,
     db: AsyncSession,
@@ -49,20 +59,22 @@ async def _show(
     context: dict[str, object],
 ) -> Response:
     """Fit the sets to the signed-in user; such a page is theirs alone."""
-    if viewer is not None and (own := await profiles.exclusions(db, viewer.id)):
-        views = [await service.personalise(db, view, own, build.today()) for view in views]
+    views = await _fit(db, viewer, views)
     headers = {"Cache-Control": "private, no-store"} if viewer is not None else None
     context |= {"views": views, "slots": build.SLOTS, "today": build.today()}
     return await render(request, template, context, headers=headers)
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.get("/api/home")
 async def home(request: Request, db: Db, viewer: Viewer) -> Response:
     today = build.today()
     views = list(await _shared(request, db, "home", today))
     if viewer is not None and build.is_birthday(viewer.birth_day, viewer.birth_month, today):
         views.insert(0, await service.birthday(db, today))
-    return await _show(request, db, viewer, "home.html", views, {})
+    views = await _fit(db, viewer, views)
+    headers = {"Cache-Control": "private, no-store"} if viewer is not None else None
+    body = {"views": views, "slots": build.SLOTS, "today": today}
+    return JSONResponse(jsonable_encoder(body), headers=headers)
 
 
 @router.get("/collections", response_class=HTMLResponse)
