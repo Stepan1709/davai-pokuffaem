@@ -405,6 +405,7 @@ main.container {
 	font-weight: 600;
 	color: var(--heading-2);
 }
+input:not([type]),
 input[type='text'],
 input[type='email'],
 input[type='password'],
@@ -419,7 +420,7 @@ textarea {
 	border: 1.5px solid var(--border);
 	border-radius: 10px;
 }
-input:focus,
+input:not([type='checkbox']):not([type='radio']):not([type='file']):focus,
 select:focus,
 textarea:focus {
 	outline: 3px solid var(--focus);
@@ -704,7 +705,7 @@ textarea:focus {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
 	gap: 0.9rem;
-	align-items: end;
+	align-items: start;
 }
 .filters .wide {
 	grid-column: 1 / -1;
@@ -913,4 +914,8 @@ mark {
 	margin: 0;
 	display: grid;
 	gap: 0.4rem;
+}
+
+.link-button {
+	align-self: flex-start;
 }
