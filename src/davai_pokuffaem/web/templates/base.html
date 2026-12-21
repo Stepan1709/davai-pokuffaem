@@ -13,6 +13,7 @@
     <nav class="nav">
       <a href="/catalog">Каталог</a>
       <a href="/collections">Подборки</a>
+      <a href="/feedback">Обратная связь</a>
       {% if session and session.user_id %}
       <a href="/favorites">Избранное</a>
       <a href="/my/recipes">Мои рецепты</a>
@@ -29,6 +30,7 @@
       {% endif %}
     </nav>
   </header>
+  {% if session and session.user_id %}<script src="/static/feedback_prompt.js" defer></script>{% endif %}
   <main class="content">{% block content %}{% endblock %}</main>
 </body>
 </html>

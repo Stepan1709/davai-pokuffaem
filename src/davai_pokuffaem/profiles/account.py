@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import Consent, User
 from davai_pokuffaem.core.notifications import Notification
+from davai_pokuffaem.feedback.models import Feedback
 from davai_pokuffaem.ingredients.models import Ingredient
 from davai_pokuffaem.profiles import service
 from davai_pokuffaem.recipes import favorites, photos
@@ -115,6 +116,14 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "recipes": recipes,
         "notifications": notes,
         "favorites": await favorites.slugs(db, user.id),
+        "feedback": [
+            {"text": text, "created_at": _when(created)}
+            for text, created in await db.execute(
+                select(Feedback.text, Feedback.created_at)
+                .where(Feedback.user_id == user.id)
+                .order_by(Feedback.id)
+            )
+        ],
     }
 
 

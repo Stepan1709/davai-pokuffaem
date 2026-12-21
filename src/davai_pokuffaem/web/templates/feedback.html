@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Обратная связь{% endblock %}
+{% block content %}
+<h1>Обратная связь</h1>
+{% if thanks %}
+<p>Спасибо, сообщение отправлено.</p>
+{% else %}
+<form class="form" method="post" action="/feedback">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <label for="text">Что вам нравится, а что нет? Что добавить на платформу, а что убрать?</label>
+  <textarea id="text" name="text" rows="6" maxlength="2000" required>{{ values.text }}</textarea>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <button type="submit">Отправить</button>
+</form>
+{% endif %}
+{% endblock %}

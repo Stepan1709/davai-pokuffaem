@@ -19,7 +19,7 @@ body {
 .content { max-width: 42rem; margin: 0 auto; padding: var(--space); }
 
 .header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space); }
-.nav { display: flex; gap: var(--space); font-weight: 400; }
+.nav { display: flex; flex-wrap: wrap; gap: 0.25rem var(--space); font-weight: 400; }
 .form { display: flex; flex-direction: column; gap: 0.5rem; }
 .form input:not([type="checkbox"]), .form select, .form textarea, .form button { font: inherit; padding: 0.6rem; }
 .check { display: flex; gap: 0.5rem; align-items: flex-start; }
@@ -60,3 +60,6 @@ li.unread { font-weight: bold; }
 .cook-timers { list-style: none; padding: 0; position: sticky; top: 0; background: var(--color-bg); }
 .cook-timers li { display: flex; gap: 0.5rem; margin-bottom: 0.25rem; }
 .cook-timers li.done button { background: var(--color-accent); color: #fff; }
+
+.feedback-prompt { position: fixed; right: var(--space); bottom: var(--space); max-width: 24rem; padding: var(--space); background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2); z-index: 5; }
+.feedback-prompt h2 { margin: 0 0 0.5rem; font-size: 1.1rem; }

@@ -109,6 +109,8 @@ def test_settings_page_shows_every_setting_with_its_default(
         "resend_attempts": "3",
         "proposal_attempts": "20",
         "recipe_attempts": "20",
+        "feedback_attempts": "5",
+        "feedback_ask_days": "30",
     }
 
 

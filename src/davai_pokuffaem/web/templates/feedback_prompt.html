@@ -1,0 +1,12 @@
+<aside class="feedback-prompt" role="dialog" aria-labelledby="feedback-title">
+  <h2 id="feedback-title">Помогите сделать сайт лучше</h2>
+  <p>Напишите, что вам нравится, а что нет, что добавить на платформу, а что убрать.</p>
+  <form class="form" method="post" action="/feedback">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="inline" value="1">
+    <textarea name="text" rows="4" maxlength="2000" required aria-label="Ваш отзыв"></textarea>
+    <p class="error" hidden></p>
+    <button type="submit">Отправить</button>
+    <button type="button" class="link" data-close>Не сейчас</button>
+  </form>
+</aside>
