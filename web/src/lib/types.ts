@@ -45,3 +45,47 @@ export interface Home {
 	slots: Record<string, string>;
 	today: string;
 }
+
+export interface Facts {
+	kcal: number;
+	protein: number;
+	fat: number;
+	carbs: number;
+}
+
+export interface Verdict {
+	problems: { line: string; reasons: string[]; optional: boolean }[];
+	instead: { old: string; new: string | null }[] | null;
+	similar: [string, string][];
+}
+
+export interface RecipePage {
+	recipe_id: number;
+	title: string;
+	description: string;
+	cuisine: string;
+	dish_type: string;
+	difficulty: string;
+	servings: number;
+	active_minutes: number | null;
+	total_minutes: number | null;
+	complete: boolean;
+	lines: {
+		name: string;
+		quantity: string;
+		unit: string;
+		grams: string;
+		group: string;
+		optional: boolean;
+		to_taste: boolean;
+	}[];
+	steps: { text: string; minutes: number | null; photo: string | null; photo_large: string | null }[];
+	photos: { medium: string; large: string; width: number; height: number }[];
+	per_serving: Facts;
+	per_100g: Facts | null;
+	whole: Facts;
+	missing: string[];
+	markup: string;
+	sporty: boolean;
+	variants: { name: string; changes: string[]; per_serving: Facts; missing: string[] }[];
+}

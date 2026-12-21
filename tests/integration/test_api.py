@@ -56,3 +56,26 @@ def test_errors_of_the_api_are_json(client: TestClient) -> None:
     assert forbidden.status_code == 403
     assert client.get("/no-such-page").headers["content-type"].startswith("text/html")
     assert client.get("/no-such-page", headers={"Accept": "application/json"}).json()["detail"]
+
+
+def test_a_page_answers_with_its_data_when_the_site_asks_for_json(client: TestClient) -> None:
+    html = client.get("/collections", headers={"Accept": "text/html"})
+    data = client.get("/collections", headers={"Accept": "application/json"})
+
+    assert html.headers["content-type"].startswith("text/html")
+    body = data.json()
+    assert body["page"] == "collections/list.html" and body["collections"] == []
+    assert "request" not in body and "session" not in body
+
+
+def test_a_refused_form_gives_its_errors_as_json(client: TestClient) -> None:
+    token = client.get("/api/session").json()["csrf_token"]
+
+    response = client.post(
+        "/auth/register",
+        data={"csrf_token": token, "email": "bad", "password": "x"},
+        headers={"Accept": "application/json"},
+    )
+
+    body = response.json()
+    assert response.status_code == 422 and set(body["errors"]) >= {"email", "password", "consent"}

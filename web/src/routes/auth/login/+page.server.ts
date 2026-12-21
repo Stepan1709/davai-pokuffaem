@@ -1,17 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { createApi } from '#lib/server/api.js';
+import { forward, localPath } from '#lib/server/page.js';
 
 export const load: PageServerLoad = async ({ parent, url }) => {
 	const { session } = await parent();
 	if (session.user) redirect(303, '/');
-	return { reset: url.searchParams.has('reset') };
+	const next = url.searchParams.get('next');
+	return { reset: url.searchParams.has('reset'), next: next && localPath(next) !== '/' ? localPath(next) : '' };
 };
-
-/** Only a path of this site: the API answers with one, never trust more. */
-function local(target: string | null): string {
-	return target && target.startsWith('/') && !target.startsWith('//') ? target : '/';
-}
 
 export const actions: Actions = {
 	login: async (event) => {
@@ -21,7 +18,10 @@ export const actions: Actions = {
 			email,
 			password: String(form.get('password') ?? '')
 		});
-		if (reply.status === 303) redirect(303, local(reply.headers.get('location')));
+		if (reply.status === 303) {
+			const next = event.url.searchParams.get('next');
+			redirect(303, localPath(next ?? reply.headers.get('location')));
+		}
 		if (reply.status === 429) {
 			return fail(429, { email, error: 'Слишком много попыток. Попробуйте чуть позже.' });
 		}
@@ -31,14 +31,5 @@ export const actions: Actions = {
 		});
 	},
 
-	external: async (event) => {
-		const form = await event.request.formData();
-		const reply = await createApi(event).post('/auth/external/start', {
-			provider: String(form.get('provider') ?? ''),
-			consent: form.get('consent') ? 'on' : undefined
-		});
-		const target = reply.headers.get('location');
-		if (reply.status === 303 && target) redirect(303, target);
-		return fail(400, { error: 'Этот способ входа сейчас недоступен.' });
-	}
+	external: forward('/auth/external/start')
 };

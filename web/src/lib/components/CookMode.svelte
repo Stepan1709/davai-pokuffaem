@@ -1,0 +1,222 @@
+<script lang="ts">
+	/** One step at a time, several timers, marks on the ingredients; all kept in the browser. */
+	import { onMount } from 'svelte';
+	import { check, clock, due, empty, left, restore, start, stop, type CookState } from '#lib/cook.js';
+	import type { RecipePage } from '#lib/types.js';
+
+	let { recipe, storageKey, back }: { recipe: RecipePage; storageKey: string; back: string } = $props();
+
+	let cook = $state<CookState>(empty());
+	let now = $state(Date.now());
+	let showIngredients = $state(false);
+	let canFullscreen = $state(false);
+	let canAskNotify = $state(false);
+	let worker: ServiceWorkerRegistration | undefined;
+	let audio: AudioContext | undefined;
+	let lastSignal = 0;
+	const announced: Record<number, number> = {};
+
+	const steps = $derived(recipe.steps);
+	const ringing = $derived(due(cook, now));
+
+	function save() {
+		try {
+			localStorage.setItem(storageKey, JSON.stringify(cook));
+		} catch {
+			// Storage may be forbidden (private mode): the cook then lives until the page is closed.
+		}
+	}
+
+	function go(step: number) {
+		cook = { ...cook, step: Math.min(Math.max(step, 0), steps.length - 1) };
+		save();
+	}
+
+	function wakeAudio() {
+		const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+		if (!Context) return;
+		audio ??= new Context();
+		if (audio.state === 'suspended') void audio.resume();
+	}
+
+	function beep() {
+		if (!audio || audio.state !== 'running') return;
+		for (const after of [0, 0.3, 0.6]) {
+			const tone = audio.createOscillator();
+			tone.frequency.value = 880;
+			tone.connect(audio.destination);
+			tone.start(audio.currentTime + after);
+			tone.stop(audio.currentTime + after + 0.2);
+		}
+	}
+
+	function notify(step: number) {
+		if (!('Notification' in window) || Notification.permission !== 'granted') return;
+		const title = `Таймер: шаг ${step + 1}`;
+		const options = { body: recipe.title, tag: `${storageKey}:${step}` };
+		// Android shows notifications only through a service worker.
+		if (worker) {
+			worker.showNotification(title, options).catch(() => {});
+			return;
+		}
+		try {
+			new Notification(title, options);
+		} catch {
+			// Not supported.
+		}
+	}
+
+	function tick() {
+		now = Date.now();
+		if (!ringing.length) return;
+		for (const timer of ringing) {
+			if (announced[timer.step] !== timer.end) {
+				announced[timer.step] = timer.end;
+				notify(timer.step);
+			}
+		}
+		// The signal repeats until it is switched off, so one missed while away is heard on return.
+		if (now - lastSignal >= 3000) {
+			lastSignal = now;
+			beep();
+			navigator.vibrate?.([400, 200, 400]);
+		}
+	}
+
+	function keepAwake() {
+		if (!navigator.wakeLock || document.visibilityState !== 'visible') return;
+		navigator.wakeLock.request('screen').catch(() => {});
+	}
+
+	function startTimer(step: number, minutes: number) {
+		wakeAudio();
+		cook = start(cook, step, minutes, Date.now());
+		save();
+	}
+
+	function dropTimer(step: number) {
+		cook = stop(cook, step);
+		save();
+	}
+
+	function mark(line: number, on: boolean) {
+		cook = check(cook, line, on);
+		save();
+	}
+
+	function fullscreen() {
+		const action = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+		action.catch(() => {});
+	}
+
+	onMount(() => {
+		let saved = null;
+		try {
+			saved = localStorage.getItem(storageKey);
+		} catch {
+			// No storage.
+		}
+		cook = restore(saved);
+		cook.step = Math.min(cook.step, steps.length - 1);
+		canFullscreen = !!document.documentElement.requestFullscreen;
+		canAskNotify = 'Notification' in window && Notification.permission === 'default';
+		if ('serviceWorker' in navigator) {
+			navigator.serviceWorker.register('/cook_sw.js').then((registration) => (worker = registration)).catch(() => {});
+		}
+		const onVisible = () => {
+			if (document.visibilityState === 'visible') {
+				keepAwake();
+				lastSignal = 0;
+				tick();
+			}
+		};
+		const onKey = (event: KeyboardEvent) => {
+			if ((event.target as HTMLElement).tagName === 'INPUT') return;
+			if (event.key === 'ArrowRight') go(cook.step + 1);
+			if (event.key === 'ArrowLeft') go(cook.step - 1);
+			if (event.key === 'Escape') showIngredients = false;
+		};
+		document.addEventListener('visibilitychange', onVisible);
+		document.addEventListener('keydown', onKey);
+		document.addEventListener('pointerdown', wakeAudio);
+		keepAwake();
+		tick();
+		const timer = setInterval(tick, 500);
+		return () => {
+			clearInterval(timer);
+			document.removeEventListener('visibilitychange', onVisible);
+			document.removeEventListener('keydown', onKey);
+			document.removeEventListener('pointerdown', wakeAudio);
+		};
+	});
+</script>
+
+<div class="cook">
+	<header class="cook-bar">
+		<a href={back}>← К рецепту</a>
+		<button type="button" class="btn btn-secondary" onclick={() => (showIngredients = true)}>Ингредиенты</button>
+		{#if canFullscreen}<button type="button" class="btn btn-secondary" onclick={fullscreen}>Во весь экран</button>{/if}
+		{#if canAskNotify}
+			<button type="button" class="btn btn-secondary" onclick={() => Notification.requestPermission().then(() => (canAskNotify = false))}>Включить уведомления</button>
+		{/if}
+	</header>
+
+	<main class="container">
+		<h1>{recipe.title}</h1>
+
+		{#if cook.timers.length}
+			<ul class="cook-timers" aria-live="assertive">
+				{#each cook.timers as timer (timer.step)}
+					<li class={{ done: !left(timer, now) }}>
+						<button type="button" class="btn btn-secondary" onclick={() => go(timer.step)}>
+							Шаг {timer.step + 1}: {left(timer, now) ? clock(left(timer, now)) : 'готово!'}
+						</button>
+						<button type="button" class="btn btn-secondary" onclick={() => dropTimer(timer.step)}>{left(timer, now) ? 'Отменить' : 'Выключить сигнал'}</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
+		{#each steps as step, i (i)}
+			{#if i === cook.step}
+				<section class="cook-step">
+					<p class="cook-number">Шаг {i + 1} из {steps.length}</p>
+					<p class="cook-text">{step.text}</p>
+					{#if step.photo_large}<img src={step.photo_large} alt="Шаг {i + 1}" />{/if}
+					{#if step.minutes}
+						<p><button type="button" class="btn btn-accent" onclick={() => startTimer(i, step.minutes ?? 0)}>Запустить таймер: {step.minutes} мин</button></p>
+					{/if}
+				</section>
+			{/if}
+		{/each}
+	</main>
+
+	<nav class="cook-nav" aria-label="Шаги">
+		<button type="button" class="btn btn-secondary" disabled={cook.step === 0} onclick={() => go(cook.step - 1)}>← Назад</button>
+		<button type="button" class="btn" disabled={cook.step === steps.length - 1} onclick={() => go(cook.step + 1)}>Вперёд →</button>
+	</nav>
+
+	{#if showIngredients}
+		<section class="cook-ingredients" aria-label="Ингредиенты">
+			<h2>Ингредиенты</h2>
+			<form method="get" class="row" style="align-items: end; margin-bottom: 1rem">
+				<label for="servings" class="label">Число порций</label>
+				<input id="servings" name="servings" type="number" min="1" max="100" value={recipe.servings} style="width: 6rem" />
+				<button class="btn btn-secondary" type="submit">Пересчитать</button>
+			</form>
+			<ul class="list">
+				{#each recipe.lines as line, i (i)}
+					<li>
+						<label class="check">
+							<input type="checkbox" checked={cook.checked.includes(i)} onchange={(event) => mark(i, event.currentTarget.checked)} />
+							<span class={{ struck: cook.checked.includes(i) }}>
+								{line.name} — {#if line.to_taste}по вкусу{:else}{line.quantity} {line.unit}{#if line.grams} (≈ {line.grams} г){/if}{/if}{#if line.optional}, по желанию{/if}
+							</span>
+						</label>
+					</li>
+				{/each}
+			</ul>
+			<button type="button" class="btn" onclick={() => (showIngredients = false)}>Закрыть</button>
+		</section>
+	{/if}
+</div>

@@ -604,3 +604,252 @@ textarea:focus {
 		transition: none !important;
 	}
 }
+
+/* Form bits shared by the pages */
+.field small {
+	font-size: 0.9rem;
+}
+.field-error {
+	margin: 0;
+	color: var(--danger);
+	font-weight: 600;
+}
+.alert-info {
+	background: var(--accent-soft);
+	color: var(--heading-2);
+}
+.alert-ok {
+	background: var(--accent-soft);
+	color: var(--ok);
+}
+.page-head {
+	margin-bottom: 1.5rem;
+}
+.stack > * + * {
+	margin-top: 1rem;
+}
+.list {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.7rem;
+}
+.list > li {
+	padding: 0.9rem 1.1rem;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.prose {
+	max-width: 46rem;
+}
+.prose ul {
+	padding-left: 1.2rem;
+}
+.prose li {
+	margin-bottom: 0.4rem;
+}
+.table {
+	width: 100%;
+	border-collapse: collapse;
+	background: var(--surface);
+	border-radius: var(--radius);
+	overflow: hidden;
+}
+.table th,
+.table td {
+	padding: 0.6rem 0.8rem;
+	text-align: left;
+	border-bottom: 1px solid var(--border);
+	vertical-align: top;
+}
+.table th {
+	color: var(--heading-2);
+	background: var(--surface-2);
+}
+.table-wrap {
+	overflow-x: auto;
+}
+.inline {
+	display: inline;
+}
+.danger-zone {
+	margin-top: 2.5rem;
+	padding: 1.2rem;
+	border: 1px solid var(--danger);
+	border-radius: var(--radius);
+}
+.btn-danger {
+	background: var(--danger);
+	color: var(--bg);
+}
+
+.warning {
+	padding: 1rem 1.2rem;
+	margin-bottom: 1.5rem;
+	background: var(--danger-soft);
+	border: 1px solid var(--danger);
+	border-radius: var(--radius);
+}
+.warning h2 {
+	color: var(--danger);
+	font-size: 1.2rem;
+}
+.warning ul {
+	margin: 0 0 0.6rem;
+	padding-left: 1.2rem;
+}
+.filters {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+	gap: 0.9rem;
+	align-items: end;
+}
+.filters .wide {
+	grid-column: 1 / -1;
+}
+.recipe-head {
+	display: grid;
+	grid-template-columns: 1.2fr 1fr;
+	gap: 1.5rem;
+	align-items: start;
+	margin-bottom: 1.5rem;
+}
+.photos {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+	gap: 0.6rem;
+}
+.photos img {
+	width: 100%;
+	height: auto;
+	border-radius: 10px;
+	display: block;
+}
+.photos .main {
+	grid-column: 1 / -1;
+}
+.steps {
+	padding-left: 1.4rem;
+}
+.steps li {
+	margin-bottom: 1rem;
+}
+.steps img {
+	max-width: min(100%, 24rem);
+	border-radius: 10px;
+	display: block;
+	margin-top: 0.5rem;
+}
+.ingredients {
+	list-style: none;
+	padding: 0;
+}
+.ingredients li {
+	padding: 0.35rem 0;
+	border-bottom: 1px dashed var(--border);
+}
+.ingredients .group {
+	font-weight: 700;
+	color: var(--heading-2);
+	border: 0;
+	margin-top: 0.8rem;
+}
+.tags {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	margin: 0.5rem 0 1rem;
+}
+.unread {
+	border-color: var(--accent) !important;
+	font-weight: 600;
+}
+@media (max-width: 40rem) {
+	.recipe-head {
+		grid-template-columns: 1fr;
+	}
+}
+.text {
+	white-space: pre-line;
+}
+
+/* Cooking mode: one step, large text, nothing else around */
+.cook {
+	min-height: 100vh;
+	padding-bottom: 6rem;
+	font-size: 1.25rem;
+}
+.cook-bar {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem 1rem;
+	align-items: center;
+	padding: 0.6rem 1rem;
+	font-size: 1rem;
+}
+.cook .btn {
+	font-size: 1.05rem;
+}
+.cook-timers {
+	list-style: none;
+	padding: 0;
+	display: grid;
+	gap: 0.4rem;
+	position: sticky;
+	top: 0;
+	background: var(--bg);
+	padding-block: 0.4rem;
+}
+.cook-timers li {
+	display: flex;
+	gap: 0.5rem;
+}
+.cook-timers li.done .btn:first-child {
+	background: var(--accent);
+	color: var(--accent-text);
+}
+.cook-number {
+	font-weight: 700;
+	color: var(--heading-2);
+	font-size: 1rem;
+}
+.cook-text {
+	font-size: 1.8rem;
+	line-height: 1.4;
+	white-space: pre-line;
+}
+.cook-step img {
+	max-width: 100%;
+	border-radius: 12px;
+}
+.cook-nav {
+	position: fixed;
+	inset: auto 0 0 0;
+	display: flex;
+	gap: 1rem;
+	padding: 1rem;
+	background: var(--bg);
+	border-top: 1px solid var(--border);
+}
+.cook-nav .btn {
+	flex: 1;
+	padding-block: 0.9rem;
+}
+.cook-nav .btn:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+.cook-ingredients {
+	position: fixed;
+	inset: 0;
+	z-index: 30;
+	overflow: auto;
+	padding: 1.2rem;
+	background: var(--bg);
+}
+.struck {
+	text-decoration: line-through;
+	opacity: 0.6;
+}

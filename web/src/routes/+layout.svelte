@@ -15,8 +15,12 @@
 </svelte:head>
 
 <ArtDefs />
-<div class="page">
-	<Header session={data.session} theme={data.theme} path={page.url.pathname + page.url.search} />
+{#if page.route.id?.startsWith('/cook/')}
 	{@render children()}
-	<Footer />
-</div>
+{:else}
+	<div class="page">
+		<Header session={data.session} theme={data.theme} path={page.url.pathname + page.url.search} />
+		{@render children()}
+		<Footer />
+	</div>
+{/if}

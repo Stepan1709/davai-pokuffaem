@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlencode
 
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import SecretStr
 
 from davai_pokuffaem.core.http import Http, HttpError, UrllibHttp
@@ -203,19 +203,9 @@ class Telegram:
         self._bot, self._token = bot, token
 
     def start(self, state: str, verifier: str) -> Response:
+        """The site draws the button itself from these two values."""
         auth_url = CALLBACK.format(self.name) + "?" + urlencode({"state": state})
-        page = (
-            "<!doctype html><html lang='ru'><head><meta charset='utf-8'>"
-            "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-            "<title>Вход через Telegram</title><link rel='stylesheet' href='/static/app.css'>"
-            "</head><body><main class='content'><h1>Вход через Telegram</h1>"
-            "<script async src='https://telegram.org/js/telegram-widget.js?22' "
-            f"data-telegram-login='{self._bot}' data-size='large' "
-            f"data-auth-url='{auth_url}' data-request-access='write'></script>"
-            "<noscript><p>Нужен включённый JavaScript.</p></noscript>"
-            "</main></body></html>"
-        )
-        return HTMLResponse(page, headers={"Referrer-Policy": "no-referrer"})
+        return JSONResponse({"widget": {"bot": self._bot, "auth_url": auth_url}})
 
     async def finish(self, request: Query, pending: Pending) -> ExternalIdentity:
         query = request.query_params
