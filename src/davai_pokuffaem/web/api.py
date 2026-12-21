@@ -10,6 +10,7 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import notifications
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import create_session, load_session
+from davai_pokuffaem.ingredients import service as products
 
 router = APIRouter(prefix="/api")
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -41,3 +42,9 @@ async def session(request: Request, db: Db) -> Response:
     response = JSONResponse(body, headers={"Cache-Control": "private, no-store"})
     response.raw_headers.extend(h for h in cookie.raw_headers if h[0] == b"set-cookie")
     return response
+
+
+@router.get("/ingredients/suggest")
+async def suggest_products(db: Db, q: str = "") -> list[str]:
+    """Hints for the product fields of the catalog: open to guests, checked products only."""
+    return await products.suggest(db, q[:100])

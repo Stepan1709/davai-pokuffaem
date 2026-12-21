@@ -919,3 +919,112 @@ mark {
 .link-button {
 	align-self: flex-start;
 }
+
+/* Product fields of the catalog: chips and hints */
+.pickers {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.picker {
+	position: relative;
+}
+.picker-box {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.4rem;
+	min-height: 2.9rem;
+	padding: 0.35rem 0.5rem;
+	background: var(--surface-2);
+	border: 1.5px solid var(--border);
+	border-radius: 10px;
+	cursor: text;
+}
+.picker-box:focus-within {
+	outline: 3px solid var(--focus);
+	outline-offset: 1px;
+	border-color: transparent;
+}
+.picker-box input[type='text'] {
+	flex: 1 1 8rem;
+	width: auto;
+	min-width: 6rem;
+	padding: 0.3rem;
+	background: transparent;
+	border: 0;
+}
+.picker .picker-box input[type='text']:focus {
+	outline: none;
+}
+.product-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.2rem;
+	padding: 0.15rem 0.25rem 0.15rem 0.7rem;
+	border-radius: 999px;
+	background: var(--accent-soft);
+	color: var(--heading-2);
+	font-weight: 600;
+	font-size: 0.95rem;
+}
+.product-chip button {
+	display: grid;
+	place-items: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: inherit;
+	font-size: 1.1rem;
+	line-height: 1;
+	cursor: pointer;
+}
+.product-chip button:hover,
+.product-chip button:focus-visible {
+	background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.picker-list {
+	position: absolute;
+	z-index: 20;
+	top: 100%;
+	left: 0;
+	right: 0;
+	margin: 0.25rem 0 0;
+	padding: 0.3rem;
+	list-style: none;
+	background: var(--surface);
+	border: 1.5px solid var(--border);
+	border-radius: 10px;
+	box-shadow: var(--shadow);
+	max-height: 16rem;
+	overflow-y: auto;
+}
+.picker-list button {
+	width: 100%;
+	padding: 0.5rem 0.7rem;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--text);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.picker-list li.active button,
+.picker-list button:hover {
+	background: var(--accent-soft);
+	color: var(--heading-2);
+}
+.picker-none {
+	margin: 0.3rem 0 0;
+	font-size: 0.9rem;
+}
+.notice-warn {
+	margin: 0;
+	padding: 0.6rem 0.9rem;
+	border-radius: 10px;
+	background: var(--danger-soft);
+	color: var(--danger);
+	font-weight: 600;
+}

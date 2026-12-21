@@ -70,6 +70,8 @@ class Result:
     personal: bool = False
     sort: str = ""
     unknown_have: list[str] = field(default_factory=list)
+    # Products asked for both at hand and excluded: they count only as excluded.
+    conflicts: list[str] = field(default_factory=list)
 
 
 async def _stems(db: AsyncSession, text_: str) -> list[str]:
@@ -117,6 +119,17 @@ async def _products(
         else:
             found.append(product.id)
     return found, unknown
+
+
+async def _names(db: AsyncSession, ids: list[int]) -> list[str]:
+    if not ids:
+        return []
+    found = await db.scalars(
+        text(
+            "SELECT name FROM ingredient WHERE id = ANY(:ids) ORDER BY name_normalized"
+        ).bindparams(ids=ids)
+    )
+    return list(found)
 
 
 def _cursor(sort: str, cursor: str) -> dict[str, object] | None:
@@ -196,8 +209,12 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         conditions.append(f"NOT rs.ingredient_ids && {bind('banned_ids', sorted(banned_ids), int)}")
 
     have_ids, unknown_have = await _products(db, query.have, user_id)
+    conflicts = await _names(db, [i for i in have_ids if i in set(excluded)])
+    have_ids = [i for i in have_ids if i not in set(excluded)]
     if query.have.strip() and not have_ids:
-        return Result([], personal=personal, unknown_have=unknown_have, sort=query.sort)
+        return Result(
+            [], personal=personal, unknown_have=unknown_have, sort=query.sort, conflicts=conflicts
+        )
 
     where = " AND ".join(conditions)
     columns = (
@@ -208,7 +225,7 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         "FROM recipe_search rs JOIN recipe r ON r.id = rs.recipe_id"
         " LEFT JOIN cuisine cu ON cu.id = rs.cuisine_id"
     )
-    result = Result([], personal=personal, unknown_have=unknown_have)
+    result = Result([], personal=personal, unknown_have=unknown_have, conflicts=conflicts)
     if have_ids:
         page = max(1, query.page)
         sql = text(

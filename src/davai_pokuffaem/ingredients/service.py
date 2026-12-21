@@ -138,6 +138,27 @@ async def search(
     return list(found)
 
 
+async def suggest(db: AsyncSession, prefix: str, limit: int = 10) -> list[str]:
+    """Names of checked products whose name or a synonym begins with what was typed."""
+    prefix = normalize(prefix)
+    if not prefix or not prefix.isprintable():
+        return []
+    synonym = exists().where(
+        IngredientSynonym.ingredient_id == Ingredient.id,
+        IngredientSynonym.name_normalized.startswith(prefix, autoescape=True),
+    )
+    found = await db.scalars(
+        select(Ingredient.name)
+        .where(
+            Ingredient.status == VERIFIED,
+            or_(Ingredient.name_normalized.startswith(prefix, autoescape=True), synonym),
+        )
+        .order_by(Ingredient.name_normalized)
+        .limit(limit)
+    )
+    return list(found)
+
+
 async def find(db: AsyncSession, name: str, user_id: int | None = None) -> Ingredient | None:
     """The product with exactly this name or synonym, if the user may see it."""
     query = normalize(name)

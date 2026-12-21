@@ -9,7 +9,7 @@ type Query = {
 type Card = { title: string; slug: string; minutes: number | null; kcal: number; cuisine: string; have: string; problems: string[] };
 type Data = {
 	query: Query;
-	found: { cards: Card[]; personal: boolean; unknown_have: string[] };
+	found: { cards: Card[]; personal: boolean; unknown_have: string[]; conflicts: string[] };
 	next_url: string;
 	cuisines: Record<string, string>;
 	dish_types: Record<string, string>;

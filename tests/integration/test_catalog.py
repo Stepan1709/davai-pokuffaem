@@ -315,3 +315,42 @@ def test_number_of_queries_does_not_grow_with_the_number_of_recipes(
     assert max(after.values()) <= 14, after
     big = search(client, q="огурцом", sort="new")
     assert big.status_code == 200 and len(titles(big)) == 20
+
+
+def test_product_hints_start_with_the_typed_letters(client: TestClient, database: Database) -> None:
+    shelf(client, database)
+    database.fetch(
+        "INSERT INTO ingredient_synonym (ingredient_id, name, name_normalized)"
+        " SELECT id, 'Кура', 'кура' FROM ingredient WHERE name = 'Курица' RETURNING ingredient_id"
+    )
+    product(database, "Кумкват", status="pending")
+    logout(client)
+
+    hints = client.get("/api/ingredients/suggest", params={"q": "ку"})
+
+    assert hints.status_code == 200
+    # By the beginning of a name or a synonym, each product once; unchecked products are not hinted.
+    assert hints.json() == ["Курица"]
+    assert client.get("/api/ingredients/suggest", params={"q": "ап"}).json() == []
+    assert client.get("/api/ingredients/suggest", params={"q": "  "}).json() == []
+    assert client.get("/api/ingredients/suggest", params={"q": "М"}).json() == ["Молоко", "Мука"]
+
+
+def test_product_hints_are_at_most_ten(client: TestClient, database: Database) -> None:
+    for n in range(12):
+        product(database, f"Сыр {n:02}")
+
+    assert len(client.get("/api/ingredients/suggest", params={"q": "сыр"}).json()) == 10
+
+
+def test_a_product_both_at_hand_and_excluded_is_only_excluded(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Рис с курицей", lines(("Курица", "300"), ("Рис", "100")))
+    make(client, database, "Рис", lines(("Рис", "100")))
+
+    response = search(client, have="рис; курица", exclude="курица")
+
+    assert titles(response) == ["Рис"]
+    assert response.json()["found"]["conflicts"] == ["Курица"]
