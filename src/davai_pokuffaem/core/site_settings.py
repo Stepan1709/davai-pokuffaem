@@ -89,6 +89,9 @@ PROPOSALS_PER_USER = Number("proposal_attempts", "Предложений про�
 FEEDBACK_PER_ADDRESS = Number(
     "feedback_attempts", "Сообщений обратной связи с адреса в час", 5, 1, 1000
 )
+FEEDBACK_ASK_DAYS = Number(
+    "feedback_ask_days", "Через сколько дней снова просить отзыв (0 — не просить)", 30, 0, 3650
+)
 RECIPES_PER_USER = Number("recipe_attempts", "Новых рецептов в час", 20, 1, 1000)
 
 SETTINGS: tuple[Setting, ...] = (
@@ -107,6 +110,7 @@ SETTINGS: tuple[Setting, ...] = (
     PROPOSALS_PER_USER,
     RECIPES_PER_USER,
     FEEDBACK_PER_ADDRESS,
+    FEEDBACK_ASK_DAYS,
 )
 
 

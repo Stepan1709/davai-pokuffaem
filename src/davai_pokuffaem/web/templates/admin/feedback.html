@@ -6,7 +6,7 @@
 <ul>
   {% for message, email in messages %}
   <li class="row">
-    <small>{{ message.created_at.strftime("%d.%m.%Y %H:%M") }} · {{ email or "гость" }}{% if message.contact %} · контакт: {{ message.contact }}{% endif %}</small>
+    <small>{{ message.created_at.strftime("%d.%m.%Y %H:%M") }} · {{ email or "гость" }}</small>
     <p class="text">{{ message.text }}</p>
   </li>
   {% else %}

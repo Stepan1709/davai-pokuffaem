@@ -18,6 +18,8 @@ class User(Base):
     # Asked for the birthday set only; the year is not stored.
     birth_day: Mapped[int | None] = mapped_column(SmallInteger)
     birth_month: Mapped[int | None] = mapped_column(SmallInteger)
+    # When the user was last asked for feedback.
+    feedback_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     role: Mapped[str] = mapped_column(String(16), server_default="user")
 

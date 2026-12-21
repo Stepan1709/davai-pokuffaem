@@ -2,6 +2,7 @@
 
 import csv
 import io
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
@@ -20,7 +21,7 @@ from davai_pokuffaem.feedback.models import Feedback
 from davai_pokuffaem.web.templating import render
 
 MAX_TEXT = 2000
-MAX_CONTACT = 200
+FIRST_ASK_AFTER = timedelta(days=1)
 MAX_LISTED = 200
 SENDING = Rule("feedback-ip", site_settings.FEEDBACK_PER_ADDRESS, window_seconds=60 * 60)
 
@@ -29,11 +30,9 @@ admin_router = APIRouter(prefix="/admin/feedback", dependencies=[Depends(require
 Db = Annotated[AsyncSession, Depends(get_db)]
 
 
-def _clean(value: str, limit: int, *, lines: bool) -> str | None:
+def _clean(value: str, limit: int) -> str | None:
     """The text without stray spaces; None when it is too long or has control characters."""
     value = value.replace("\r\n", "\n").strip()
-    if not lines:
-        value = " ".join(value.split())
     if len(value) > limit or any(not c.isprintable() and c not in "\n\t" for c in value):
         return None
     return value
@@ -57,7 +56,36 @@ async def _form(
 async def form(request: Request, sent: str = "") -> Response:
     if sent:
         return await render(request, "feedback.html", {"thanks": True, "values": {}, "error": ""})
-    return await _form(request, {"text": "", "contact": ""})
+    return await _form(request, {"text": ""})
+
+
+@router.get("/feedback/prompt", response_class=HTMLResponse)
+async def prompt(
+    request: Request, db: Db, viewer: Annotated[User | None, Depends(viewing_user)]
+) -> Response:
+    """The window that asks a user for feedback, or nothing. Asking is written down at once."""
+    nothing = Response(status_code=status.HTTP_204_NO_CONTENT)
+    if viewer is None:
+        return nothing
+    days = await site_settings.get_number(db, site_settings.FEEDBACK_ASK_DAYS)
+    now = datetime.now(UTC)
+    again = viewer.feedback_asked_at is None or viewer.feedback_asked_at < now - timedelta(
+        days=days
+    )
+    new = viewer.created_at > now - FIRST_ASK_AFTER
+    answered = await db.scalar(select(Feedback.id).where(Feedback.user_id == viewer.id).limit(1))
+    if days == 0 or not again or new or answered is not None:
+        return nothing
+    viewer.feedback_asked_at = now
+    await db.commit()
+    session = await load_session(request)
+    token = session.csrf_token if session else ""
+    return await render(
+        request,
+        "feedback_prompt.html",
+        {"csrf_token": token},
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/feedback", dependencies=[Depends(verify_csrf)])
@@ -65,21 +93,22 @@ async def send(
     request: Request, db: Db, viewer: Annotated[User | None, Depends(viewing_user)]
 ) -> Response:
     form = await request.form()
-    raw_text, raw_contact = str(form.get("text", "")), str(form.get("contact", ""))
-    values = {"text": raw_text[: MAX_TEXT + 1], "contact": raw_contact[: MAX_CONTACT + 1]}
-    text = _clean(raw_text, MAX_TEXT, lines=True)
-    contact = _clean(raw_contact, MAX_CONTACT, lines=False)
+    raw_text = str(form.get("text", ""))
+    text = _clean(raw_text, MAX_TEXT)
+    inline = "inline" in form
     if not text:
         message = f"Напишите сообщение не длиннее {MAX_TEXT} символов."
-        return await _form(request, values, message, status.HTTP_422_UNPROCESSABLE_CONTENT)
-    if contact is None:
-        message = f"Контакт не длиннее {MAX_CONTACT} символов."
+        if inline:
+            return Response(message, status.HTTP_422_UNPROCESSABLE_CONTENT)
+        values = {"text": raw_text[: MAX_TEXT + 1]}
         return await _form(request, values, message, status.HTTP_422_UNPROCESSABLE_CONTENT)
     attempts = await site_settings.get_number(db, SENDING.attempts)
     address = request.client.host if request.client else "unknown"
     await enforce(request.app.state.redis, SENDING, attempts, address)
-    db.add(Feedback(user_id=viewer.id if viewer else None, text=text, contact=contact))
+    db.add(Feedback(user_id=viewer.id if viewer else None, text=text))
     await db.commit()
+    if inline:
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     return RedirectResponse("/feedback?sent=1", status.HTTP_303_SEE_OTHER)
 
 
@@ -108,14 +137,13 @@ def _cell(value: str) -> str:
 async def export(db: Db) -> Response:
     out = io.StringIO()
     writer = csv.writer(out, delimiter=";")
-    writer.writerow(["id", "created_at", "account", "contact", "text"])
+    writer.writerow(["id", "created_at", "account", "text"])
     for message, email in await _messages(db, None):
         writer.writerow(
             [
                 message.id,
                 message.created_at.isoformat(timespec="seconds"),
                 _cell(email or ""),
-                _cell(message.contact),
                 _cell(message.text),
             ]
         )

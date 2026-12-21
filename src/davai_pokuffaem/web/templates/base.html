@@ -30,6 +30,7 @@
       {% endif %}
     </nav>
   </header>
+  {% if session and session.user_id %}<script src="/static/feedback_prompt.js" defer></script>{% endif %}
   <main class="content">{% block content %}{% endblock %}</main>
 </body>
 </html>

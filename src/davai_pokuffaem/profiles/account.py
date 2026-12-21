@@ -117,9 +117,9 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "notifications": notes,
         "favorites": await favorites.slugs(db, user.id),
         "feedback": [
-            {"text": text, "contact": contact, "created_at": _when(created)}
-            for text, contact, created in await db.execute(
-                select(Feedback.text, Feedback.contact, Feedback.created_at)
+            {"text": text, "created_at": _when(created)}
+            for text, created in await db.execute(
+                select(Feedback.text, Feedback.created_at)
                 .where(Feedback.user_id == user.id)
                 .order_by(Feedback.id)
             )

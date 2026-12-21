@@ -7,10 +7,8 @@
 {% else %}
 <form class="form" method="post" action="/feedback">
   <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
-  <label for="text">Ваше сообщение</label>
+  <label for="text">Что вам нравится, а что нет? Что добавить на платформу, а что убрать?</label>
   <textarea id="text" name="text" rows="6" maxlength="2000" required>{{ values.text }}</textarea>
-  <label for="contact">Как с вами связаться (необязательно)</label>
-  <input id="contact" name="contact" maxlength="200" value="{{ values.contact }}">
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <button type="submit">Отправить</button>
 </form>
