@@ -1,17 +1,12 @@
 """The providers: switched off, and a fake one for tests. A real one comes later."""
 
-import re
 from decimal import Decimal
-from typing import ClassVar
 
 from davai_pokuffaem.ai.interface import (
     CardDraft,
     CardLine,
     Model,
-    Moderation,
-    RecipeText,
     Reply,
-    Typo,
     Unavailable,
     Usage,
 )
@@ -20,13 +15,10 @@ PROVIDERS = ("disabled", "fake")
 
 
 class Disabled:
-    """Nothing is connected; every recipe goes to a person."""
+    """Nothing is connected: editors get no drafts."""
 
     name = "disabled"
     enabled = False
-
-    async def moderate(self, text: RecipeText) -> Reply[Moderation]:
-        raise Unavailable
 
     async def draft_card(self, title: str, notes: str) -> Reply[CardDraft]:
         raise Unavailable
@@ -41,24 +33,6 @@ class Fake:
 
     name = "fake"
     enabled = True
-    MISSPELLED: ClassVar[dict[str, str]] = {"малако": "молоко", "сахор": "сахар"}
-
-    async def moderate(self, text: RecipeText) -> Reply[Moderation]:
-        everything = " ".join(text.fields.values())
-        if "ИИ:сбой" in everything:
-            raise Unavailable
-        verdict = "clean"
-        if "ИИ:сомнительно" in everything:
-            verdict = "doubtful"
-        if "ИИ:отклонено" in everything:
-            verdict = "rejected"
-        typos = [
-            Typo(field=field, word=word, suggestion=right)
-            for field, value in text.fields.items()
-            for word, right in self.MISSPELLED.items()
-            if re.search(rf"\b{word}\b", value.lower())
-        ]
-        return _reply(Moderation(verdict=verdict, typos=typos))
 
     async def draft_card(self, title: str, notes: str) -> Reply[CardDraft]:
         names = [part.strip() for part in notes.split(",") if part.strip()]

@@ -22,10 +22,9 @@
 		<form method="post" action="?/create"><button class="btn" type="submit">Новый рецепт</button></form>
 	</div>
 	{#if form?.error}<Notice>{form.error}</Notice>{/if}
-	{#if sent === 'queued'}<Notice kind="ok">Рецепт отправлен и ждёт проверки модератора.</Notice>{/if}
-	{#if sent === 'checking'}<Notice kind="ok">Рецепт отправлен на проверку. Результат придёт в уведомлениях.</Notice>{/if}
+	{#if sent === 'published'}<Notice kind="ok">Рецепт опубликован.</Notice>{/if}
 	{#if data.unread}<p>Новых уведомлений: {data.unread}. <a href="/my/notifications">Открыть</a></p>{/if}
-	{#if data.moderator}<p><a href="/admin/moderation">Очередь модерации</a></p>{/if}
+	{#if data.moderator}<p><a href="/admin/moderation">Модерация: скрытое по жалобам</a></p>{/if}
 
 	<ul class="list">
 		{#each data.rows as row (row.recipe_id)}

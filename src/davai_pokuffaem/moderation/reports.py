@@ -1,4 +1,5 @@
-"""A reader complains about a recipe; enough complaints hide it until a moderator decides."""
+"""A reader complains with a reason from a list; enough complaints hide the thing until a
+moderator decides."""
 
 from dataclasses import dataclass
 
@@ -11,7 +12,28 @@ from davai_pokuffaem.core import audit, notifications, site_settings
 from davai_pokuffaem.moderation.models import Report
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 
-MAX_REASON = 500
+MAX_COMMENT = 200
+RECIPE = "recipe"
+# One list for everything; "composition" makes sense for recipes only. "Other" stays last.
+REASONS = {
+    "spam": "Спам или реклама",
+    "abuse": "Оскорбления или травля",
+    "nsfw": "Непристойное или шокирующее",
+    "danger": "Опасно для здоровья",
+    "composition": "Ошибки в составе или КБЖУ",
+    "stolen": "Чужой рецепт или фото",
+    "fraud": "Мошенничество",
+    "other": "Другое",
+}
+ONLY_RECIPES = frozenset({"composition"})
+
+
+def reasons_for(target_type: str) -> dict[str, str]:
+    return {
+        code: name
+        for code, name in REASONS.items()
+        if target_type == RECIPE or code not in ONLY_RECIPES
+    }
 
 
 class ReportError(Exception):
@@ -35,11 +57,15 @@ async def author_of(db: AsyncSession, recipe_id: int) -> int | None:
     return await db.scalar(select(Recipe.author_id).where(Recipe.id == recipe_id))
 
 
-async def file(db: AsyncSession, recipe_id: int, user_id: int, reason: str) -> bool:
+async def file(
+    db: AsyncSession, recipe_id: int, user_id: int, reason: str, comment: str = ""
+) -> bool:
     """Record one complaint. Returns True when it hid the recipe."""
-    reason = " ".join(reason.split())
-    if not reason or len(reason) > MAX_REASON or not reason.isprintable():
-        raise ReportError(f"Опишите причину, до {MAX_REASON} символов.")
+    if reason not in reasons_for(RECIPE):
+        raise ReportError("Выберите причину жалобы из списка.")
+    comment = " ".join(comment.split())
+    if len(comment) > MAX_COMMENT or not comment.isprintable():
+        raise ReportError(f"Описание жалобы не длиннее {MAX_COMMENT} символов.")
     recipe = await db.scalar(select(Recipe).where(Recipe.id == recipe_id).with_for_update())
     if recipe is None or recipe.hidden or recipe.published_revision_id is None:
         raise ReportError("Рецепта нет.")
@@ -47,13 +73,21 @@ async def file(db: AsyncSession, recipe_id: int, user_id: int, reason: str) -> b
         raise ReportError("Нельзя жаловаться на свой рецепт.", forbidden=True)
     if await has_reported(db, recipe_id, user_id):
         raise ReportError("Вы уже жаловались на этот рецепт.", conflict=True)
-    db.add(Report(recipe_id=recipe_id, user_id=user_id, reason=reason))
+    db.add(
+        Report(
+            recipe_id=recipe_id,
+            user_id=user_id,
+            target_type=RECIPE,
+            reason_code=reason,
+            comment=comment or None,
+        )
+    )
     try:
         await db.flush()
     except IntegrityError as error:
         await db.rollback()
         raise ReportError("Вы уже жаловались на этот рецепт.", conflict=True) from error
-    limit = await site_settings.get_number(db, site_settings.REPORT_THRESHOLD)
+    limit = await site_settings.get_number(db, site_settings.REPORT_THRESHOLD_RECIPE)
     count = await db.scalar(
         select(func.count())
         .select_from(Report)
@@ -95,13 +129,14 @@ async def hidden_queue(db: AsyncSession) -> list[Reported]:
     )
     queue = []
     for recipe_id, title, _ in rows:
-        reasons = list(
-            await db.scalars(
-                select(Report.reason)
+        reasons = [
+            f"{REASONS.get(code, code)}: {comment}" if comment else REASONS.get(code, code)
+            for code, comment in await db.execute(
+                select(Report.reason_code, Report.comment)
                 .where(Report.recipe_id == recipe_id, Report.resolved_at.is_(None))
                 .order_by(Report.id)
             )
-        )
+        ]
         queue.append(Reported(recipe_id, title, reasons))
     return queue
 

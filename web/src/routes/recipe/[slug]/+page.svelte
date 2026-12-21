@@ -38,7 +38,9 @@
 
 	{#if data.can_report}
 		<form class="card form" method="post" action="?/report">
-			<Field label="Пожаловаться на рецепт" name="reason" as="textarea" rows={2} maxlength={500} required />
+			<h2>Пожаловаться на рецепт</h2>
+			<Field label="Причина" name="reason" as="select" value="" options={[['', 'выберите причину'], ...Object.entries(data.report_reasons ?? {})]} />
+			<Field label="Подробнее, если нужно (до 200 символов)" name="comment" as="textarea" rows={2} maxlength={200} />
 			<div><button class="btn btn-secondary" type="submit">Пожаловаться</button></div>
 		</form>
 	{/if}

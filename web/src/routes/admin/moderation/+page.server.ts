@@ -2,8 +2,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
 
 type Data = {
-	rows: { revision_id: number; title: string; ai_verdict: string | null; submitted_at: string | null; changes_published: boolean }[];
-	verdicts: Record<string, string>;
 	reported: { recipe_id: number; title: string; reasons: string[] }[];
 };
 

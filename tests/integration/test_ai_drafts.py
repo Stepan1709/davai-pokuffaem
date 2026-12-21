@@ -5,8 +5,7 @@ from .conftest import Database
 from .forms import logout
 from .test_admin import save_settings
 from .test_ingredients import as_admin, post, sign_up
-from .test_recipes import form, send
-from .test_substitutions import NUTS, nut_recipe
+from .test_substitutions import nut_recipe
 
 pytestmark = pytest.mark.integration
 
@@ -55,14 +54,13 @@ def test_limit_is_a_setting(client: TestClient, database: Database) -> None:
     as_admin(client, database)
     assert save_settings(client, ai_daily_limit_rub="0").status_code == 303
     logout(client)
-    edit = nut_recipe(client, database)
+    nut_recipe(client, database)
+    editor(client, database)
 
-    response = send(client, edit, form(database, NUTS, ["Смешать."], title="Пирог"), "submit")
-
-    assert response.status_code == 303
+    ask(client, "Ореховый пирог", "Мука")
     database.run_jobs()
+
     assert database.fetch("SELECT 1 FROM ai_call") == []
-    assert database.fetch("SELECT status FROM recipe_revision")[0]["status"] == "submitted"
 
 
 def test_call_is_recorded_with_model_prompt_tokens_cost_and_result(

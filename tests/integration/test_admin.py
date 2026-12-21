@@ -87,8 +87,10 @@ def test_settings_page_shows_every_setting_with_its_default(
 
     values.pop("csrf_token", None)
     assert values == {
-        "report_threshold": "3",
-        "moderation_mode": "auto",
+        "report_threshold_recipe": "3",
+        "report_threshold_post": "3",
+        "report_threshold_comment": "3",
+        "report_threshold_profile": "5",
         "ai_daily_limit_rub": "100",
         "sporty_max_kcal": "200",
         "sporty_max_carbs": "15",
@@ -124,12 +126,12 @@ def test_change_applies_without_restart_and_is_logged(
 def test_every_change_of_the_same_setting_is_kept(client: TestClient, database: Database) -> None:
     as_admin(client, database)
 
-    save_settings(client, moderation_mode="manual")
-    save_settings(client, moderation_mode="auto")
+    save_settings(client, report_threshold_post="4")
+    save_settings(client, report_threshold_post="3")
 
     assert [entry[2] for entry in audit(database)] == [
-        {"old": "auto", "new": "manual"},
-        {"old": "manual", "new": "auto"},
+        {"old": 3, "new": 4},
+        {"old": 4, "new": 3},
     ]
 
 
@@ -144,12 +146,11 @@ def test_saving_without_changes_logs_nothing(client: TestClient, database: Datab
 @pytest.mark.parametrize(
     "change",
     [
-        {"report_threshold": "0"},
-        {"report_threshold": "101"},
-        {"report_threshold": "три"},
-        {"report_threshold": ""},
-        {"report_threshold": "9" * 5000},
-        {"moderation_mode": "off"},
+        {"report_threshold_recipe": "0"},
+        {"report_threshold_recipe": "101"},
+        {"report_threshold_recipe": "три"},
+        {"report_threshold_recipe": ""},
+        {"report_threshold_recipe": "9" * 5000},
     ],
 )
 def test_bad_value_changes_nothing(
@@ -212,11 +213,11 @@ def test_bad_role_assignment_is_explained(
 
 def test_audit_page_shows_the_changes(client: TestClient, database: Database) -> None:
     as_admin(client, database)
-    save_settings(client, report_threshold="4")
+    save_settings(client, report_threshold_recipe="4")
 
     page = client.get("/admin/audit").text
 
-    assert "report_threshold" in page
+    assert "report_threshold_recipe" in page
     assert "boss@example.com" in page
 
 
@@ -242,7 +243,7 @@ def test_command_line_refuses_bad_input(
 
 def test_audit_and_staff_rows_are_given_as_lists(client: TestClient, database: Database) -> None:
     as_admin(client, database)
-    save_settings(client, report_threshold="5")
+    save_settings(client, report_threshold_recipe="5")
 
     entries = client.get("/admin/audit").json()["entries"]
     staff = client.get("/admin/users").json()["staff"]

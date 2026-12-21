@@ -9,17 +9,17 @@ from .test_profiles import publish_nut_recipe, setup
 pytestmark = pytest.mark.integration
 
 
-def report(client: TestClient, page: str, reason: str = "спам"):  # type: ignore[no-untyped-def]
+def report(client: TestClient, page: str, reason: str = "spam", comment: str = ""):  # type: ignore[no-untyped-def]
     return client.post(
         f"{page}report",
-        data={"csrf_token": csrf_token(client, page), "reason": reason},
+        data={"csrf_token": csrf_token(client, page), "reason": reason, "comment": comment},
         follow_redirects=False,
     )
 
 
 def threshold(database: Database, value: int) -> None:
     database.fetch(
-        f"INSERT INTO site_setting (key, value) VALUES ('report_threshold', '{value}')"
+        f"INSERT INTO site_setting (key, value) VALUES ('report_threshold_recipe', '{value}')"
         " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value"
     )
 
@@ -38,11 +38,15 @@ def test_confirmed_user_can_report_a_recipe_once(client: TestClient, database: D
     logout(client)
     sign_up(client, database, "a@example.com")
 
-    assert report(client, page).status_code == 303
-    assert report(client, page, "ещё раз").status_code == 409
+    assert report(client, page, "other", "Чужой текст из книги").status_code == 303
+    assert report(client, page).status_code == 409
 
-    [row] = database.fetch("SELECT reason FROM report")
-    assert row["reason"] == "спам"
+    [row] = database.fetch("SELECT reason_code, comment, target_type FROM report")
+    assert (row["reason_code"], row["comment"], row["target_type"]) == (
+        "other",
+        "Чужой текст из книги",
+        "recipe",
+    )
 
 
 def test_guest_and_unconfirmed_user_cannot_report(client: TestClient, database: Database) -> None:
@@ -64,14 +68,31 @@ def test_author_cannot_report_own_recipe(client: TestClient, database: Database)
     assert database.fetch("SELECT 1 FROM report") == []
 
 
-def test_reason_is_required_and_limited(client: TestClient, database: Database) -> None:
+def test_reason_comes_from_the_list_and_the_comment_is_optional_and_short(
+    client: TestClient, database: Database
+) -> None:
     page = published(client, database)
     logout(client)
     sign_up(client, database, "a@example.com")
 
-    assert report(client, page, "   ").status_code == 422
-    assert report(client, page, "я" * 501).status_code == 422
+    assert report(client, page, "").status_code == 422
+    assert report(client, page, "boring").status_code == 422
+    assert report(client, page, "spam", "я" * 201).status_code == 422
     assert database.fetch("SELECT 1 FROM report") == []
+    assert report(client, page, "composition").status_code == 303
+    [row] = database.fetch("SELECT comment FROM report")
+    assert row["comment"] is None
+
+
+def test_the_report_form_lists_the_reasons(client: TestClient, database: Database) -> None:
+    page = published(client, database)
+    logout(client)
+    sign_up(client, database, "a@example.com")
+
+    reasons = client.get(page).json()["report_reasons"]
+
+    assert list(reasons)[-1] == "other" and reasons["composition"]
+    assert {"spam", "abuse", "nsfw", "danger", "stolen", "fraud"} <= set(reasons)
 
 
 def test_recipe_is_hidden_when_reports_reach_the_threshold(
@@ -110,12 +131,12 @@ def test_hidden_recipe_waits_in_the_moderation_queue_and_can_be_restored(
     threshold(database, 1)
     logout(client)
     sign_up(client, database, "a@example.com")
-    report(client, page, "обман")
+    report(client, page, "fraud", "обман")
     logout(client)
     sign_up(client, database, "mod@example.com", "moderator")
 
     [reported] = client.get("/admin/moderation").json()["reported"]
-    assert reported["reasons"] == ["обман"]
+    assert reported["reasons"] == ["Мошенничество: обман"]
     [row] = database.fetch("SELECT id FROM recipe")
     restore = client.post(
         f"/admin/moderation/reports/{row['id']}/restore",
