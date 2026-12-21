@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.collections.models import Collection, CollectionItem
+from davai_pokuffaem.content.completeness import COMPLETE
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.recipes.models import Recipe
 
@@ -35,19 +36,21 @@ _PICK = text(
     SELECT rs.recipe_id FROM recipe_search rs
     JOIN recipe r ON r.id = rs.recipe_id
     JOIN dish_type dt ON dt.id = rs.dish_type_id
+    JOIN recipe_revision rr ON rr.id = rs.revision_id
     LEFT JOIN LATERAL (
         SELECT min(abs(c.day - CAST(:day AS date))) AS near
         FROM collection_item i JOIN collection c ON c.id = i.collection_id
         WHERE c.kind = 'daily' AND i.recipe_id = rs.recipe_id AND c.day <> CAST(:day AS date)
     ) used ON true
     WHERE NOT r.hidden AND r.published_revision_id = rs.revision_id AND dt.code = :dish
+        AND __COMPLETE__
         AND NOT rs.recipe_id = ANY(:taken)
         AND NOT rs.tags && :tags AND NOT rs.ingredient_ids && :products
     ORDER BY coalesce(used.near < :window, false),
         CASE WHEN used.near < :window THEN -used.near ELSE 0 END,
         md5(rs.recipe_id || ':' || CAST(:day AS text))
     LIMIT 1
-    """
+    """.replace("__COMPLETE__", COMPLETE)
 ).bindparams(
     bindparam("taken", type_=ARRAY(Integer)),
     bindparam("tags", type_=ARRAY(String)),
@@ -98,10 +101,11 @@ async def week(db: AsyncSession, start: date) -> None:
         collection = await _daily(db, day)
         if collection.manual:
             continue
-        # A recipe hidden since the last run gives up its place.
-        visible = select(Recipe.id).where(
-            Recipe.hidden.is_(False), Recipe.published_revision_id.is_not(None)
-        )
+        # A recipe hidden or left incomplete since the last run gives up its place.
+        visible = text(
+            "SELECT r.id FROM recipe r JOIN recipe_revision rr ON rr.id = r.published_revision_id"  # noqa: S608 - constants only
+            f" WHERE NOT r.hidden AND {COMPLETE}"
+        ).columns(Recipe.id)
         await db.execute(
             delete(CollectionItem).where(
                 CollectionItem.collection_id == collection.id,

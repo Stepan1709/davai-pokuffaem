@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.collections import build
 from davai_pokuffaem.collections.models import Collection, CollectionItem
+from davai_pokuffaem.content.completeness import COMPLETE
 from davai_pokuffaem.core import audit
 from davai_pokuffaem.profiles.service import Exclusions
 from davai_pokuffaem.recipes.models import Recipe
@@ -52,10 +53,11 @@ class View:
 _DISHES = """
     SELECT {columns} FROM recipe_search rs
     JOIN recipe r ON r.id = rs.recipe_id AND r.published_revision_id = rs.revision_id
+    JOIN recipe_revision rr ON rr.id = rs.revision_id
     LEFT JOIN dish_type dt ON dt.id = rs.dish_type_id
     {join}
-    WHERE NOT r.hidden AND {where}
-"""
+    WHERE NOT r.hidden AND {complete} AND {where}
+""".replace("{complete}", COMPLETE)
 _COLUMNS = (
     "rs.recipe_id, coalesce(dt.code, '') AS dish_type, rs.title, r.slug,"
     " rs.total_minutes AS minutes, rs.kcal, rs.tags, rs.ingredient_ids"
@@ -224,9 +226,16 @@ async def _recipe(db: AsyncSession, reference: str) -> int:
                 Recipe.published_revision_id.is_not(None),
             )
         )
+    if found is not None:
+        found = await db.scalar(
+            text(_DISHES.format(columns="rs.recipe_id", join="", where="rs.recipe_id = :id")),
+            {"id": found},
+        )
     if found is None:
-        raise CollectionError(f"Нет опубликованного рецепта «{reference.strip()[:80]}».")
-    return found
+        raise CollectionError(
+            f"Нет опубликованного рецепта с полной карточкой «{reference.strip()[:80]}»."
+        )
+    return int(found)
 
 
 async def save(db: AsyncSession, editor_id: int, draft: Draft) -> int:

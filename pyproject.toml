@@ -46,6 +46,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 "tests/**" = ["S101", "S105", "S106", "S608"]
 # Search SQL is assembled from fixed fragments; every value goes in as a bound parameter.
 "src/davai_pokuffaem/catalog/*.py" = ["S608"]
+"src/davai_pokuffaem/content/report.py" = ["S608"]
 
 [tool.mypy]
 strict = true
