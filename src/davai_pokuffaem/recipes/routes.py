@@ -199,6 +199,11 @@ async def _editor(
         "dish_types": options.names("dish_type"),
         "difficulties": service.DIFFICULTIES,
         "thumb": lambda key: photos.url(request.app.state.storage, key, "s"),
+        # The same addresses for the site, which has no templates to call a function from.
+        "thumbs": {
+            key: photos.url(request.app.state.storage, key, "s")
+            for key in [*data.photos, *(step.photo_key for step in data.steps if step.photo_key)]
+        },
         "max_photos": service.MAX_PHOTOS,
         "kinds": variants.KINDS,
     }

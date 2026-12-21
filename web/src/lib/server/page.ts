@@ -38,6 +38,20 @@ export async function loadPage<T extends object>(
 
 type Fields = Record<string, string | string[] | undefined>;
 
+/** The form as it goes to the API: with its files when it has any, as plain fields otherwise. */
+export function payloadOf(form: FormData): Fields | FormData {
+	let files = false;
+	const parts = new FormData();
+	for (const [key, value] of form) {
+		if (typeof value === 'string') parts.append(key, value);
+		else if (value.size > 0) {
+			files = true;
+			parts.append(key, value, value.name);
+		}
+	}
+	return files ? parts : fieldsOf(form);
+}
+
 export function fieldsOf(form: FormData): Fields {
 	const fields: Fields = {};
 	for (const key of new Set(form.keys())) {
@@ -58,7 +72,7 @@ export function forward(
 	return async (event) => {
 		const form = await event.request.formData();
 		const target = typeof path === 'string' ? path : path(event, form);
-		const reply = await createApi(event).post<Record<string, unknown> | null>(target, fieldsOf(form));
+		const reply = await createApi(event).post<Record<string, unknown> | null>(target, payloadOf(form));
 		const location = reply.headers.get('location');
 		if (reply.status >= 300 && reply.status < 400 && location) {
 			redirect(303, options.follow ? options.follow(location, event) : localPath(location));

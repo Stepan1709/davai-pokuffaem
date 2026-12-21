@@ -1,0 +1,57 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import Notice from '#lib/components/Notice.svelte';
+
+	let { data, form } = $props();
+	const sent = $derived(page.url.searchParams.get('sent'));
+
+	function state(row: (typeof data.rows)[number]): string {
+		if (row.open_state === 'submitted') return 'на проверке';
+		if (row.open_state === 'returned') return 'возвращён';
+		if (row.published && row.hidden) return 'скрыт';
+		if (row.published) return 'опубликован' + (row.open_state ? ', есть правка' : '');
+		return 'черновик';
+	}
+</script>
+
+<svelte:head><title>Мои рецепты — Давай покуфаем</title></svelte:head>
+
+<main class="container">
+	<div class="page-head row" style="justify-content: space-between; align-items: center">
+		<h1 style="margin: 0">Мои рецепты</h1>
+		<form method="post" action="?/create"><button class="btn" type="submit">Новый рецепт</button></form>
+	</div>
+	{#if form?.error}<Notice>{form.error}</Notice>{/if}
+	{#if sent === 'queued'}<Notice kind="ok">Рецепт отправлен и ждёт проверки модератора.</Notice>{/if}
+	{#if sent === 'checking'}<Notice kind="ok">Рецепт отправлен на проверку. Результат придёт в уведомлениях.</Notice>{/if}
+	{#if data.unread}<p>Новых уведомлений: {data.unread}. <a href="/my/notifications">Открыть</a></p>{/if}
+	{#if data.moderator}<p><a href="/admin/moderation">Очередь модерации</a></p>{/if}
+
+	<ul class="list">
+		{#each data.rows as row (row.recipe_id)}
+			<li>
+				<div class="row" style="justify-content: space-between; align-items: center">
+					<div>
+						<strong>{row.title || 'Без названия'}</strong>
+						<span class="chip">{state(row)}</span>
+						{#if row.open_state === 'returned' && row.note}<br /><small class="field-error">Причина: {row.note}</small>{/if}
+					</div>
+					<div class="row">
+						{#if row.open_state === 'draft' || row.open_state === 'returned'}
+							<a class="btn btn-secondary" href="/my/recipes/{row.recipe_id}/edit">Продолжить</a>
+						{/if}
+						{#if row.published && row.slug}<a class="btn btn-secondary" href="/recipe/{row.slug}/">Открыть</a>{/if}
+						{#if row.published && !row.open_state}
+							<form method="post" action="?/revise">
+								<input type="hidden" name="id" value={row.recipe_id} />
+								<button class="btn btn-secondary" type="submit">Изменить</button>
+							</form>
+						{/if}
+					</div>
+				</div>
+			</li>
+		{:else}
+			<li class="muted">Пока нет ни одного рецепта.</li>
+		{/each}
+	</ul>
+</main>

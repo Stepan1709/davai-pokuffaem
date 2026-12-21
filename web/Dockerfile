@@ -17,6 +17,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 COPY --from=build /app/build build
-ENV NODE_ENV=production PORT=8000 HOST=0.0.0.0
+# Photos come through this service: the default limit of 512 KB is too small.
+ENV NODE_ENV=production PORT=8000 HOST=0.0.0.0 BODY_SIZE_LIMIT=40M
 USER node
 CMD ["node", "build"]

@@ -853,3 +853,39 @@ textarea:focus {
 	text-decoration: line-through;
 	opacity: 0.6;
 }
+
+/* Recipe editor */
+fieldset.line,
+fieldset.sub {
+	margin: 0;
+	padding: 1rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	display: flex;
+	flex-direction: column;
+	gap: 0.7rem;
+	min-width: 0;
+}
+fieldset.sub {
+	background: var(--surface);
+}
+legend {
+	padding: 0 0.4rem;
+	color: var(--heading-2);
+	font-weight: 600;
+}
+.thumb {
+	max-width: 9rem;
+	border-radius: 10px;
+}
+.typo {
+	margin: 0;
+	color: var(--muted);
+}
+mark {
+	background: var(--accent-soft);
+	color: var(--text);
+	padding: 0 0.2rem;
+	border-radius: 4px;
+}

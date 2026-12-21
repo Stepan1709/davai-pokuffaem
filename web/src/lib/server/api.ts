@@ -19,7 +19,7 @@ export interface Reply<T = unknown> {
 
 export class ApiUnavailable extends Error {}
 
-type Body = Record<string, string | string[] | undefined>;
+export type Body = Record<string, string | string[] | undefined>;
 
 function toForm(fields: Body): URLSearchParams {
 	const form = new URLSearchParams();
@@ -65,7 +65,7 @@ export function createApi(event: RequestEvent, fetcher: typeof fetch = event.fet
 	async function call<T>(
 		method: string,
 		path: string,
-		options: { form?: Body; token?: string } = {}
+		options: { form?: Body | FormData; token?: string } = {}
 	): Promise<Reply<T>> {
 		const headers: Record<string, string> = {
 			accept: 'application/json',
@@ -76,8 +76,11 @@ export function createApi(event: RequestEvent, fetcher: typeof fetch = event.fet
 		const client = address();
 		if (client) headers['x-forwarded-for'] = client;
 		if (options.token) headers['x-csrf-token'] = options.token;
-		let body: URLSearchParams | undefined;
-		if (options.form) {
+		let body: URLSearchParams | FormData | undefined;
+		if (options.form instanceof FormData) {
+			// Files: the boundary of the parts is set by fetch itself.
+			body = options.form;
+		} else if (options.form) {
 			body = toForm(options.form);
 			headers['content-type'] = 'application/x-www-form-urlencoded';
 		}
@@ -104,7 +107,7 @@ export function createApi(event: RequestEvent, fetcher: typeof fetch = event.fet
 	return {
 		get: <T>(path: string) => call<T>('GET', path),
 		/** A form is sent with the token of the session, which is asked for again every time. */
-		async post<T>(path: string, form: Body = {}): Promise<Reply<T>> {
+		async post<T>(path: string, form: Body | FormData = {}): Promise<Reply<T>> {
 			token ??= (await call<Session>('GET', '/api/session')).data.csrf_token;
 			return call<T>('POST', path, { form, token });
 		},
