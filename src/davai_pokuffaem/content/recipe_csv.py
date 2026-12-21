@@ -1,6 +1,7 @@
 """Load recipes from a CSV file, one recipe per row. Repeating an import adds no duplicates.
 
-The `code` of a row names the recipe for good: a row with a known code is skipped. Inside the
+The `code` of a row, if there is one, names the recipe for good; without it the title does.
+A row that is already loaded is skipped. Inside the
 cells of ingredients and steps, items are separated by "|" or by new lines:
     ingredients  Рис=100 г|Соль|Семечки=1 ст. л.?     no amount: to taste; "?": optional
     steps        Промойте рис.|Варите. {20}           {20}: a timer of 20 minutes
@@ -19,6 +20,7 @@ from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.recipes import service as recipes
 from davai_pokuffaem.recipes.models import DRAFT, Recipe, RecipeRevision
+from davai_pokuffaem.recipes.slug import make_slug
 
 COLUMNS = (
     "code",
@@ -34,7 +36,7 @@ COLUMNS = (
     "ingredients",
     "steps",
 )
-REQUIRED = ("code", "title", "ingredients", "steps")
+REQUIRED = ("title", "ingredients", "steps")
 MAX_BYTES = 2 * 1024 * 1024
 MAX_ROWS = 500
 _CODE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
@@ -42,7 +44,7 @@ _AMOUNT = re.compile(r"([0-9]+(?:[.,/][0-9]+)?)\s*(.*)")
 _TIMER = re.compile(r"(.*?)\s*\{\s*([0-9]{1,4})\s*\}", re.DOTALL)
 TEMPLATE = "\ufeff" + (
     ";".join(COLUMNS)
-    + "\r\nkasha-1;Пример: рисовая каша;Простая каша.;russian;breakfast;easy;2;10;30;;"
+    + "\r\n;Пример: рисовая каша;Простая каша.;russian;breakfast;easy;2;10;30;;"
     + "Рис=100 г|Молоко=200 мл|Соль;Промойте рис.|Варите в молоке. {20}\r\n"
 )
 
@@ -195,12 +197,15 @@ async def run(db: AsyncSession, actor_id: int, content: bytes, *, publish: bool)
     for number, row in rows:
         code = row.get("code", "")
         problem = None
-        if not _CODE.fullmatch(code):
-            problem = "Нужен code: латинские буквы, цифры, точка, дефис, до 64 знаков."
-        elif code in seen:
-            problem = f"code «{code}» повторяется в файле."
-        elif not row.get("title"):
+        if not row.get("title"):
             problem = "Нет названия."
+        elif code and not _CODE.fullmatch(code):
+            problem = "code: латинские буквы, цифры, точка, дефис, до 64 знаков, или пусто."
+        else:
+            # Without a code the title names the recipe.
+            code = code or f"title:{make_slug(row['title'])[:58]}"
+            if code in seen:
+                problem = "Такая строка уже есть выше (повторяется code или название)."
         if problem:
             report.errors.append(f"Строка {number}: {problem}")
             continue

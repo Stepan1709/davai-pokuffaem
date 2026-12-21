@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.collections import build
 from davai_pokuffaem.collections.models import Collection, CollectionItem
-from davai_pokuffaem.content.completeness import COMPLETE
+from davai_pokuffaem.content.completeness import COLLECTABLE
 from davai_pokuffaem.core import audit
 from davai_pokuffaem.profiles.service import Exclusions
 from davai_pokuffaem.recipes.models import Recipe
@@ -57,7 +57,7 @@ _DISHES = """
     LEFT JOIN dish_type dt ON dt.id = rs.dish_type_id
     {join}
     WHERE NOT r.hidden AND {complete} AND {where}
-""".replace("{complete}", COMPLETE)
+""".replace("{complete}", COLLECTABLE)
 _COLUMNS = (
     "rs.recipe_id, coalesce(dt.code, '') AS dish_type, rs.title, r.slug,"
     " rs.total_minutes AS minutes, rs.kcal, rs.tags, rs.ingredient_ids"
@@ -233,7 +233,7 @@ async def _recipe(db: AsyncSession, reference: str) -> int:
         )
     if found is None:
         raise CollectionError(
-            f"Нет опубликованного рецепта с полной карточкой «{reference.strip()[:80]}»."
+            f"Нет опубликованного рецепта с заполненной карточкой «{reference.strip()[:80]}»."
         )
     return int(found)
 

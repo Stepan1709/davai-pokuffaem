@@ -1,4 +1,5 @@
-"""What a full card has. An incomplete one is not indexed and not put into collections."""
+"""What a full card has. An incomplete one is not indexed; one without the basics of a dish is
+not put into collections either. A missing photo only keeps the card out of search engines."""
 
 # Conditions over a revision called `rr`, by the name of what is lacking.
 LACKS = {
@@ -9,3 +10,5 @@ LACKS = {
     "фото": "NOT EXISTS (SELECT 1 FROM recipe_photo p WHERE p.revision_id = rr.id)",
 }
 COMPLETE = " AND ".join(f"NOT ({condition})" for condition in LACKS.values())
+# What a card needs to be offered in collections: everything but the photo.
+COLLECTABLE = " AND ".join(f"NOT ({text})" for name, text in LACKS.items() if name != "фото")

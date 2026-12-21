@@ -77,12 +77,12 @@ def test_errors_are_shown_by_line_and_good_rows_still_load(
         "a;Плохая кухня;;mars;;;2;;;;Рис=1 г;Шаг.",
         "b;Нет продукта;;;;;2;;;;Трюфель=1 г;Шаг.",
         PORRIDGE,
-        ";Без кода;;;;;2;;;;Рис=1 г;Шаг.",
+        "bad code!;Плохой код;;;;;2;;;;Рис=1 г;Шаг.",
         PORRIDGE,
     ).text
 
     assert "Добавлено: 1" in page
-    for line, word in ((2, "mars"), (3, "Трюфель"), (5, "code"), (6, "kasha-1")):
+    for line, word in ((2, "mars"), (3, "Трюфель"), (5, "code"), (6, "уже есть выше")):
         assert f"Строка {line}:" in page and word in page
     assert len(database.fetch("SELECT 1 FROM recipe")) == 1
 
@@ -139,12 +139,37 @@ def test_report_counts_by_cuisine_dish_type_and_restriction(
     assert "<td>Веганский</td><td>2</td>" in page
 
 
-def test_incomplete_card_is_not_indexed_and_not_in_collections(
+def test_without_a_code_a_row_is_known_by_its_title(client: TestClient, database: Database) -> None:
+    pantry(client, database)
+    row = PORRIDGE.replace("kasha-1;", ";", 1)
+
+    first = upload(client, row)
+    second = upload(client, row)
+    twin = upload(client, row.replace("Простая.", "Другая."), row)
+
+    assert "Добавлено: 1" in first.text and "Уже были: 1" in second.text
+    assert "Добавлено: 0" in twin.text and "повторяется" in twin.text
+    assert len(database.fetch("SELECT 1 FROM recipe")) == 1
+
+
+def test_card_without_a_photo_is_in_collections_but_not_indexed(
+    client: TestClient, database: Database
+) -> None:
+    seed(database, "lunch", 1)
+    database.fetch("DELETE FROM recipe_photo")
+
+    assemble(database)
+
+    assert set(daily(database).values()) == {"lunch-1"}
+    assert 'content="noindex"' in client.get("/recipe/lunch-1/").text
+
+
+def test_card_without_steps_is_not_in_collections_or_indexed(
     client: TestClient, database: Database
 ) -> None:
     seed(database, "lunch", 2)
     database.fetch(
-        "DELETE FROM recipe_photo WHERE revision_id ="
+        "DELETE FROM recipe_step WHERE revision_id ="
         " (SELECT published_revision_id FROM recipe WHERE slug = 'lunch-1')"
     )
 
@@ -153,5 +178,5 @@ def test_incomplete_card_is_not_indexed_and_not_in_collections(
     assert set(daily(database).values()) == {"lunch-2"}
     assert 'content="noindex"' in client.get("/recipe/lunch-1/").text
     assert 'content="noindex"' not in client.get("/recipe/lunch-2/").text
-    database.fetch("DELETE FROM recipe_photo")
+    database.fetch("DELETE FROM recipe_step")
     assert client.get("/").text.count('href="/recipe/') == 0
