@@ -9,7 +9,7 @@ from davai_pokuffaem.accounts.models import Consent, User
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.ingredients.models import Ingredient
 from davai_pokuffaem.profiles import service
-from davai_pokuffaem.recipes import photos
+from davai_pokuffaem.recipes import favorites, photos
 from davai_pokuffaem.recipes.models import (
     OPEN,
     Recipe,
@@ -114,6 +114,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "health_profile": profile,
         "recipes": recipes,
         "notifications": notes,
+        "favorites": await favorites.slugs(db, user.id),
     }
 
 
