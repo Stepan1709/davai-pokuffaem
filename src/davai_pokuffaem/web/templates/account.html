@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Аккаунт{% endblock %}
+{% block content %}
+<h1>Аккаунт</h1>
+{% if done %}<p>Вход привязан.</p>{% endif %}
+<p>Почта: {{ account_email or "не указана" }}</p>
+
+<h2>Способы входа</h2>
+<ul>
+  {% for name, title in linked %}
+  <li>{% if name == "email" %}Почта и пароль{% else %}{{ title }}{% endif %}
+    {% if can_unlink %}
+    <form method="post" action="/account/unlink/{{ name }}">
+      <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+      <button class="link" type="submit">отвязать</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+
+{% if free %}
+<h2>Привязать</h2>
+<p>После привязки можно входить и так, и так: это один и тот же аккаунт.</p>
+<form class="form" method="post" action="/auth/external/start">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  {% for name, title in free %}<button type="submit" name="provider" value="{{ name }}">{{ title }}</button>{% endfor %}
+</form>
+{% endif %}
+{% endblock %}

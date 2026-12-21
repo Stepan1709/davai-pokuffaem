@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.accounts import identities
 from davai_pokuffaem.accounts.models import Consent, User
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.feedback.models import Feedback
@@ -107,6 +108,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
             "created_at": _when(user.created_at),
             "email_confirmed_at": _when(user.email_confirmed_at),
             "role": user.role,
+            "sign_in_methods": await identities.linked(db, user.id),
             "birthday": {"day": user.birth_day, "month": user.birth_month}
             if user.birth_day
             else None,

@@ -56,6 +56,10 @@ async def _form_page(
     request: Request, name: str, context: dict[str, object], status_code: int = 200
 ) -> Response:
     """Render a form, giving a new visitor a session to hold the CSRF token."""
+    context = {
+        **context,
+        "providers": [(p.name, p.title) for p in request.app.state.providers.values()],
+    }
     session = await load_session(request)
     cookie = Response()
     if session is None:

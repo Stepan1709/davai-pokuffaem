@@ -12,6 +12,7 @@
   <input id="password" name="password" type="password" autocomplete="current-password" required>
   <button type="submit">Войти</button>
 </form>
+{% include "auth/_external.html" %}
 <p><a href="/auth/forgot">Забыли пароль?</a></p>
 <p><a href="/auth/register">Регистрация</a></p>
 {% endblock %}

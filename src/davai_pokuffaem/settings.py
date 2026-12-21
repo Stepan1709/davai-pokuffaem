@@ -21,6 +21,13 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: SecretStr = SecretStr("")
     mail_from: str = "noreply@davai.localhost"
+    # Sign-in through other services; a service without its keys is switched off.
+    yandex_client_id: str = ""
+    yandex_client_secret: SecretStr = SecretStr("")
+    vk_client_id: str = ""
+    vk_service_token: SecretStr = SecretStr("")
+    telegram_bot_username: str = ""
+    telegram_bot_token: SecretStr = SecretStr("")
     # Language model for moderation: "disabled" sends every recipe to a person.
     ai_provider: Literal["disabled", "fake"] = "disabled"
     # Photos: an S3 bucket ("s3") or process memory for tests ("memory"). Defaults point at the

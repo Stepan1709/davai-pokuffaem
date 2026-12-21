@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from davai_pokuffaem.accounts import external, external_routes
 from davai_pokuffaem.accounts import routes as accounts_routes
 from davai_pokuffaem.ai import providers
 from davai_pokuffaem.catalog import routes as catalog_routes
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if show_docs else None,
     )
     app.state.ai = providers.build(settings.ai_provider)
+    app.state.providers = external.build(settings)
     app.state.storage = storage.build(settings)
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     app.include_router(health.router)
@@ -74,6 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(content_routes.router)
     app.include_router(favorite_routes.router)
     app.include_router(feedback_routes.router)
+    app.include_router(external_routes.router)
     app.include_router(feedback_routes.admin_router)
     app.include_router(content_routes.admin_router)
     app.include_router(collection_routes.admin_router)

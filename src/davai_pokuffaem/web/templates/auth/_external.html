@@ -1,0 +1,8 @@
+{% if providers %}
+<form class="form" method="post" action="/auth/external/start">
+  <input type="hidden" name="csrf_token" value="{{ session.csrf_token }}">
+  <p>Или войдите через другой сервис. Если у вас ещё нет аккаунта, он будет создан.</p>
+  <label class="check"><input type="checkbox" name="consent"> Согласен с <a href="/policy">политикой обработки персональных данных</a> (нужно для нового аккаунта)</label>
+  {% for name, title in providers %}<button type="submit" name="provider" value="{{ name }}">{{ title }}</button>{% endfor %}
+</form>
+{% endif %}

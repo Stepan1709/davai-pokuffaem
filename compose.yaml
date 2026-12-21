@@ -16,6 +16,14 @@ x-app: &app
     S3_PUBLIC_URL: ${STACK_S3_PUBLIC_URL:-http://localhost:58333/davai-photos}
     S3_PATH_STYLE: ${STACK_S3_PATH_STYLE:-true}
     S3_CREATE_BUCKET: ${STACK_S3_CREATE_BUCKET:-true}
+    # Sign-in through other services: empty keys switch a service off. Put them into .env.
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+    YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
+    YANDEX_CLIENT_SECRET: ${YANDEX_CLIENT_SECRET:-}
+    VK_CLIENT_ID: ${VK_CLIENT_ID:-}
+    VK_SERVICE_TOKEN: ${VK_SERVICE_TOKEN:-}
+    TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+    TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
 
 services:
   db:
