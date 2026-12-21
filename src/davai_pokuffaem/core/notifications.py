@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import Response
 from sqlalchemy import DateTime, ForeignKey, String, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from davai_pokuffaem.accounts.dependencies import require_confirmed
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.db import Base, get_db
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 MAX_SHOWN = 50
 
@@ -48,7 +48,7 @@ async def unread(db: AsyncSession, user_id: int) -> int:
     )
 
 
-@router.get("/my/notifications", response_class=HTMLResponse)
+@router.get("/my/notifications")
 async def notifications(
     request: Request, db: Db, user: Annotated[User, Depends(require_confirmed)]
 ) -> Response:

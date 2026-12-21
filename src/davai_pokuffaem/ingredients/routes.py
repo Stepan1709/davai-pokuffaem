@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
@@ -16,7 +16,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.ingredients import import_csv, service
 from davai_pokuffaem.ingredients.models import Ingredient, IngredientTag, Tag, Unit
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 PROPOSALS = Rule("proposal-user", site_settings.PROPOSALS_PER_USER, window_seconds=60 * 60)
 LIST_SIZE = 100
@@ -56,7 +56,7 @@ async def search(db: Db, author: Author, q: str = "") -> list[str]:
     return [item.name for item in found]
 
 
-@router.get("/propose", response_class=HTMLResponse, dependencies=[Depends(require_confirmed)])
+@router.get("/propose", dependencies=[Depends(require_confirmed)])
 async def propose_page(request: Request) -> Response:
     return await _propose_page(request, {}, {})
 
@@ -77,7 +77,7 @@ async def propose(request: Request, db: Db, author: Author) -> Response:
     return RedirectResponse("/ingredients/propose?sent=1", status.HTTP_303_SEE_OTHER)
 
 
-@admin_router.get("", response_class=HTMLResponse)
+@admin_router.get("")
 async def product_list(request: Request, db: Db, q: str = "", pending: bool = False) -> Response:
     statement = select(Ingredient).order_by(Ingredient.name_normalized).limit(LIST_SIZE)
     if pending:
@@ -129,7 +129,7 @@ async def _import_page(
     return await render(request, "admin/import.html", context, status_code)
 
 
-@admin_router.get("/import", response_class=HTMLResponse)
+@admin_router.get("/import")
 async def import_page(request: Request) -> Response:
     return await _import_page(request)
 
@@ -218,7 +218,7 @@ async def _existing(db: AsyncSession, ingredient_id: int) -> Ingredient:
     return ingredient
 
 
-@admin_router.get("/new", response_class=HTMLResponse)
+@admin_router.get("/new")
 async def new_page(request: Request, db: Db) -> Response:
     values: dict[str, object] = {"synonyms": [], "tag_ids": [], "unit_grams": {}, "verified": True}
     return await _product_page(request, db, None, values, {})
@@ -237,7 +237,7 @@ async def create(request: Request, db: Db, admin: Admin) -> Response:
     )
 
 
-@admin_router.get("/{ingredient_id}", response_class=HTMLResponse)
+@admin_router.get("/{ingredient_id}")
 async def edit_page(request: Request, db: Db, ingredient_id: int) -> Response:
     ingredient = await _existing(db, ingredient_id)
     values = service.summary(ingredient, await service.parent_name(db, ingredient))

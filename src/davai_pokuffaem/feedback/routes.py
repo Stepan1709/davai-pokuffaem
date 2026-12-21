@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,7 +18,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce
 from davai_pokuffaem.core.sessions import create_session, load_session
 from davai_pokuffaem.feedback.models import Feedback
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 MAX_TEXT = 2000
 FIRST_ASK_AFTER = timedelta(days=1)
@@ -52,14 +52,14 @@ async def _form(
     return response
 
 
-@router.get("/feedback", response_class=HTMLResponse)
+@router.get("/feedback")
 async def form(request: Request, sent: str = "") -> Response:
     if sent:
         return await render(request, "feedback.html", {"thanks": True, "values": {}, "error": ""})
     return await _form(request, {"text": ""})
 
 
-@router.get("/feedback/prompt", response_class=HTMLResponse)
+@router.get("/feedback/prompt")
 async def prompt(
     request: Request, db: Db, viewer: Annotated[User | None, Depends(viewing_user)]
 ) -> Response:
@@ -122,7 +122,7 @@ async def _messages(db: AsyncSession, limit: int | None) -> list[tuple[Feedback,
     return [(message, email) for message, email in rows]
 
 
-@admin_router.get("", response_class=HTMLResponse)
+@admin_router.get("")
 async def listing(request: Request, db: Db) -> Response:
     context: dict[str, object] = {"messages": await _messages(db, MAX_LISTED)}
     return await render(request, "admin/feedback.html", context)

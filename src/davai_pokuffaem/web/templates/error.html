@@ -1,7 +1,0 @@
-{% extends "base.html" %}
-{% block content %}
-<h1>Не получилось</h1>
-<p>{{ message }}</p>
-{% if session and session.user_id %}<p><a href="/auth/pending">Подтверждение почты</a></p>{% endif %}
-<p><a href="/">На главную</a></p>
-{% endblock %}

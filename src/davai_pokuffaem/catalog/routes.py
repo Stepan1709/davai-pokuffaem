@@ -8,7 +8,7 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import viewing_user
@@ -19,7 +19,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.recipes import service as recipes
 from davai_pokuffaem.recipes import variants
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -115,7 +115,7 @@ async def _cached_listing(
     )
 
 
-@router.get("/catalog", response_class=HTMLResponse)
+@router.get("/catalog")
 async def catalog(
     request: Request, db: Db, viewer: Annotated[User | None, Depends(viewing_user)]
 ) -> Response:

@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, Request, Response, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import service
@@ -21,7 +21,7 @@ from davai_pokuffaem.core.sessions import (
     delete_user_sessions,
     load_session,
 )
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 REGISTER_PER_ADDRESS = Rule(
     "register-ip", site_settings.REGISTER_PER_ADDRESS, window_seconds=60 * 60
@@ -78,7 +78,7 @@ async def _sign_in(request: Request, old: Session, user_id: int, target: str = "
     return response
 
 
-@router.get("/register", response_class=HTMLResponse)
+@router.get("/register")
 async def register_page(request: Request) -> Response:
     return await _form_page(request, "auth/register.html", {"errors": {}, "email": ""})
 
@@ -101,12 +101,6 @@ async def register(
     return await _sign_in(request, session, user.id, "/auth/pending")
 
 
-@router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request, reset: bool = False) -> Response:
-    context: dict[str, object] = {"error": None, "email": "", "reset": reset}
-    return await _form_page(request, "auth/login.html", context)
-
-
 @router.post("/login")
 async def login(
     request: Request,
@@ -119,8 +113,10 @@ async def login(
     await _limit(request, db, LOGIN_PER_EMAIL, service.normalize_email(email))
     user_id = await service.authenticate(db, email, password)
     if user_id is None:
-        context: dict[str, object] = {"error": "Неверная почта или пароль.", "email": email}
-        return await _form_page(request, "auth/login.html", context, 422)
+        return JSONResponse(
+            {"error": "Неверная почта или пароль.", "email": email},
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
     return await _sign_in(request, session, user_id)
 
 
@@ -134,7 +130,7 @@ async def logout(request: Request, session: CsrfSession) -> Response:
     return response
 
 
-@router.get("/pending", response_class=HTMLResponse)
+@router.get("/pending")
 async def pending_page(request: Request, user: SignedIn, sent: bool = False) -> Response:
     context: dict[str, object] = {"confirmed": user.email_confirmed_at is not None, "sent": sent}
     return await _form_page(request, "auth/pending.html", context)
@@ -155,7 +151,7 @@ async def _token_page(
     return response
 
 
-@router.get("/confirm", response_class=HTMLResponse)
+@router.get("/confirm")
 async def confirm_page(request: Request, token: str = "", done: bool = False) -> Response:
     # Confirming takes a button press: mail scanners open links on their own.
     context: dict[str, object] = {"token": token, "done": done, "error": None}
@@ -172,7 +168,7 @@ async def confirm(request: Request, db: Db, token: Annotated[str, Form()] = "") 
     return RedirectResponse("/auth/confirm?done=1", status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/forgot", response_class=HTMLResponse)
+@router.get("/forgot")
 async def forgot_page(request: Request, sent: bool = False) -> Response:
     return await _form_page(request, "auth/forgot.html", {"sent": sent})
 
@@ -185,7 +181,7 @@ async def forgot(request: Request, db: Db, email: Annotated[str, Form()] = "") -
     return RedirectResponse("/auth/forgot?sent=1", status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/reset", response_class=HTMLResponse)
+@router.get("/reset")
 async def reset_page(request: Request, token: str = "") -> Response:
     return await _token_page(request, "auth/reset.html", {"token": token, "error": None})
 

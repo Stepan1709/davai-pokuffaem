@@ -43,7 +43,7 @@ def test_recipe_is_added_and_removed_and_adding_twice_changes_nothing(
     assert add(client, slug).status_code == 303
     assert len(rows(database)) == 1
     assert "Рисовая каша" in client.get("/favorites").text
-    assert f'action="/favorites/{slug}/remove"' in client.get(f"/recipe/{slug}/").text
+    assert client.get(f"/recipe/{slug}/").json()["kept"] is True
 
     assert remove(client, slug).status_code == 303
     assert remove(client, slug).status_code == 303
@@ -70,7 +70,7 @@ def test_guest_is_offered_to_sign_in_instead(client: TestClient, database: Datab
 
     page = client.get(f"/recipe/{slug}/")
 
-    assert f"/favorites/{slug}/add" not in page.text and 'href="/auth/login"' in page.text
+    assert "kept" not in page.json() and page.json()["verdict"] is None
     assert client.get("/favorites").status_code == 403
     assert client.post(f"/favorites/{slug}/add").status_code in (403, 422)
     assert rows(database) == []
@@ -84,9 +84,9 @@ def test_a_hidden_recipe_stays_in_the_list_but_does_not_open(
     add(client, slug)
 
     database.fetch("UPDATE recipe SET hidden = true")
-    page = client.get("/favorites").text
+    [item] = client.get("/favorites").json()["items"]
 
-    assert "Рисовая каша" in page and f'href="/recipe/{slug}/"' not in page and "скрыт" in page
+    assert item["title"] == "Рисовая каша" and item["hidden"] is True
     assert client.get(f"/recipe/{slug}/").status_code == 404
     assert remove(client, slug).status_code == 303 and rows(database) == []
 

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import external, identities
@@ -16,7 +16,7 @@ from davai_pokuffaem.accounts.routes import LOGIN_PER_ADDRESS, _address, _limit
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import create_session, delete_session, load_session
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 STATE_SECONDS = 600
 router = APIRouter()
@@ -113,7 +113,7 @@ async def callback(request: Request, db: Db, provider: str, state: str = "") -> 
     return await _enter(request, user_id)
 
 
-@router.get("/account", response_class=HTMLResponse)
+@router.get("/account")
 async def account(request: Request, db: Db, user: SignedIn, linked: str = "") -> Response:
     mine = await identities.linked(db, user.id)
     providers = _providers(request)

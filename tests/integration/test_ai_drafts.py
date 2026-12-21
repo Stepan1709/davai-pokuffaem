@@ -99,7 +99,7 @@ def test_single_version_flag_cancels_the_calls(client: TestClient, database: Dat
     assert calls(database) == [] and stored(database) == []
     revise = edit.removesuffix("edit") + "revise"
     post(client, revise, "/my/recipes")
-    assert 'name="single_version" checked' in client.get(edit).text
+    assert client.get(edit).json()["values"]["single_version"] is True
 
 
 def test_unknown_product_waits_for_a_person_and_works_after_the_check(

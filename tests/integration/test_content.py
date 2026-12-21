@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from .conftest import Database
 from .forms import csrf_token
-from .test_collections import assemble, daily, seed
+from .test_collections import assemble, daily, seed, shown
 from .test_ingredients import as_admin, sign_up
 from .test_substitutions import product
 
@@ -31,6 +31,14 @@ def upload(client: TestClient, *rows: str, publish: bool = True, header: str = H
     )
 
 
+def summary(response) -> str:  # type: ignore[no-untyped-def]
+    """What the page says about a load, as one text."""
+    result = response.json()["result"]
+    return f"Добавлено: {result['created']}. Уже были: {result['skipped']}. " + " ".join(
+        [*result["errors"], *result["drafts"]]
+    )
+
+
 def pantry(client: TestClient, database: Database) -> None:
     as_admin(client, database)
     product(database, "Рис", 350, 7, 78)
@@ -48,8 +56,8 @@ def test_recipes_are_loaded_from_a_file_once(client: TestClient, database: Datab
     first = upload(client, PORRIDGE)
     second = upload(client, PORRIDGE)
 
-    assert first.status_code == 200 and "Добавлено: 1" in first.text, first.text
-    assert "Добавлено: 0" in second.text and "Уже были: 1" in second.text
+    assert first.status_code == 200 and "Добавлено: 1" in summary(first), first.text
+    assert "Добавлено: 0" in summary(second) and "Уже были: 1" in summary(second)
     [recipe] = database.fetch("SELECT slug, published_revision_id, import_key FROM recipe")
     assert recipe["published_revision_id"] and recipe["import_key"] == "kasha-1"
     rows = database.fetch(
@@ -79,7 +87,8 @@ def test_errors_are_shown_by_line_and_good_rows_still_load(
         PORRIDGE,
         "bad code!;Плохой код;;;;;2;;;;Рис=1 г;Шаг.",
         PORRIDGE,
-    ).text
+    )
+    page = summary(page)
 
     assert "Добавлено: 1" in page
     for line, word in ((2, "mars"), (3, "Трюфель"), (5, "code"), (6, "уже есть выше")):
@@ -93,7 +102,7 @@ def test_unfinished_or_unpublished_rows_stay_drafts(client: TestClient, database
     no_steps = upload(client, "a;Без шагов;;;;;2;;;;Рис=1 г;")
     kept = upload(client, PORRIDGE, publish=False)
 
-    assert "черновик" in no_steps.text and "Добавлено: 1" in kept.text
+    assert "черновик" in summary(no_steps) and "Добавлено: 1" in summary(kept)
     assert database.fetch("SELECT 1 FROM recipe WHERE published_revision_id IS NOT NULL") == []
     assert len(database.fetch("SELECT 1 FROM recipe")) == 2
 
@@ -116,12 +125,13 @@ def test_each_card_shows_what_it_lacks(client: TestClient, database: Database) -
     pantry(client, database)
     upload(client, PORRIDGE, "a;Голая карточка;;;;;2;;;;Рис=1 г;")
 
-    page = client.get("/admin/content").text
+    cards = {
+        card["title"]: card["lacks"]
+        for card in client.get("/admin/content").json()["coverage"]["incomplete"]
+    }
 
-    porridge = page.split("Рисовая каша</a>")[1].split("</li>")[0]
-    assert "фото" in porridge and "кухня" not in porridge and "шаги" not in porridge
-    bare = page.split("Голая карточка</a>")[1].split("</li>")[0]
-    assert all(word in bare for word in ("фото", "кухня", "тип блюда", "шаги"))
+    assert cards["Рисовая каша"] == ["фото"]
+    assert set(cards["Голая карточка"]) >= {"фото", "кухня", "тип блюда", "шаги"}
 
 
 def test_report_counts_by_cuisine_dish_type_and_restriction(
@@ -131,12 +141,12 @@ def test_report_counts_by_cuisine_dish_type_and_restriction(
     product(database, "Грецкий орех", 650, 15, 14, ("nuts",))
     upload(client, PORRIDGE, "n;Орехи;;russian;snack;;1;;;;Грецкий орех=10 г;Ешьте.")
 
-    page = client.get("/admin/content").text
+    coverage = client.get("/admin/content").json()["coverage"]
 
-    assert "<td>русская</td><td>2</td>" in page
-    assert "<td>завтрак</td><td>1</td>" in page
-    assert "<td>Без орехов</td><td>1</td>" in page
-    assert "<td>Веганский</td><td>2</td>" in page
+    assert ["русская", 2] in coverage["cuisines"]
+    assert ["завтрак", 1] in coverage["dish_types"]
+    assert ["Без орехов", 1] in coverage["restrictions"]
+    assert ["Веганский", 2] in coverage["restrictions"]
 
 
 def test_without_a_code_a_row_is_known_by_its_title(client: TestClient, database: Database) -> None:
@@ -147,8 +157,8 @@ def test_without_a_code_a_row_is_known_by_its_title(client: TestClient, database
     second = upload(client, row)
     twin = upload(client, row.replace("Простая.", "Другая."), row)
 
-    assert "Добавлено: 1" in first.text and "Уже были: 1" in second.text
-    assert "Добавлено: 0" in twin.text and "повторяется" in twin.text
+    assert "Добавлено: 1" in summary(first) and "Уже были: 1" in summary(second)
+    assert "Добавлено: 0" in summary(twin) and "повторяется" in summary(twin)
     assert len(database.fetch("SELECT 1 FROM recipe")) == 1
 
 
@@ -161,7 +171,7 @@ def test_card_without_a_photo_is_in_collections_but_not_indexed(
     assemble(database)
 
     assert set(daily(database).values()) == {"lunch-1"}
-    assert 'content="noindex"' in client.get("/recipe/lunch-1/").text
+    assert client.get("/recipe/lunch-1/").json()["recipe"]["complete"] is False
 
 
 def test_card_without_steps_is_not_in_collections_or_indexed(
@@ -176,7 +186,7 @@ def test_card_without_steps_is_not_in_collections_or_indexed(
     assemble(database)
 
     assert set(daily(database).values()) == {"lunch-2"}
-    assert 'content="noindex"' in client.get("/recipe/lunch-1/").text
-    assert 'content="noindex"' not in client.get("/recipe/lunch-2/").text
+    assert client.get("/recipe/lunch-1/").json()["recipe"]["complete"] is False
+    assert client.get("/recipe/lunch-2/").json()["recipe"]["complete"] is True
     database.fetch("DELETE FROM recipe_step")
-    assert client.get("/").text.count('href="/recipe/') == 0
+    assert shown(client.get("/api/home")) == []

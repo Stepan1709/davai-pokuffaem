@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +15,7 @@ from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.recipes.models import Favorite, Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
-from davai_pokuffaem.web.templating import render
+from davai_pokuffaem.web.pages import render
 
 router = APIRouter(prefix="/favorites")
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -72,7 +72,7 @@ async def _published(db: AsyncSession, slug: str) -> int | None:
     return found
 
 
-@router.get("", response_class=HTMLResponse)
+@router.get("")
 async def page(request: Request, db: Db, user: Annotated[User, Depends(require_user)]) -> Response:
     context: dict[str, object] = {"items": await listed(db, user.id)}
     return await render(

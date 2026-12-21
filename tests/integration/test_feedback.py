@@ -28,7 +28,7 @@ def test_guest_sends_a_message(client: TestClient, database: Database) -> None:
     assert response.status_code == 303
     [row] = stored(database)
     assert row["text"] == "Добавьте больше десертов." and row["user_id"] is None
-    assert "Спасибо" in client.get(response.headers["location"]).text
+    assert client.get(response.headers["location"]).json()["thanks"] is True
 
 
 def test_signed_in_user_message_is_linked_to_them(client: TestClient, database: Database) -> None:
@@ -116,8 +116,7 @@ def test_a_user_who_has_not_answered_is_asked_once_in_a_while(
     first = prompt(client, database)
     second = prompt(client)
 
-    assert first.status_code == 200 and "что убрать" in first.text.lower()
-    assert 'name="text"' in first.text and 'action="/feedback"' in first.text
+    assert first.status_code == 200 and first.json()["csrf_token"]
     assert "private" in first.headers["cache-control"]
     assert second.status_code == 204
     database.fetch("UPDATE \"user\" SET feedback_asked_at = now() - interval '31 days'")
@@ -149,8 +148,8 @@ def test_answer_from_the_window_is_stored_without_leaving_the_page(
     client: TestClient, database: Database
 ) -> None:
     sign_up(client, database, "reader@example.com")
-    shown = prompt(client, database).text
-    token = shown.split('name="csrf_token" value="')[1].split('"')[0]
+    shown = prompt(client, database)
+    token = shown.json()["csrf_token"]
 
     response = client.post(
         "/feedback",

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import TypeAdapter
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,12 +35,10 @@ from davai_pokuffaem.recipes import (
 )
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
-from davai_pokuffaem.web.templating import render, templates
+from davai_pokuffaem.web.pages import render
 
 CREATIONS = Rule("recipe-user", site_settings.RECIPES_PER_USER, window_seconds=60 * 60)
 ROW_LIMIT = 100
-
-templates.env.filters["num"] = page.number
 
 router = APIRouter(prefix="/my/recipes", dependencies=[Depends(require_confirmed)])
 public = APIRouter()
@@ -198,7 +196,11 @@ async def _editor(
         "cuisines": options.names("cuisine"),
         "dish_types": options.names("dish_type"),
         "difficulties": service.DIFFICULTIES,
-        "thumb": lambda key: photos.url(request.app.state.storage, key, "s"),
+        # Addresses of the small pictures by the key of the photo.
+        "thumbs": {
+            key: photos.url(request.app.state.storage, key, "s")
+            for key in [*data.photos, *(step.photo_key for step in data.steps if step.photo_key)]
+        },
         "max_photos": service.MAX_PHOTOS,
         "kinds": variants.KINDS,
     }
@@ -213,7 +215,7 @@ async def _draft(db: AsyncSession, recipe_id: int, user: User) -> tuple[Recipe, 
     return recipe, draft
 
 
-@router.get("", response_class=HTMLResponse)
+@router.get("")
 async def my_recipes(request: Request, db: Db, author: Author) -> Response:
     context = {
         "rows": await service.list_own(db, author.id),
@@ -237,7 +239,7 @@ async def new(request: Request, db: Db, author: Author) -> Response:
     return RedirectResponse(f"/my/recipes/{recipe_id}/edit", status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/{recipe_id}/edit", response_class=HTMLResponse)
+@router.get("/{recipe_id}/edit")
 async def edit_page(request: Request, db: Db, author: Author, recipe_id: int) -> Response:
     _, draft = await _draft(db, recipe_id, author)
     data = service.with_blank_rows(await service.as_data(db, draft))
@@ -335,7 +337,7 @@ async def _verdict(db: AsyncSession, user: User, found: page.Page) -> warnings.V
 _PERSONAL = {"Cache-Control": "private, no-store"}
 
 
-@public.get("/recipe/{slug}/", response_class=HTMLResponse)
+@public.get("/recipe/{slug}/")
 async def recipe_page(
     request: Request,
     db: Db,
@@ -358,7 +360,7 @@ async def recipe_page(
     return await render(request, "recipes/page.html", context, headers=_PERSONAL)
 
 
-@public.get("/cook/{slug}", response_class=HTMLResponse)
+@public.get("/cook/{slug}")
 async def cook_page(
     request: Request,
     db: Db,
@@ -391,7 +393,7 @@ def _kind(kind: str) -> str:
     return kind
 
 
-@admin_router.get("", response_class=HTMLResponse)
+@admin_router.get("")
 async def dictionaries_page(request: Request, db: Db) -> Response:
     return await _dictionaries(request, db)
 

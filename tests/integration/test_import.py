@@ -181,15 +181,6 @@ def test_import_is_for_administrators(client: TestClient, database: Database) ->
     assert client.get("/admin/ingredients/import").status_code == 403
 
 
-def test_signed_in_user_sees_where_to_propose_a_product(
-    client: TestClient, database: Database
-) -> None:
-    assert "/ingredients/propose" not in client.get("/").text
-    sign_up(client, database, "cook@example.com")
-
-    assert 'href="/ingredients/propose"' in client.get("/").text
-
-
 def test_command_works_as_a_separate_process(database: Database, settings: Settings) -> None:
     """Inside the test run every table is already known; a fresh process has only its imports."""
     environment = os.environ | {"DATABASE_URL": settings.database_url.get_secret_value()}

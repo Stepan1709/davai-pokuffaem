@@ -32,7 +32,7 @@ def back(client: TestClient, response, subject: str = "u1", email: str = "", ver
 
 
 def signed_in(client: TestClient) -> bool:
-    return 'action="/auth/logout"' in client.get("/").text
+    return client.get("/api/session").json()["user"] is not None
 
 
 def identities(database: Database) -> list[tuple[str, str]]:
@@ -118,10 +118,9 @@ def test_an_unknown_or_unconfigured_provider_cannot_be_started(
 
 
 def test_the_buttons_show_only_configured_providers(client: TestClient) -> None:
-    page = client.get("/auth/login").text
+    names = [p["name"] for p in client.get("/api/session").json()["providers"]]
 
-    assert 'value="fake"' in page and 'value="yandex"' not in page
-    assert 'value="fake"' in client.get("/auth/register").text
+    assert names == ["fake"]
 
 
 def test_a_signed_in_person_links_a_provider_and_signs_in_with_it(

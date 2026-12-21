@@ -1,17 +1,16 @@
 """Helpers that act like a browser filling in the account forms."""
 
-import re
-
 from fastapi.testclient import TestClient
 from httpx2 import Response
 
 PASSWORD = "борщ-со-сметаной-7"
 
 
-def csrf_token(client: TestClient, path: str) -> str:
-    match = re.search(r'name="csrf_token" value="([^"]+)"', client.get(path).text)
-    assert match, f"no CSRF field on {path}"
-    return match.group(1)
+def csrf_token(client: TestClient, path: str = "") -> str:
+    """The token of the session of this browser; the page is not needed any more."""
+    token = client.get("/api/session").json()["csrf_token"]
+    assert isinstance(token, str)
+    return token
 
 
 def register(
@@ -47,4 +46,4 @@ def logout(client: TestClient) -> Response:
 
 
 def is_logged_in(client: TestClient) -> bool:
-    return 'action="/auth/logout"' in client.get("/").text
+    return client.get("/api/session").json()["user"] is not None
