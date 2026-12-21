@@ -254,28 +254,6 @@ def test_replacement_of_a_changed_line_is_hidden_until_the_author_confirms_it(
     assert [s["status"] for s in draft] == ["active"]
 
 
-def test_ai_replacement_of_a_changed_line_is_dropped_and_of_an_unchanged_one_kept(
-    client: TestClient, database: Database
-) -> None:
-    edit = published_with_swap(client, database)
-    rows = revised(client, database, edit)
-    for kind, line in (("lactose_free", 1), ("vegan", 0)):
-        database.fetch(
-            "INSERT INTO substitution (revision_id, line_key, kind, ingredient_id, origin,"
-            f" status, line_sig) SELECT r.id, l.line_key, '{kind}', NULL, 'ai', 'active', "
-            "l.ingredient_id || ':' || l.grams FROM recipe_revision r JOIN recipe_ingredient l"
-            f" ON l.revision_id = r.id WHERE r.id = (SELECT max(id) FROM recipe_revision)"
-            f" AND l.position = {line}"
-        )
-    rows[1]["qty"] = "50"
-
-    save(client, database, edit, rows)
-
-    draft_id = revision(database)["id"]
-    left = [(s["kind"], s["origin"]) for s in stored(database) if s["revision_id"] == draft_id]
-    assert left == [("vegan", "ai")], "the AI one of the changed line is gone, the other stays"
-
-
 def test_low_calorie_high_protein_recipe_is_marked_sporty_and_limits_are_settings(
     client: TestClient, database: Database
 ) -> None:

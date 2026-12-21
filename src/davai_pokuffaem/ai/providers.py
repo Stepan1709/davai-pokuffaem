@@ -11,9 +11,6 @@ from davai_pokuffaem.ai.interface import (
     Moderation,
     RecipeText,
     Reply,
-    SubstitutionRequest,
-    Suggestion,
-    Suggestions,
     Typo,
     Unavailable,
     Usage,
@@ -31,9 +28,6 @@ class Disabled:
     async def moderate(self, text: RecipeText) -> Reply[Moderation]:
         raise Unavailable
 
-    async def make_substitutions(self, request: SubstitutionRequest) -> Reply[Suggestions]:
-        raise Unavailable
-
     async def draft_card(self, title: str, notes: str) -> Reply[CardDraft]:
         raise Unavailable
 
@@ -48,10 +42,6 @@ class Fake:
     name = "fake"
     enabled = True
     MISSPELLED: ClassVar[dict[str, str]] = {"малако": "молоко", "сахор": "сахар"}
-    REPLACEMENTS: ClassVar[dict[str, str]] = {
-        "Грецкий орех": "Семечки",
-        "Молоко": "Овсяное молоко",
-    }
 
     async def moderate(self, text: RecipeText) -> Reply[Moderation]:
         everything = " ".join(text.fields.values())
@@ -69,24 +59,6 @@ class Fake:
             if re.search(rf"\b{word}\b", value.lower())
         ]
         return _reply(Moderation(verdict=verdict, typos=typos))
-
-    async def make_substitutions(self, request: SubstitutionRequest) -> Reply[Suggestions]:
-        def product(name: str) -> str | None:
-            if "ИИ:замены" in request.title:
-                return self.REPLACEMENTS.get(name)
-            if "ИИ:запрещённая" in request.title:
-                return name
-            if "ИИ:новый" in request.title:
-                return "Тыквенные семечки"
-            return None
-
-        items = [
-            Suggestion(line=need.line, kind=kind, product=found, grams=need.grams)
-            for need in request.lines
-            if (found := product(need.name)) is not None
-            for kind in need.kinds
-        ]
-        return _reply(Suggestions(items=items))
 
     async def draft_card(self, title: str, notes: str) -> Reply[CardDraft]:
         names = [part.strip() for part in notes.split(",") if part.strip()]

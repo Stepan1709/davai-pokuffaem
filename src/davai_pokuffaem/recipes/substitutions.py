@@ -1,6 +1,5 @@
 """Replacements of ingredients written by authors: checks, states, variants."""
 
-import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -16,7 +15,6 @@ from davai_pokuffaem.recipes import nutrition, variants
 from davai_pokuffaem.recipes.models import RecipeIngredient, Substitution, VariantBan
 from davai_pokuffaem.recipes.variants import (
     ACTIVE,
-    AI,
     AUTHOR,
     AWAITING_AUTHOR,
     KINDS,
@@ -110,7 +108,6 @@ async def prepare(
         )
     }
     result: list[Substitution] = []
-    taken: set[tuple[uuid.UUID, str]] = set()
     for item in built:
         for kind, data in typed.get(item.row, {}).items():
             if kind not in KINDS or not (data.name.strip() or data.remove):
@@ -159,7 +156,6 @@ async def prepare(
             status = PENDING if replacement and replacement.status != VERIFIED else ACTIVE
             if previous and previous.origin == AUTHOR and previous.line_sig != sig and not data.ok:
                 status, sig = AWAITING_AUTHOR, previous.line_sig
-            taken.add((item.line.line_key, kind))
             result.append(
                 Substitution(
                     revision_id=revision_id,
@@ -172,24 +168,6 @@ async def prepare(
                     origin=AUTHOR,
                     status=status,
                     line_sig=sig,
-                )
-            )
-    current = {b.line.line_key: signature(b.line) for b in built}
-    for (key, kind), old in existing.items():
-        # A replacement made by the model stays only while its line is the same.
-        if old.origin == AI and (key, kind) not in taken and current.get(key) == old.line_sig:
-            result.append(
-                Substitution(
-                    revision_id=revision_id,
-                    line_key=key,
-                    kind=kind,
-                    ingredient_id=old.ingredient_id,
-                    quantity=old.quantity,
-                    unit_id=old.unit_id,
-                    grams=old.grams,
-                    origin=AI,
-                    status=old.status,
-                    line_sig=old.line_sig,
                 )
             )
     return result

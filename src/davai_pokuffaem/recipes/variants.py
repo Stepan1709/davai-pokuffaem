@@ -22,7 +22,6 @@ ACTIVE = "active"
 PENDING = "pending"
 AWAITING_AUTHOR = "awaiting_author"
 AUTHOR = "author"
-AI = "ai"
 
 
 @dataclass(frozen=True)

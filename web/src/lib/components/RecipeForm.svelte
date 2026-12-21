@@ -66,7 +66,6 @@
 			<Field label="Общее время, мин" name="total_minutes" inputmode="decimal" value={values.total_minutes} error={errors.total_minutes} />
 			<Field label="Вес готового блюда, г" name="finished_weight" inputmode="decimal" value={values.finished_weight} error={errors.finished_weight} hint="Необязательно: по нему считается КБЖУ на 100 г." />
 		</div>
-		<label class="check"><input type="checkbox" name="single_version" checked={values.single_version} /> <span>только одна версия: не добавлять замены от ИИ</span></label>
 	</div>
 
 	<div class="card form">

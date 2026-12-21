@@ -5,7 +5,6 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from sqlalchemy import ColumnElement, case, delete, exists, or_, select
-from sqlalchemy import text as sql_text
 from sqlalchemy import update as update_rows
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -432,14 +431,6 @@ async def verify(db: AsyncSession, actor_id: int, ingredient_ids: Sequence[int])
 async def reject(db: AsyncSession, actor_id: int, ingredient_id: int) -> bool:
     """Delete a product that was never checked; checked ones stay."""
     try:
-        # What the model suggested does not keep a product in the directory.
-        await db.execute(
-            sql_text(
-                "DELETE FROM substitution s USING ingredient i WHERE i.id = s.ingredient_id"
-                " AND i.id = :id AND i.status = 'pending' AND s.origin = 'ai'"
-            ),
-            {"id": ingredient_id},
-        )
         name = await db.scalar(
             delete(Ingredient)
             .where(Ingredient.id == ingredient_id, Ingredient.status == PENDING)
