@@ -5,6 +5,7 @@
 	import ArtDefs from '#lib/art/ArtDefs.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Footer from '#lib/components/Footer.svelte';
+	import FeedbackPrompt from '#lib/components/FeedbackPrompt.svelte';
 
 	let { data, children } = $props();
 </script>
@@ -23,4 +24,5 @@
 		{@render children()}
 		<Footer />
 	</div>
+	{#if data.session.user}<FeedbackPrompt />{/if}
 {/if}
