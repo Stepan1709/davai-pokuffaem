@@ -23,6 +23,10 @@ class Post(Base):
     # Kept by triggers on likes and comments.
     like_count: Mapped[int] = mapped_column(server_default="0")
     comment_count: Mapped[int] = mapped_column(server_default="0")
+    # Moved in by the worker from Redis; one person counts once a day.
+    view_count: Mapped[int] = mapped_column(server_default="0")
+    # How quickly it gains attention now; the worker recounts it.
+    trend_score: Mapped[float] = mapped_column(server_default="0")
     # Hidden after reports until a moderator decides.
     hidden: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

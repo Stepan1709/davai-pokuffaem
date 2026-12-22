@@ -11,6 +11,8 @@
 		{#if card.minutes}<span>⏱ {card.minutes} мин</span>{/if}
 		{#if card.cuisine}<span>{card.cuisine}</span>{/if}
 		<span>{num(Math.round(card.kcal))} ккал на порцию</span>
+		{#if card.likes}<span title="Лайков">♡ {card.likes}</span>{/if}
+		{#if card.views}<span title="Просмотров">👁 {card.views}</span>{/if}
 	</div>
 	{#if card.problems.length}<span class="field-error">Вам не подходит: {card.problems.join('; ')}</span>{/if}
 </a>

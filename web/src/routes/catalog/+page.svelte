@@ -122,7 +122,7 @@
 		{#if data.found.unknown_have.length}<p class="field-error">Не нашли в справочнике: {data.found.unknown_have.join(', ')}.</p>{/if}
 		<div class="row" style="align-items: end">
 			<div style="min-width: 14rem"><Field label="Порядок" name="sort" as="select" value={q.sort}
-				options={[['', 'по умолчанию'], ['new', 'новое'], ['fast', 'быстрее приготовить'], ['relevance', 'по совпадению']]} /></div>
+				options={[['', 'по умолчанию'], ['new', 'новое'], ['fast', 'быстрее приготовить'], ['relevance', 'по совпадению'], ['popular', 'популярные'], ['liked', 'любимые']]} /></div>
 			{#if !live}<button class="btn" type="submit">Найти</button>{/if}
 			<a class="btn btn-secondary" href="/catalog">Сбросить</a>
 		</div>
@@ -146,6 +146,8 @@
 					{#if card.cuisine}<span>{card.cuisine}</span>{/if}
 					<span>{num(Math.round(card.kcal))} ккал на порцию</span>
 					{#if card.have}<span>есть {card.have}</span>{/if}
+					{#if card.likes}<span title="Лайков">♡ {card.likes}</span>{/if}
+					{#if card.views}<span title="Просмотров">👁 {card.views}</span>{/if}
 				</div>
 				{#if card.swaps.length}<span class="swap-note">С заменой: {card.swaps.join('; ')}</span>{/if}
 				{#if card.problems.length}<span class="field-error">Вам не подходит: {card.problems.join('; ')}</span>{/if}

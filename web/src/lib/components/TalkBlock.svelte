@@ -81,6 +81,7 @@
 			<span class="like">{@render heart(false)} {talk.likes}</span>
 		{/if}
 		<h2>{talk.count} {noun(talk.count)}</h2>
+		<span class="muted" title="Просмотров">👁 {talk.views}</span>
 		{#if own && talk.kind === 'recipe'}
 			<form method="post" action={talk.comments_enabled ? '?/commentsOff' : '?/commentsOn'}>
 				<button class="link-button" type="submit">{talk.comments_enabled ? 'Закрыть комментарии' : 'Открыть комментарии'}</button>

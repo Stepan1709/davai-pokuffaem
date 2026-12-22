@@ -28,6 +28,8 @@ export interface Card {
 	have: string;
 	problems: string[];
 	swaps: string[];
+	views: number;
+	likes: number;
 }
 
 /** A comment with its replies, as a reader sees it. */
@@ -47,6 +49,7 @@ export interface TalkComment {
 export interface Talk {
 	kind: 'recipe' | 'post';
 	likes: number;
+	views: number;
 	liked: boolean;
 	comments_enabled: boolean;
 	count: number;

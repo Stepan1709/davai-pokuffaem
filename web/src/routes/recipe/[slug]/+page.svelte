@@ -10,6 +10,11 @@
 	const r = $derived(data.recipe);
 	const signedIn = $derived(!!data.session.user);
 
+	// Opening the page counts a view; preloading on hover does not run this.
+	$effect(() => {
+		void fetch(`/recipe/${encodeURIComponent(data.slug)}/seen`, { method: 'POST' }).catch(() => {});
+	});
+
 	// The link goes to the clipboard; where that is not allowed, the system share sheet or a prompt.
 	let copied = $state(false);
 	async function share() {

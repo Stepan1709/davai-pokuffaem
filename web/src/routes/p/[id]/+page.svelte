@@ -6,6 +6,11 @@
 
 	let { data, form } = $props();
 	const post = $derived(data.post);
+
+	// Opening the page counts a view; preloading on hover does not run this.
+	$effect(() => {
+		void fetch(`/p/${post.id}/seen`, { method: 'POST' }).catch(() => {});
+	});
 </script>
 
 <svelte:head><title>Пост @{post.author.handle} — Давай покуфаем</title></svelte:head>

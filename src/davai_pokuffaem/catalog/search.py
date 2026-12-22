@@ -18,7 +18,9 @@ MAX_WORDS = 6
 MAX_PRODUCTS = 15
 MIN_TYPO_LENGTH = 4
 HAVE_LIMIT = 300
-SORTS = ("new", "fast", "relevance")
+SORTS = ("new", "fast", "relevance", "popular", "liked")
+# Sorts by a counter of the recipe: the column it reads, biggest first.
+_COUNTED = {"popular": "vk", "liked": "lk"}
 _CURSOR = re.compile(r"[0-9]{1,10}(\.[0-9]{1,10})?:[0-9]{1,10}|[0-9]{1,10}")
 _WORD = re.compile(r"[a-zа-яё0-9]+")
 
@@ -65,6 +67,8 @@ class Card:
     problems: list[str] = field(default_factory=list)
     # What the author's replacements change for this search: "Молоко → Соевое молоко".
     swaps: list[str] = field(default_factory=list)
+    views: int = 0
+    likes: int = 0
 
 
 @dataclass
@@ -232,7 +236,7 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         "rs.recipe_id, rs.revision_id, rs.title, r.slug, rs.total_minutes, rs.kcal,"
         " rs.difficulty, rs.required_tags AS tags,"
         " rs.required_ingredient_ids AS ingredient_ids, coalesce(cu.name, '') AS cuisine,"
-        " rs.line_count"
+        " rs.line_count, r.view_count AS vk, r.like_count AS lk"
     )
     source = (
         "FROM recipe_search rs JOIN recipe r ON r.id = rs.recipe_id"
@@ -269,11 +273,15 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
                 "new": "WHERE t.recipe_id < :cid",
                 "fast": "WHERE (t.mk > :ck OR (t.mk = :ck AND t.recipe_id < :cid))",
                 "relevance": "WHERE (t.rk < :ck OR (t.rk = :ck AND t.recipe_id < :cid))",
+                "popular": "WHERE (t.vk < :ck OR (t.vk = :ck AND t.recipe_id < :cid))",
+                "liked": "WHERE (t.lk < :ck OR (t.lk = :ck AND t.recipe_id < :cid))",
             }[sort]
         order = {
             "new": "t.recipe_id DESC",
             "fast": "t.mk, t.recipe_id DESC",
             "relevance": "t.rk DESC, t.recipe_id DESC",
+            "popular": "t.vk DESC, t.recipe_id DESC",
+            "liked": "t.lk DESC, t.recipe_id DESC",
         }[sort]
         sql = text(
             f"SELECT * FROM (SELECT {columns}, {rank} AS rk,"
@@ -302,7 +310,7 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         elif sort == "new":
             result.next_cursor = str(last["recipe_id"])
         else:
-            key = last["mk"] if sort == "fast" else last["rk"]
+            key = last[_COUNTED.get(sort, "mk" if sort == "fast" else "rk")]
             result.next_cursor = f"{key}:{last['recipe_id']}"
     swaps = await _swaps(db, [row["revision_id"] for row in rows], bans) if bans else {}
     for row in rows:
@@ -317,6 +325,7 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         if sort == "have":
             card.have = f"{row['got']} из {row['line_count']}"
         card.swaps = swaps.get(row["revision_id"], [])
+        card.views, card.likes = row["vk"], row["lk"]
         if own and query.show_all:
             card.problems = _problems(own, row["tags"], row["ingredient_ids"])
         result.cards.append(card)

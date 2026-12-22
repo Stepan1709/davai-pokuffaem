@@ -44,6 +44,7 @@ class Target:
     comments_enabled: bool
     like_count: int
     comment_count: int
+    view_count: int
     # Where it is shown, and what to call it in a notice.
     link: str
     title: str
@@ -73,6 +74,7 @@ async def recipe(db: AsyncSession, slug: str, viewer_id: int | None) -> Target |
         found.comments_enabled,
         found.like_count,
         found.comment_count,
+        found.view_count,
         f"/recipe/{slug}/",
         f"«{title}»",
     )
@@ -94,6 +96,7 @@ async def post(db: AsyncSession, post_id: int, viewer_id: int | None) -> Target 
         found.comments_enabled,
         found.like_count,
         found.comment_count,
+        found.view_count,
         f"/p/{found.id}",
         "",
     )
@@ -258,6 +261,7 @@ class Talk:
 
     kind: str
     likes: int
+    views: int
     liked: bool
     comments_enabled: bool
     count: int
@@ -329,6 +333,7 @@ async def talk(db: AsyncSession, avatars: Storage, target: Target, viewer: User 
     return Talk(
         kind=target.kind,
         likes=target.like_count,
+        views=target.view_count,
         liked=liked,
         comments_enabled=target.comments_enabled,
         count=target.comment_count,

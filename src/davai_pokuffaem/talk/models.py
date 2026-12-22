@@ -15,6 +15,7 @@ class Comment(Base):
     __tablename__ = "comment"
     __table_args__ = (
         CheckConstraint("num_nonnulls(recipe_id, post_id) = 1", name="one_target"),
+        Index("ix_comment_created_at", "created_at"),
         Index("ix_comment_recipe_id_id", "recipe_id", "id"),
         Index("ix_comment_post_id_id", "post_id", "id"),
     )
@@ -47,7 +48,9 @@ class RecipeLike(Base):
     recipe_id: Mapped[int] = mapped_column(
         ForeignKey("recipe.id", ondelete="CASCADE"), primary_key=True, index=True
     )
-    created_at: Mapped[datetime] = _created()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class PostLike(Base):
@@ -59,7 +62,9 @@ class PostLike(Base):
     post_id: Mapped[int] = mapped_column(
         ForeignKey("post.id", ondelete="CASCADE"), primary_key=True, index=True
     )
-    created_at: Mapped[datetime] = _created()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
 
 
 class CommentLike(Base):
