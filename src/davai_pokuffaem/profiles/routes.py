@@ -14,6 +14,7 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import COOKIE_NAME, delete_user_sessions
+from davai_pokuffaem.people import avatars
 from davai_pokuffaem.profiles import account, service
 from davai_pokuffaem.recipes import photos
 from davai_pokuffaem.web.pages import render
@@ -127,10 +128,12 @@ async def delete(request: Request, db: Db, user: SignedIn) -> Response:
     form = await request.form()
     if "confirm" not in form:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Подтвердите удаление.")
-    user_id = user.id
+    user_id, avatar = user.id, user.avatar_key
     keys = await account.delete_account(db, user_id)
     for key in await photos.unused(db, keys):
         await photos.remove(request.app.state.storage, key)
+    if avatar:
+        await avatars.remove(request.app.state.avatars, avatar)
     await delete_user_sessions(request.app.state.redis, user_id)
     response = RedirectResponse("/", status.HTTP_303_SEE_OTHER)
     response.delete_cookie(COOKIE_NAME, httponly=True, secure=True, samesite="lax")

@@ -45,3 +45,6 @@ class Settings(BaseSettings):
     s3_path_style: bool = True
     # Create the bucket when it is missing: for the local container only.
     s3_create_bucket: bool = False
+    # Avatars live in a bucket of their own on the same service, open for reading too.
+    s3_avatar_bucket: str = "davai-avatars"
+    s3_avatar_public_url: str = "http://127.0.0.1:58333/davai-avatars"

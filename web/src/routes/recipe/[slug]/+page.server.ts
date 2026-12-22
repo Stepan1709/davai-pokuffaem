@@ -1,11 +1,12 @@
 import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { RecipePage, Verdict } from '#lib/types.js';
+import type { Face, RecipePage, Verdict } from '#lib/types.js';
 
 type Data = {
 	recipe: RecipePage;
 	verdict: Verdict | null;
 	slug: string;
+	author: Face | null;
 	can_report?: boolean;
 	report_reasons?: Record<string, string>;
 	kept?: boolean;

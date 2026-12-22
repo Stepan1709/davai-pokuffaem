@@ -47,6 +47,8 @@ class Query:
     cursor: str = ""
     page: int = 1
     show_all: bool = False
+    # Only the recipes of this author: the list on a profile.
+    author_id: int | None = None
 
 
 @dataclass
@@ -183,6 +185,8 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
             conditions.append(f"rs.{key} <= {bind(key + '_max', high)}")
     if query.without:
         conditions.append(f"rs.variant_kinds @> {bind('without', [query.without], str)}")
+    if query.author_id is not None:
+        conditions.append(f"r.author_id = {bind('author', query.author_id)}")
 
     banned_tags: set[str] = set()
     if query.diet:

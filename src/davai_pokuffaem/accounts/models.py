@@ -2,7 +2,15 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, SmallInteger, String, UniqueConstraint, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from davai_pokuffaem.core.db import Base
@@ -22,6 +30,15 @@ class User(Base):
     feedback_asked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     role: Mapped[str] = mapped_column(String(16), server_default="user")
+    # The public face: a unique nickname (lower case, /u/<handle>), a name and a few words.
+    handle: Mapped[str] = mapped_column(String(30), unique=True)
+    display_name: Mapped[str | None] = mapped_column(String(50))
+    bio: Mapped[str | None] = mapped_column(String(300))
+    # An uploaded picture, or one of the drawn ones (1-16) when there is none.
+    avatar_key: Mapped[str | None] = mapped_column(String(32))
+    default_avatar: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+    # A closed profile shows its posts and lists to approved followers only.
+    closed: Mapped[bool] = mapped_column(server_default=false())
 
 
 class AuthIdentity(Base):

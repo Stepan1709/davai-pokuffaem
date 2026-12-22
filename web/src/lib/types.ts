@@ -6,6 +6,28 @@ export interface User {
 	role: 'user' | 'editor' | 'moderator' | 'admin';
 	confirmed: boolean;
 	unread: number;
+	face: Face;
+}
+
+/** How a person is shown next to what they made. */
+export interface Face {
+	id: number;
+	handle: string;
+	name: string;
+	avatar: string | null;
+	default_avatar: number;
+}
+
+/** A recipe in a list: the catalog, a profile, the feed. */
+export interface Card {
+	title: string;
+	slug: string;
+	minutes: number | null;
+	kcal: number;
+	cuisine: string;
+	have: string;
+	problems: string[];
+	swaps: string[];
 }
 
 export interface Provider {

@@ -22,6 +22,7 @@ from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.moderation import reports as moderation_reports
 from davai_pokuffaem.moderation import service as moderation
+from davai_pokuffaem.people import service as people
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.profiles import warnings
 from davai_pokuffaem.recipes import (
@@ -345,7 +346,12 @@ async def recipe_page(
     servings: str = "",
 ) -> Response:
     found = await _public_recipe(request, db, slug, servings)
-    context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
+    context: dict[str, object] = {
+        "recipe": found,
+        "verdict": None,
+        "slug": slug,
+        "author": await people.author_of(db, request.app.state.avatars, found.recipe_id),
+    }
     if viewer is None:
         return await render(request, "recipes/page.html", context)
     context["confirmed"] = viewer.email_confirmed_at is not None

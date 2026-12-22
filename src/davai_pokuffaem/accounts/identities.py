@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.accounts.external import ExternalIdentity
 from davai_pokuffaem.accounts.models import AuthIdentity, Consent, User
 from davai_pokuffaem.accounts.service import POLICY_CONSENT, POLICY_VERSION, normalize_email
+from davai_pokuffaem.people import handles
 
 
 class ConsentRequiredError(Exception):
@@ -45,7 +46,11 @@ async def sign_in_or_register(db: AsyncSession, identity: ExternalIdentity, cons
         if await db.scalar(select(User.id).where(User.email == email)):
             email = None
     # The service confirmed the person, so the account has full rights at once.
-    user = User(email=email, email_confirmed_at=func.now())
+    user = User(
+        email=email,
+        email_confirmed_at=func.now(),
+        handle=await handles.free(db, email or identity.name or ""),
+    )
     db.add(user)
     try:
         await db.flush()

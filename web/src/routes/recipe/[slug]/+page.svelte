@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Avatar from '#lib/components/Avatar.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -20,6 +21,12 @@
 
 	<RecipeArticle recipe={r}>
 		{#snippet actions()}
+			{#if data.author}
+				<a class="author" href="/u/{data.author.handle}">
+					<Avatar face={data.author} size={32} />
+					<span>{data.author.name}</span>
+				</a>
+			{/if}
 				<div class="row" style="margin-top: 1rem">
 					<a class="btn" href="/cook/{data.slug}?servings={r.servings}">Готовить по шагам</a>
 					{#if !signedIn}

@@ -50,6 +50,8 @@ class ExternalIdentity:
     # Only an address that the provider itself confirmed.
     email: str | None = None
     email_verified: bool = False
+    # A name the service knows, to suggest a nickname from.
+    name: str | None = None
 
 
 class Query(Protocol):
@@ -125,9 +127,11 @@ class Yandex:
         if not isinstance(subject, str) or not subject:
             raise ProviderError("no user")
         email = info.get("default_email")
+        login = info.get("login")
+        name = login if isinstance(login, str) else None
         if isinstance(email, str) and "@" in email:
-            return ExternalIdentity(self.name, subject, email.strip().lower(), True)
-        return ExternalIdentity(self.name, subject)
+            return ExternalIdentity(self.name, subject, email.strip().lower(), True, name)
+        return ExternalIdentity(self.name, subject, name=name)
 
 
 class Vk:
@@ -223,7 +227,7 @@ class Telegram:
             raise ProviderError("bad date") from error
         if not 0 <= age <= MAX_AGE_SECONDS or not fields.get("id"):
             raise ProviderError("old login")
-        return ExternalIdentity(self.name, fields["id"])
+        return ExternalIdentity(self.name, fields["id"], name=fields.get("username"))
 
 
 class Fake:
@@ -241,7 +245,8 @@ class Fake:
             raise ProviderError("no subject")
         email = request.query_params.get("email", "") or None
         verified = request.query_params.get("email_verified") == "1"
-        return ExternalIdentity(self.name, subject, email, verified)
+        name = request.query_params.get("name") or None
+        return ExternalIdentity(self.name, subject, email, verified, name)
 
 
 def build(settings: Settings) -> dict[str, Provider]:

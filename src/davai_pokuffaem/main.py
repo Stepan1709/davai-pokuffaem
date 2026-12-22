@@ -18,6 +18,7 @@ from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
 from davai_pokuffaem.feedback import routes as feedback_routes
 from davai_pokuffaem.ingredients import routes as ingredient_routes
 from davai_pokuffaem.moderation import routes as moderation_routes
+from davai_pokuffaem.people import routes as people_routes
 from davai_pokuffaem.profiles import routes as profile_routes
 from davai_pokuffaem.recipes import favorites as favorite_routes
 from davai_pokuffaem.recipes import routes as recipe_routes
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ai = providers.build(settings.ai_provider)
     app.state.providers = external.build(settings)
     app.state.storage = storage.build(settings)
+    app.state.avatars = storage.build_avatars(settings)
     app.include_router(health.router)
     app.include_router(api.router)
     app.include_router(accounts_routes.router)
@@ -68,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(moderation_routes.public)
     app.include_router(notifications.router)
     app.include_router(profile_routes.router)
+    app.include_router(people_routes.router)
     app.include_router(catalog_routes.router)
     app.include_router(collection_routes.router)
     app.include_router(content_routes.router)
