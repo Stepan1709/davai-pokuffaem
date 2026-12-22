@@ -410,6 +410,12 @@ input[type='text'],
 input[type='email'],
 input[type='password'],
 input[type='number'],
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'],
+input[type='search'],
+input[type='url'],
+input[type='tel'],
 select,
 textarea {
 	width: 100%;
@@ -419,6 +425,23 @@ textarea {
 	background: var(--surface-2);
 	border: 1.5px solid var(--border);
 	border-radius: 10px;
+}
+/* Fields of one row stand level even when a long label wraps. */
+.filters.filters-bottom {
+	align-items: end;
+}
+/* A date field keeps the browser calendar but takes the look of the other fields. */
+input[type='date'],
+input[type='time'],
+input[type='datetime-local'] {
+	min-height: calc(1.5em + 1.4rem + 3px);
+	line-height: 1.5;
+}
+input[type='date']::-webkit-calendar-picker-indicator,
+input[type='time']::-webkit-calendar-picker-indicator,
+input[type='datetime-local']::-webkit-calendar-picker-indicator {
+	cursor: pointer;
+	opacity: 0.7;
 }
 input:not([type='checkbox']):not([type='radio']):not([type='file']):focus,
 select:focus,

@@ -1,11 +1,36 @@
 <script lang="ts">
 	import type { Session } from '#lib/types.js';
 	import type { Theme } from '#lib/theme.js';
+	import { afterNavigate } from '$app/navigation';
 	import ThemeToggle from './ThemeToggle.svelte';
 
 	let { session, theme, path }: { session: Session; theme: Theme; path: string } = $props();
 	const user = $derived(session.user);
+
+	// The menu is a <details>, so it opens without scripts too; with them it closes
+	// after a choice, on a click elsewhere and on Escape.
+	let open = $state(false);
+	let menu: HTMLDetailsElement | undefined = $state();
+
+	afterNavigate(() => (open = false));
+
+	function outside(event: MouseEvent) {
+		if (open && menu && !menu.contains(event.target as Node)) open = false;
+	}
+
+	function escape(event: KeyboardEvent) {
+		if (open && event.key === 'Escape') {
+			open = false;
+			menu?.querySelector('summary')?.focus();
+		}
+	}
+
+	function chosen(event: MouseEvent) {
+		if ((event.target as Element).closest('a')) open = false;
+	}
 </script>
+
+<svelte:window onclick={outside} onkeydown={escape} />
 
 <header class="header">
 	<div class="container">
@@ -21,12 +46,13 @@
 			<a href="/catalog">Каталог</a>
 			<a href="/collections">Подборки</a>
 			{#if user}
-				<details class="menu">
+				<details class="menu" bind:this={menu} bind:open>
 					<summary>
 						<span>Профиль</span>
 						{#if user.unread}<span class="badge" title="Непрочитанные уведомления">{user.unread}</span>{/if}
 					</summary>
-					<div class="menu-list">
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+					<div class="menu-list" onclick={chosen}>
 						<a href="/my/recipes">Мои рецепты</a>
 						<a href="/favorites">Избранное</a>
 						<a href="/my/notifications">Уведомления{#if user.unread} ({user.unread}){/if}</a>

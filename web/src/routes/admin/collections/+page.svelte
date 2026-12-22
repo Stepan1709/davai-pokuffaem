@@ -19,13 +19,13 @@
 		{#key draft}
 			<form class="card form" method="post" action="?/save">
 				<input type="hidden" name="id" value={draft.id ?? ''} />
-				<div class="filters">
+				<div class="filters filters-bottom">
 					<Field label="Вид" name="kind" as="select" value={draft.kind} options={Object.entries(data.kinds)} />
 					<Field label="Дата (обязательна для подборки дня)" name="day" type="date" value={draft.day} />
 					<Field label="Название" name="title" value={draft.title} maxlength={100} />
 				</div>
 				<datalist id="recipes">{#each data.recipes as [slug, title] (slug)}<option value={slug}>{title}</option>{/each}</datalist>
-				<div class="filters">
+				<div class="filters filters-bottom">
 					{#each Object.entries(data.slots) as [code, name] (code)}
 						<div class="field">
 							<label for={code}>{name} (для подборки дня)</label>
