@@ -7,6 +7,7 @@ from decimal import Decimal
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.content.completeness import COMPLETE
 from davai_pokuffaem.core.cache import DIRECTORY, CacheVersion
 from davai_pokuffaem.core.storage import Storage
@@ -196,19 +197,32 @@ async def _variants(
     return found
 
 
-async def stamp(db: AsyncSession, slug: str) -> str | None:
+@dataclass(frozen=True)
+class Front:
+    """What is read before the page itself: its cache key, who may see it, who wrote it."""
+
+    key: str
+    visibility: str
+    author: User | None
+
+
+async def stamp(db: AsyncSession, slug: str) -> Front | None:
     """The identity and versions of a public page, in one query; None if there is no page."""
     directory = select(CacheVersion.version).where(CacheVersion.id == DIRECTORY).scalar_subquery()
     row = (
         await db.execute(
-            select(Recipe.id, Recipe.page_version, directory).where(
+            select(Recipe.id, Recipe.page_version, directory, Recipe.visibility, User)
+            .outerjoin(User, User.id == Recipe.author_id)
+            .where(
                 Recipe.slug == slug,
                 Recipe.hidden.is_(False),
                 Recipe.published_revision_id.is_not(None),
             )
         )
     ).first()
-    return None if row is None else f"{row[0]}.{row[1]}.{row[2]}"
+    if row is None:
+        return None
+    return Front(f"{row[0]}.{row[1]}.{row[2]}", row[3], row[4])
 
 
 async def load(

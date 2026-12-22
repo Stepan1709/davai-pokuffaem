@@ -46,7 +46,9 @@ async def _fit(
 ) -> list[service.View]:
     """Replace what does not suit a signed-in user; such an answer is theirs alone."""
     if viewer is not None and (own := await profiles.exclusions(db, viewer.id)):
-        return [await service.personalise(db, view, own, build.today()) for view in views]
+        return [
+            await service.personalise(db, view, own, build.today(), viewer.id) for view in views
+        ]
     return views
 
 

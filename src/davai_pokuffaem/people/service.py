@@ -2,12 +2,13 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.people import avatars, handles
+from davai_pokuffaem.people.models import ACTIVE, PENDING, Follow
 from davai_pokuffaem.recipes.models import Recipe
 
 DEFAULT_AVATARS = 16
@@ -52,13 +53,6 @@ def face(user: User, storage: Storage) -> Face:
     )
 
 
-async def author_of(db: AsyncSession, storage: Storage, recipe_id: int) -> Face | None:
-    person = await db.scalar(
-        select(User).join(Recipe, Recipe.author_id == User.id).where(Recipe.id == recipe_id)
-    )
-    return face(person, storage) if person else None
-
-
 async def by_handle(db: AsyncSession, handle: str) -> User | None:
     return await db.scalar(select(User).where(User.handle == handles.normalize(handle)))
 
@@ -70,6 +64,7 @@ async def recipe_count(db: AsyncSession, user_id: int) -> int:
                 Recipe.author_id == user_id,
                 Recipe.published_revision_id.is_not(None),
                 Recipe.hidden.is_(False),
+                Recipe.visibility != "hidden",
             )
         )
         or 0
@@ -108,6 +103,13 @@ async def save(db: AsyncSession, user: User, form: ProfileForm) -> None:
         errors["default_avatar"] = "Выберите одну из картинок."
     if errors:
         raise ProfileError(errors)
+    if user.closed and not form.closed:
+        # A profile that is no longer closed lets in everyone who asked.
+        await db.execute(
+            update(Follow)
+            .where(Follow.followee_id == user.id, Follow.status == PENDING)
+            .values(status=ACTIVE)
+        )
     user.handle, user.display_name, user.bio = handle, name or None, bio or None
     user.closed, user.default_avatar = form.closed, picture
     await db.commit()

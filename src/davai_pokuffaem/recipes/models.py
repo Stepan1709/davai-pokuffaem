@@ -75,6 +75,8 @@ class Recipe(Base):
         ForeignKey("recipe_revision.id", ondelete="SET NULL", use_alter=True)
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Who may see it: everyone ("public"), the author's followers, or the author alone.
+    visibility: Mapped[str] = mapped_column(String(16), server_default="public")
 
 
 class Favorite(Base):

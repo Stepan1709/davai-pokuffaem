@@ -16,6 +16,7 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core import cache
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.people import follows
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.recipes import service as recipes
 from davai_pokuffaem.recipes import variants
@@ -102,7 +103,13 @@ async def _cached_listing(
     """Shared between visitors only when nothing personal shapes the answer."""
     # Names of products may be ones only that user sees, and the directory that resolves them
     # changes often: such answers are not kept at all.
-    if query.have or query.exclude or (user_id and await profiles.exclusions(db, user_id)):
+    if (
+        query.have
+        or query.exclude
+        or (user_id and await profiles.exclusions(db, user_id))
+        # Recipes for followers differ from one reader to another.
+        or (user_id and await follows.follows_anyone(db, user_id))
+    ):
         return await _listing(db, query, user_id)
     asked = json.dumps(asdict(query), sort_keys=True, ensure_ascii=False)
     versions = await cache.versions(db)

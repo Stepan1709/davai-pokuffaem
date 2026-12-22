@@ -1355,3 +1355,26 @@ input[type='file']::file-selector-button {
 	gap: 0.75rem;
 	align-items: flex-start;
 }
+.visibility-form {
+	margin-top: 0.4rem;
+	font-size: 0.9rem;
+}
+.visibility-form label {
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: center;
+}
+.visibility-form select {
+	width: auto;
+	padding: 0.25rem 0.5rem;
+	min-height: 0;
+}
+.profile-counts a {
+	color: inherit;
+}
+.people li form {
+	margin-top: 0.5rem;
+}
+.request-actions {
+	margin-top: 0.6rem;
+}

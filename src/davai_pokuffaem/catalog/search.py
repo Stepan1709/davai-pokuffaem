@@ -10,6 +10,7 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.ingredients import service as products
+from davai_pokuffaem.people import visibility
 from davai_pokuffaem.profiles import service as profiles
 
 PAGE = 20
@@ -185,6 +186,8 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
             conditions.append(f"rs.{key} <= {bind(key + '_max', high)}")
     if query.without:
         conditions.append(f"rs.variant_kinds @> {bind('without', [query.without], str)}")
+    # Recipes for followers only: for the author and the people who follow them.
+    conditions.append(visibility.visible_sql("r", bind("viewer", user_id)))
     if query.author_id is not None:
         conditions.append(f"r.author_id = {bind('author', query.author_id)}")
 

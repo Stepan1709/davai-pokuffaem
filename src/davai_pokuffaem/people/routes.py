@@ -7,13 +7,13 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
-from davai_pokuffaem.accounts.dependencies import current_user, require_user
+from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.storage import StorageError
-from davai_pokuffaem.people import avatars, service
+from davai_pokuffaem.people import avatars, follows, service
 from davai_pokuffaem.recipes.photos import PhotoError
 from davai_pokuffaem.web.pages import render
 
@@ -22,14 +22,21 @@ router = APIRouter()
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User | None, Depends(current_user)]
 SignedIn = Annotated[User, Depends(require_user)]
+Confirmed = Annotated[User, Depends(require_confirmed)]
 PRIVATE = {"Cache-Control": "private, no-store"}
+
+
+async def _person(db: AsyncSession, handle: str) -> User:
+    person = await service.by_handle(db, handle)
+    if person is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return person
 
 
 @router.get("/u/{handle}")
 async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Response:
-    person = await service.by_handle(db, handle)
-    if person is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    person = await _person(db, handle)
+    viewer_id = viewer.id if viewer else None
     storage = request.app.state.avatars
     result = await search.run(
         db,
@@ -45,9 +52,75 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         "recipe_count": await service.recipe_count(db, person.id),
         "cards": result.cards,
         "next_cursor": result.next_cursor,
-        "own": viewer is not None and viewer.id == person.id,
+        "own": viewer_id == person.id,
+        "counts": await follows.counts(db, person.id),
+        "follow": await follows.status(db, viewer_id, person.id) if viewer_id else follows.NONE,
+        "open": await follows.may_see_closed(db, person, viewer_id),
     }
     return await render(request, "person.html", context, headers=PRIVATE)
+
+
+@router.post("/u/{handle}/follow", dependencies=[Depends(verify_csrf)])
+async def follow(db: Db, user: Confirmed, handle: str) -> Response:
+    person = await _person(db, handle)
+    await follows.follow(db, user, person)
+    return RedirectResponse(f"/u/{person.handle}", status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/u/{handle}/unfollow", dependencies=[Depends(verify_csrf)])
+async def unfollow(db: Db, user: SignedIn, handle: str) -> Response:
+    person = await _person(db, handle)
+    await follows.unfollow(db, user.id, person.id)
+    return RedirectResponse(f"/u/{person.handle}", status.HTTP_303_SEE_OTHER)
+
+
+async def _list(
+    request: Request, db: AsyncSession, viewer: User | None, handle: str, which: str
+) -> Response:
+    person = await _person(db, handle)
+    storage = request.app.state.avatars
+    shown = await follows.may_see_closed(db, person, viewer.id if viewer else None)
+    load = follows.followers if which == "followers" else follows.following
+    context: dict[str, object] = {
+        "person": service.face(person, storage),
+        "which": which,
+        "open": shown,
+        "people": await load(db, storage, person.id) if shown else [],
+        "own": viewer is not None and viewer.id == person.id,
+    }
+    return await render(request, "follows.html", context, headers=PRIVATE)
+
+
+@router.get("/u/{handle}/followers")
+async def followers(request: Request, db: Db, viewer: Viewer, handle: str) -> Response:
+    return await _list(request, db, viewer, handle, "followers")
+
+
+@router.get("/u/{handle}/following")
+async def following(request: Request, db: Db, viewer: Viewer, handle: str) -> Response:
+    return await _list(request, db, viewer, handle, "following")
+
+
+@router.post("/my/followers/{handle}/remove", dependencies=[Depends(verify_csrf)])
+async def remove_follower(db: Db, user: SignedIn, handle: str) -> Response:
+    person = await _person(db, handle)
+    await follows.remove_follower(db, user.id, person.id)
+    return RedirectResponse(f"/u/{user.handle}/followers", status.HTTP_303_SEE_OTHER)
+
+
+@router.get("/my/requests")
+async def requests_page(request: Request, db: Db, user: SignedIn) -> Response:
+    found = await follows.requests(db, request.app.state.avatars, user.id)
+    return await render(request, "requests.html", {"people": found}, headers=PRIVATE)
+
+
+@router.post("/my/requests/{handle}/{choice}", dependencies=[Depends(verify_csrf)])
+async def answer_request(db: Db, user: SignedIn, handle: str, choice: str) -> Response:
+    if choice not in ("accept", "decline"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    person = await _person(db, handle)
+    await follows.answer(db, user, person, accept=choice == "accept")
+    return RedirectResponse("/my/requests", status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/people")
