@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import ArtDefs from '#lib/art/ArtDefs.svelte';
+	import Backdrop from '#lib/art/Backdrop.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Footer from '#lib/components/Footer.svelte';
 	import FeedbackPrompt from '#lib/components/FeedbackPrompt.svelte';
@@ -19,6 +20,7 @@
 {#if page.route.id?.startsWith('/cook/')}
 	{@render children()}
 {:else}
+	<Backdrop />
 	<div class="page">
 		<Header session={data.session} theme={data.theme} path={page.url.pathname + page.url.search} />
 		{@render children()}

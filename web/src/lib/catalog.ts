@@ -1,0 +1,33 @@
+/** The address of a catalog search: only the fields that are filled in, in a fixed order. */
+export function address(form: FormData): string {
+	const params = new URLSearchParams();
+	for (const [key, value] of form) {
+		if (typeof value === 'string' && value.trim() !== '') params.append(key, value.trim());
+	}
+	const search = params.toString();
+	return search ? `/catalog?${search}` : '/catalog';
+}
+
+type Query = {
+	cuisine: string;
+	dish_type: string;
+	difficulty: string;
+	diet: string;
+	without: string;
+	max_minutes: number | null;
+	ranges: Record<string, number | null>;
+	have: string;
+	exclude: string;
+};
+
+/** How many filters are set, to show on the folded panel. The text query is always in sight. */
+export function active(query: Query): number {
+	const plain = [query.cuisine, query.dish_type, query.difficulty, query.diet, query.without];
+	return (
+		plain.filter(Boolean).length +
+		(query.max_minutes !== null ? 1 : 0) +
+		Object.values(query.ranges).filter((value) => value !== null).length +
+		(query.have ? 1 : 0) +
+		(query.exclude ? 1 : 0)
+	);
+}
