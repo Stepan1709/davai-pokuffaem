@@ -68,12 +68,17 @@ class Choice:
 
 Setting = Number | Choice
 
-REPORT_THRESHOLD = Number("report_threshold", "Жалоб, после которых рецепт скрывается", 3, 1, 100)
-MODERATION_MODE = Choice(
-    "moderation_mode",
-    "Модерация",
-    "auto",
-    {"auto": "фильтры и ИИ, спорное человеку", "manual": "всё через человека"},
+REPORT_THRESHOLD_RECIPE = Number(
+    "report_threshold_recipe", "Жалоб, после которых рецепт скрывается", 3, 1, 100
+)
+REPORT_THRESHOLD_POST = Number(
+    "report_threshold_post", "Жалоб, после которых пост скрывается", 3, 1, 100
+)
+REPORT_THRESHOLD_COMMENT = Number(
+    "report_threshold_comment", "Жалоб, после которых комментарий скрывается", 3, 1, 100
+)
+REPORT_THRESHOLD_PROFILE = Number(
+    "report_threshold_profile", "Жалоб, после которых аватарка сбрасывается", 5, 1, 100
 )
 AI_DAILY_LIMIT = Number("ai_daily_limit_rub", "Расход на ИИ в сутки, ₽", 100, 0, 100_000)
 SPORTY_MAX_KCAL = Number("sporty_max_kcal", "«Спортивный»: ккал на 100 г не больше", 200, 1, 900)
@@ -95,8 +100,10 @@ FEEDBACK_ASK_DAYS = Number(
 RECIPES_PER_USER = Number("recipe_attempts", "Новых рецептов в час", 20, 1, 1000)
 
 SETTINGS: tuple[Setting, ...] = (
-    REPORT_THRESHOLD,
-    MODERATION_MODE,
+    REPORT_THRESHOLD_RECIPE,
+    REPORT_THRESHOLD_POST,
+    REPORT_THRESHOLD_COMMENT,
+    REPORT_THRESHOLD_PROFILE,
     AI_DAILY_LIMIT,
     SPORTY_MAX_KCAL,
     SPORTY_MAX_CARBS,

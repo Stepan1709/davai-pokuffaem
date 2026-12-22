@@ -190,6 +190,7 @@ async def _read_form(request: Request, db: AsyncSession) -> service.ProductData:
         density=_text(form, "density"),
         parent=_text(form, "parent"),
         synonyms=_text(form, "synonyms"),
+        alternatives=_text(form, "alternatives"),
         tag_ids=[i for i in tag_ids if str(i) in form.getlist("tags")],
         unit_grams={i: _text(form, f"unit_{i}") for i in unit_ids},
         verified=_text(form, "verified") == "on",
@@ -205,6 +206,7 @@ def _as_values(data: service.ProductData) -> dict[str, object]:
         "density": data.density,
         "parent": data.parent,
         "synonyms": data.synonyms.splitlines(),
+        "alternatives": data.alternatives.splitlines(),
         "tag_ids": list(data.tag_ids),
         "unit_grams": {str(key): value for key, value in data.unit_grams.items()},
         "verified": data.verified,
@@ -220,7 +222,13 @@ async def _existing(db: AsyncSession, ingredient_id: int) -> Ingredient:
 
 @admin_router.get("/new")
 async def new_page(request: Request, db: Db) -> Response:
-    values: dict[str, object] = {"synonyms": [], "tag_ids": [], "unit_grams": {}, "verified": True}
+    values: dict[str, object] = {
+        "synonyms": [],
+        "alternatives": [],
+        "tag_ids": [],
+        "unit_grams": {},
+        "verified": True,
+    }
     return await _product_page(request, db, None, values, {})
 
 
@@ -240,7 +248,11 @@ async def create(request: Request, db: Db, admin: Admin) -> Response:
 @admin_router.get("/{ingredient_id}")
 async def edit_page(request: Request, db: Db, ingredient_id: int) -> Response:
     ingredient = await _existing(db, ingredient_id)
-    values = service.summary(ingredient, await service.parent_name(db, ingredient))
+    values = service.summary(
+        ingredient,
+        await service.parent_name(db, ingredient),
+        await service.alternatives_of(db, ingredient.id),
+    )
     return await _product_page(request, db, ingredient_id, values, {})
 
 

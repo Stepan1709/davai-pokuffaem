@@ -183,8 +183,6 @@ async def _variants(
                 if sub.ingredient_id
                 else f"без «{old}»"
             )
-            if sub.origin == variants.AI:
-                text += " (сделано ИИ, проверьте состав)"
             changes.append(text)
         missing = values.get("missing")
         found.append(

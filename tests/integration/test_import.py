@@ -194,3 +194,23 @@ def test_command_works_as_a_separate_process(database: Database, settings: Setti
 
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     assert len(database.fetch("SELECT 1 FROM ingredient")) > 100
+
+
+def test_file_names_alternatives_even_those_below_in_the_file(
+    client: TestClient, database: Database
+) -> None:
+    as_admin(client, database)
+
+    response = upload(
+        client,
+        HEADER.replace("\n", ";alternatives\n")
+        + MILK.replace("\n", ";Соевое молоко|Неведомое молоко\n")
+        + "Соевое молоко;label;;;;;;;;;;;\n",
+    )
+
+    rows = database.fetch(
+        "SELECT i.name, a.name AS alt FROM ingredient_alternative x"
+        " JOIN ingredient i ON i.id = x.ingredient_id JOIN ingredient a ON a.id = x.alternative_id"
+    )
+    assert [(r["name"], r["alt"]) for r in rows] == [("Молоко", "Соевое молоко")]
+    assert "Неведомое молоко" in response.text

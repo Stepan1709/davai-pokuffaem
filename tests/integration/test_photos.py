@@ -7,8 +7,8 @@ from PIL import Image
 from davai_pokuffaem.core.storage import MemoryStorage
 
 from .conftest import Database
-from .forms import csrf_token, login, logout
-from .test_moderation import SOUP, decide, moderator, revision
+from .forms import csrf_token, logout
+from .test_moderation import SOUP, revision
 from .test_recipes import add_product, cook, form, new_recipe, publish
 
 pytestmark = pytest.mark.integration
@@ -102,23 +102,7 @@ def test_recipe_without_a_photo_is_published_and_offers_to_add_one(
     assert client.get(page).status_code == 200
 
 
-def test_recipe_with_a_new_photo_goes_to_people_without_an_ai_call(
-    client: TestClient, database: Database
-) -> None:
-    edit = start(client, database)
-
-    response = post_photos(client, edit, database, [dish(jpeg())], "submit")
-
-    assert response.status_code == 303
-    assert database.fetch("SELECT 1 FROM job WHERE kind = 'moderate_recipe'") == []
-    database.run_jobs()
-    row = revision(database)
-    assert row["status"] == "submitted" and row["to_human"] is True
-    moderator(client, database)
-    assert "Суп" in client.get("/admin/moderation").text
-
-
-def test_moderator_publishes_a_recipe_with_photos_and_the_page_shows_them(
+def test_recipe_with_photos_is_published_at_once_and_the_page_shows_them(
     client: TestClient, database: Database
 ) -> None:
     edit = start(client, database)
@@ -126,29 +110,28 @@ def test_moderator_publishes_a_recipe_with_photos_and_the_page_shows_them(
         dish(jpeg()),
         ("step_photo_new_0", ("step.jpg", jpeg((600, 600)), "image/jpeg")),
     ]
-    post_photos(client, edit, database, files, "submit", form(database, *SOUP, step_count="1"))
-    moderator(client, database)
-    rev = revision(database)["id"]
-    decide(client, rev, "publish")
 
+    response = post_photos(
+        client, edit, database, files, "submit", form(database, *SOUP, step_count="1")
+    )
+
+    assert response.status_code == 303
+    assert revision(database)["status"] == "published", "photos wait for no one"
     [recipe] = database.fetch("SELECT slug FROM recipe")
     [dish_row] = database.fetch("SELECT key FROM recipe_photo")
     [step_row] = database.fetch("SELECT photo_key FROM recipe_step")
+    logout(client)
     page = client.get(f"/recipe/{recipe['slug']}/").json()["recipe"]
     assert f"{dish_row['key']}-m.webp" in page["photos"][0]["medium"]
     assert f"{step_row['photo_key']}-m.webp" in page["steps"][0]["photo"]
     assert '"image"' in page["markup"], "schema.org markup carries the photo"
 
 
-def test_new_draft_of_a_published_recipe_keeps_the_photos_and_unchanged_photos_skip_the_ai(
+def test_new_draft_of_a_published_recipe_keeps_the_photos(
     client: TestClient, database: Database
 ) -> None:
     edit = start(client, database)
     post_photos(client, edit, database, [dish(jpeg())], "submit")
-    moderator(client, database)
-    decide(client, revision(database)["id"], "publish")
-    logout(client)
-    login(client)
     client.post(
         edit.replace("/edit", "/revise"),
         data={"csrf_token": csrf_token(client, "/my/recipes")},
@@ -160,8 +143,11 @@ def test_new_draft_of_a_published_recipe_keeps_the_photos_and_unchanged_photos_s
     fields = form(database, *SOUP, photo_keep=kept["key"], description="Новый текст")
     post_photos(client, edit, database, [], "submit", fields)
 
-    database.run_jobs()
-    assert revision(database)["to_human"] is False, "no new photo: the AI check goes on as usual"
+    assert revision(database)["status"] == "published"
+    shown = database.fetch(
+        "SELECT p.key FROM recipe_photo p JOIN recipe r ON r.published_revision_id = p.revision_id"
+    )
+    assert [row["key"] for row in shown] == [kept["key"]]
 
 
 def test_removed_photo_leaves_the_storage(client: TestClient, database: Database) -> None:

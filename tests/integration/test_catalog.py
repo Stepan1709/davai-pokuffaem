@@ -315,3 +315,146 @@ def test_number_of_queries_does_not_grow_with_the_number_of_recipes(
     assert max(after.values()) <= 14, after
     big = search(client, q="огурцом", sort="new")
     assert big.status_code == 200 and len(titles(big)) == 20
+
+
+def test_product_hints_start_with_the_typed_letters(client: TestClient, database: Database) -> None:
+    shelf(client, database)
+    database.fetch(
+        "INSERT INTO ingredient_synonym (ingredient_id, name, name_normalized)"
+        " SELECT id, 'Кура', 'кура' FROM ingredient WHERE name = 'Курица' RETURNING ingredient_id"
+    )
+    product(database, "Кумкват", status="pending")
+    logout(client)
+
+    hints = client.get("/api/ingredients/suggest", params={"q": "ку"})
+
+    assert hints.status_code == 200
+    # By the beginning of a name or a synonym, each product once; unchecked products are not hinted.
+    assert hints.json() == ["Курица"]
+    assert client.get("/api/ingredients/suggest", params={"q": "ап"}).json() == []
+    assert client.get("/api/ingredients/suggest", params={"q": "  "}).json() == []
+    assert client.get("/api/ingredients/suggest", params={"q": "М"}).json() == ["Молоко", "Мука"]
+
+
+def test_product_hints_are_at_most_ten(client: TestClient, database: Database) -> None:
+    for n in range(12):
+        product(database, f"Сыр {n:02}")
+
+    assert len(client.get("/api/ingredients/suggest", params={"q": "сыр"}).json()) == 10
+
+
+def test_a_product_both_at_hand_and_excluded_is_only_excluded(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Рис с курицей", lines(("Курица", "300"), ("Рис", "100")))
+    make(client, database, "Рис", lines(("Рис", "100")))
+
+    response = search(client, have="рис; курица", exclude="курица")
+
+    assert titles(response) == ["Рис"]
+    assert response.json()["found"]["conflicts"] == ["Курица"]
+
+
+def test_a_recipe_with_a_safe_replacement_is_found_by_those_who_exclude_the_product(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    product(database, "Молоко", 60, 3, 5, ("milk", "lactose"))
+    product(database, "Соевое молоко", 54, 3, 6)
+    edit = new_recipe(client)
+    rows = lines(("Мука", "200"), ("Молоко", "300"))
+    send(
+        client,
+        edit,
+        form(
+            database,
+            rows,
+            ["Влить молоко."],
+            title="Блины",
+            **swap(1, "lactose_free", name="Соевое молоко"),
+        ),
+        "submit",
+    )
+    database.run_jobs()
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+
+    found = search(client, exclude="Молоко")
+
+    assert titles(found) == ["Блины"]
+    [card] = found.json()["found"]["cards"]
+    assert card["swaps"] == ["Молоко → Соевое молоко"]
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["milk"])
+    mine = search(client)
+    assert titles(mine) == ["Блины"]
+    assert mine.json()["found"]["cards"][0]["swaps"] == ["Молоко → Соевое молоко"]
+
+
+def test_a_product_at_hand_lifts_the_profile_ban_on_it_only(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    product(database, "Сыр", 350, 25, 0, ("milk",))
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+    make(client, database, "Рис с сыром", lines(("Рис", "100"), ("Сыр", "50")))
+    make(client, database, "Сырники", lines(("Молоко", "100"), ("Сыр", "100")))
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["milk"], dislikes="Мука")
+
+    assert titles(search(client, have="Рис")) == []
+    # Cooking for someone else: what is at hand counts, the rest of the profile still does.
+    assert titles(search(client, have="Рис; Молоко")) == ["Каша"]
+    assert titles(search(client, have="Молоко")) == ["Каша"]
+
+
+def test_a_product_at_hand_does_not_lift_the_diet_or_an_exclusion_of_the_same_search(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["milk"])
+
+    assert titles(search(client, have="Молоко", diet="vegan")) == []
+    assert titles(search(client, have="Молоко", exclude="Молоко")) == []
+
+
+def optional(name: str, qty: str) -> dict[str, str]:
+    return {"name": name, "qty": qty, "optional": "1"}
+
+
+def test_an_optional_line_does_not_count_in_exclusions_diets_and_the_profile(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Салат", [*lines(("Капуста", "200")), optional("Грецкий орех", "30")])
+    make(client, database, "Ореховый салат", lines(("Капуста", "200"), ("Грецкий орех", "30")))
+    make(client, database, "Каша", [*lines(("Рис", "100")), optional("Молоко", "100")])
+
+    found = search(client, exclude="Грецкий орех")
+    assert titles(found) == ["Каша", "Салат"]
+    salad = next(c for c in found.json()["found"]["cards"] if c["title"] == "Салат")
+    assert salad["swaps"] == ["без «Грецкий орех» (по желанию)"]
+    assert titles(search(client, diet="vegan")) == ["Каша", "Ореховый салат", "Салат"]
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["nuts"])
+    assert titles(search(client)) == ["Каша", "Салат"]
+
+
+def test_a_product_at_hand_lifts_the_diet_of_the_profile_for_it(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+    make(client, database, "Курица с молоком", lines(("Курица", "100"), ("Молоко", "300")))
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, diet="vegan")
+
+    assert titles(search(client)) == []
+    assert titles(search(client, have="Молоко")) == ["Каша"]

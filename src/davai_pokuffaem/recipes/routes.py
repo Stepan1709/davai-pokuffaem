@@ -109,7 +109,6 @@ def _read(form: FormData) -> service.RecipeData:
         lines=lines,
         steps=steps,
         photos=[str(key) for key in form.getlist("photo_keep")],
-        single_version="single_version" in form,
     )
 
 
@@ -226,8 +225,8 @@ async def my_recipes(request: Request, db: Db, author: Author) -> Response:
 
 
 @router.get("/conflicts")
-async def conflicts(db: Db, author: Author, name: str = "") -> list[str]:
-    """Kinds of variant that the chosen product breaks, for the hint while the author types."""
+async def conflicts(db: Db, author: Author, name: str = "") -> substitutions.Conflicts:
+    """Kinds of variant the chosen product breaks and safe alternatives, for the editor."""
     return await substitutions.conflict_kinds(db, name[:100], author.id)
 
 
@@ -269,7 +268,7 @@ async def edit(request: Request, db: Db, author: Author, recipe_id: int) -> Resp
             raise service.RecipeError(problems)
         if submitting:
             await service.submit(db, author_id, draft, data)
-            outcome = await moderation.send(db, recipe, draft, request.app.state.ai)
+            outcome = await moderation.send(db, recipe, draft)
             where = f"/my/recipes/{recipe_id}/edit" if outcome == "returned" else "/my/recipes"
             result = RedirectResponse(f"{where}?sent={outcome}", status.HTTP_303_SEE_OTHER)
         else:
@@ -356,6 +355,8 @@ async def recipe_page(
         and await moderation_reports.author_of(db, found.recipe_id) != viewer.id
         and not await moderation_reports.has_reported(db, found.recipe_id, viewer.id)
     )
+    if context["can_report"]:
+        context["report_reasons"] = moderation_reports.reasons_for(moderation_reports.RECIPE)
     context["verdict"] = await _verdict(db, viewer, found)
     return await render(request, "recipes/page.html", context, headers=_PERSONAL)
 

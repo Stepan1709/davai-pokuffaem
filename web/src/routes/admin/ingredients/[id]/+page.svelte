@@ -29,6 +29,7 @@
 			<Field label="Плотность, г/мл (для ложек и стаканов)" name="density" inputmode="decimal" value={values.density ?? ''} error={errors.density} />
 			<Field label="Обобщающий продукт (название)" name="parent" value={values.parent ?? ''} error={errors.parent} />
 			<Field label="Синонимы, по одному в строке" name="synonyms" as="textarea" rows={4} value={values.synonyms.join('\n')} error={errors.synonyms} />
+			<Field label="Безопасные аналоги для тех, кому продукт нельзя (названия из справочника, по одному в строке)" name="alternatives" as="textarea" rows={3} value={(values.alternatives ?? []).join('\n')} error={errors.alternatives} />
 			<fieldset class="line">
 				<legend>Аллергены и происхождение</legend>
 				<div class="filters">

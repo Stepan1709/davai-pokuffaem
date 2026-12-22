@@ -7,6 +7,7 @@ type Data = {
 	verdict: Verdict | null;
 	slug: string;
 	can_report?: boolean;
+	report_reasons?: Record<string, string>;
 	kept?: boolean;
 	confirmed?: boolean;
 };

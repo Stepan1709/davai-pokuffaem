@@ -60,6 +60,20 @@ class IngredientTag(Base):
     tag_id: Mapped[int] = mapped_column(ForeignKey("tag.id"), primary_key=True)
 
 
+class IngredientAlternative(Base):
+    """A safe product to put instead of this one, for those who must not eat it."""
+
+    __tablename__ = "ingredient_alternative"
+
+    ingredient_id: Mapped[int] = mapped_column(
+        ForeignKey("ingredient.id", ondelete="CASCADE"), primary_key=True
+    )
+    alternative_id: Mapped[int] = mapped_column(
+        ForeignKey("ingredient.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    position: Mapped[int]
+
+
 class Ingredient(Base):
     __tablename__ = "ingredient"
     __table_args__ = (

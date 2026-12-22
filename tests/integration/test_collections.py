@@ -227,6 +227,28 @@ def test_unsuitable_dish_is_replaced_from_the_same_slot_for_that_user_only(
     assert shown(client.get("/api/home")) == guest
 
 
+def test_a_dish_with_an_optional_allergen_stays_in_the_collection_of_that_user(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    rows = [*lines(("Рис", "100")), {"name": "Грецкий орех", "qty": "20", "optional": "1"}]
+    porridge = make(client, database, "Каша с орехами", rows, dish_type="breakfast")
+    make(client, database, "Рисовая каша", lines(("Рис", "100")), dish_type="breakfast")
+    database.complete()
+    today = build.today()
+    database.fetch(f"INSERT INTO collection (kind, day, manual) VALUES ('daily', '{today}', true)")
+    database.fetch(
+        "INSERT INTO collection_item (collection_id, slot, position, recipe_id)"
+        " SELECT c.id, 'breakfast', 0, r.id FROM collection c, recipe r"
+        f" WHERE r.slug = '{porridge.split('/')[2]}'"
+    )
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["nuts"])
+
+    assert shown(client.get("/api/home")) == [porridge.split("/")[2]]
+
+
 def test_hidden_recipe_leaves_the_collections(client: TestClient, database: Database) -> None:
     seed(database, "lunch", 3)
     assemble(database)

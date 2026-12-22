@@ -19,6 +19,7 @@ export interface LineValues {
 	key: string;
 	subs: Record<string, SubData>;
 	conflicts: string[];
+	alternatives?: Record<string, string[]>;
 }
 
 export interface StepValues {
@@ -41,7 +42,6 @@ export interface EditorData {
 		active_minutes: string;
 		total_minutes: string;
 		finished_weight: string;
-		single_version: boolean;
 		lines: LineValues[];
 		steps: StepValues[];
 		photos: string[];

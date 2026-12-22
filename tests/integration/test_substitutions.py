@@ -177,7 +177,28 @@ def test_conflicts_of_a_chosen_product_are_available_while_the_author_types(
     found = client.get("/my/recipes/conflicts", params={"name": "Грецкий орех"})
     plain = client.get("/my/recipes/conflicts", params={"name": "Мука"})
 
-    assert found.json() == ["nut_free"] and plain.json() == []
+    assert found.json() == {"kinds": ["nut_free"], "alternatives": {}}
+    assert plain.json() == {"kinds": [], "alternatives": {}}
+
+
+def test_the_editor_hints_the_safe_alternatives_of_a_product_by_kind(
+    client: TestClient, database: Database
+) -> None:
+    nut_recipe(client, database)
+    milk = product(database, "Молоко", 60, 3, 5, ("milk", "lactose"))
+    soy = product(database, "Соевое молоко", 54, 3, 6)
+    goat = product(database, "Козье молоко", 68, 3, 4, ("milk", "lactose"))
+    for position, alternative in enumerate((soy, goat)):
+        database.fetch(
+            "INSERT INTO ingredient_alternative (ingredient_id, alternative_id, position)"
+            f" VALUES ({milk}, {alternative}, {position}) RETURNING 1"
+        )
+
+    found = client.get("/my/recipes/conflicts", params={"name": "молоко"}).json()
+
+    # Goat milk has lactose too: it is no alternative for any kind that milk breaks.
+    assert found["alternatives"] == {kind: ["Соевое молоко"] for kind in found["kinds"]}
+    assert "lactose_free" in found["kinds"]
 
 
 def published_with_swap(client: TestClient, database: Database) -> str:
@@ -252,28 +273,6 @@ def test_replacement_of_a_changed_line_is_hidden_until_the_author_confirms_it(
 
     draft = [s for s in stored(database) if s["revision_id"] == revision(database)["id"]]
     assert [s["status"] for s in draft] == ["active"]
-
-
-def test_ai_replacement_of_a_changed_line_is_dropped_and_of_an_unchanged_one_kept(
-    client: TestClient, database: Database
-) -> None:
-    edit = published_with_swap(client, database)
-    rows = revised(client, database, edit)
-    for kind, line in (("lactose_free", 1), ("vegan", 0)):
-        database.fetch(
-            "INSERT INTO substitution (revision_id, line_key, kind, ingredient_id, origin,"
-            f" status, line_sig) SELECT r.id, l.line_key, '{kind}', NULL, 'ai', 'active', "
-            "l.ingredient_id || ':' || l.grams FROM recipe_revision r JOIN recipe_ingredient l"
-            f" ON l.revision_id = r.id WHERE r.id = (SELECT max(id) FROM recipe_revision)"
-            f" AND l.position = {line}"
-        )
-    rows[1]["qty"] = "50"
-
-    save(client, database, edit, rows)
-
-    draft_id = revision(database)["id"]
-    left = [(s["kind"], s["origin"]) for s in stored(database) if s["revision_id"] == draft_id]
-    assert left == [("vegan", "ai")], "the AI one of the changed line is gone, the other stays"
 
 
 def test_low_calorie_high_protein_recipe_is_marked_sporty_and_limits_are_settings(

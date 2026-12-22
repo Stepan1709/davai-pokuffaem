@@ -12,8 +12,7 @@ from davai_pokuffaem.content import drafts
 from davai_pokuffaem.core import queue
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.logs import configure_logging
-from davai_pokuffaem.moderation import jobs as moderation_jobs
-from davai_pokuffaem.recipes import ai_jobs
+from davai_pokuffaem.recipes import jobs as recipe_jobs
 from davai_pokuffaem.settings import Settings
 
 IDLE_SECONDS = 1.0
@@ -26,9 +25,8 @@ def handlers(
 ) -> dict[str, queue.Handler]:
     return (
         emails.handlers(settings, sessions)
-        | moderation_jobs.handlers(settings, sessions)
         | collection_jobs.handlers(settings, sessions)
-        | ai_jobs.handlers(settings, sessions)
+        | recipe_jobs.handlers(settings, sessions)
         | drafts.handlers(settings, sessions)
     )
 

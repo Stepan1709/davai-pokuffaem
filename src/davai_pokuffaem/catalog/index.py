@@ -11,10 +11,24 @@ _FOLD = "translate(lower({}), 'ё', 'е')"
 
 _KINDS = "concat_ws(' ', cu.name, dt.name, g.tag_names)"
 
+# Tags and products (with their groups) of the lines that are not optional.
+_REQUIRED = """
+    SELECT
+        (SELECT array_agg(DISTINCT t.code) FROM recipe_ingredient ri
+            JOIN ingredient_tag it ON it.ingredient_id = ri.ingredient_id
+            JOIN tag t ON t.id = it.tag_id
+            WHERE ri.revision_id = rev.id AND NOT ri.optional) AS tags,
+        (SELECT array_agg(DISTINCT x) FROM recipe_ingredient ri
+            JOIN ingredient i ON i.id = ri.ingredient_id,
+            LATERAL unnest(ARRAY[i.id, i.parent_id]) x
+            WHERE ri.revision_id = rev.id AND NOT ri.optional AND x IS NOT NULL) AS ids
+"""
+
 _REINDEX = f"""
 INSERT INTO recipe_search (
     recipe_id, revision_id, title, document, cuisine_id, dish_type_id, difficulty,
-    total_minutes, kcal, protein, fat, carbs, line_count, tags, ingredient_ids, variant_kinds
+    total_minutes, kcal, protein, fat, carbs, line_count, tags, ingredient_ids, variant_kinds,
+    required_tags, required_ingredient_ids
 )
 SELECT r.id, rev.id, rev.title,
     setweight(to_tsvector('russian', {_FOLD.format("rev.title")}), 'A')
@@ -23,7 +37,8 @@ SELECT r.id, rev.id, rev.title,
     rev.cuisine_id, rev.dish_type_id, rev.difficulty, rev.total_minutes,
     rev.kcal_total / rev.servings, rev.protein_total / rev.servings,
     rev.fat_total / rev.servings, rev.carbs_total / rev.servings,
-    lc.line_count, coalesce(g.tags, '{{}}'), coalesce(w.ids, '{{}}'), coalesce(v.kinds, '{{}}')
+    lc.line_count, coalesce(g.tags, '{{}}'), coalesce(w.ids, '{{}}'), coalesce(v.kinds, '{{}}'),
+    coalesce(rq.tags, '{{}}'), coalesce(rq.ids, '{{}}')
 FROM recipe r
 JOIN recipe_revision rev ON rev.id = r.published_revision_id
 LEFT JOIN cuisine cu ON cu.id = rev.cuisine_id
@@ -56,6 +71,7 @@ LEFT JOIN LATERAL (
 LEFT JOIN LATERAL (
     SELECT array_agg(k) AS kinds FROM json_object_keys(rev.variants) k
 ) v ON true
+LEFT JOIN LATERAL ({_REQUIRED}) rq ON true
 __WHERE__
 ON CONFLICT (recipe_id) DO UPDATE SET
     revision_id = excluded.revision_id, title = excluded.title, document = excluded.document,
@@ -63,7 +79,9 @@ ON CONFLICT (recipe_id) DO UPDATE SET
     difficulty = excluded.difficulty, total_minutes = excluded.total_minutes,
     kcal = excluded.kcal, protein = excluded.protein, fat = excluded.fat, carbs = excluded.carbs,
     line_count = excluded.line_count, tags = excluded.tags,
-    ingredient_ids = excluded.ingredient_ids, variant_kinds = excluded.variant_kinds
+    ingredient_ids = excluded.ingredient_ids, variant_kinds = excluded.variant_kinds,
+    required_tags = excluded.required_tags,
+    required_ingredient_ids = excluded.required_ingredient_ids
 """
 
 _LEXEMES = """

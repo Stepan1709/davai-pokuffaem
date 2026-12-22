@@ -41,6 +41,10 @@ class RecipeSearch(Base):
     # The products and the groups they belong to.
     ingredient_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer))
     variant_kinds: Mapped[list[str]] = mapped_column(ARRAY(String))
+    # The same without the optional lines: what filters by restrictions look at,
+    # since an optional product can be left out.
+    required_tags: Mapped[list[str]] = mapped_column(ARRAY(String), server_default="{}")
+    required_ingredient_ids: Mapped[list[int]] = mapped_column(ARRAY(Integer), server_default="{}")
 
 
 class SearchLexeme(Base):

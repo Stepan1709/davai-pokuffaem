@@ -297,3 +297,38 @@ def test_generalisation_cannot_form_a_circle(client: TestClient, database: Datab
 
     assert response.status_code == 422
     assert "по кругу" in response.text
+
+
+def test_admin_names_safe_alternatives_of_a_product(client: TestClient, database: Database) -> None:
+    as_admin(client, database)
+    created_id(product(client, name="Соевое молоко"))
+    created_id(product(client, name="Овсяное молоко"))
+
+    milk = created_id(product(client, name="Молоко", alternatives="соевое молоко\nОвсяное молоко"))
+
+    rows = database.fetch(
+        "SELECT i.name FROM ingredient_alternative a JOIN ingredient i ON i.id = a.alternative_id"
+        " ORDER BY a.position"
+    )
+    assert [r["name"] for r in rows] == ["Соевое молоко", "Овсяное молоко"]
+    values = client.get(f"/admin/ingredients/{milk}").json()["values"]
+    assert values["alternatives"] == ["Соевое молоко", "Овсяное молоко"]
+
+
+def test_unknown_or_own_alternative_is_explained(client: TestClient, database: Database) -> None:
+    as_admin(client, database)
+
+    unknown = product(client, name="Молоко", alternatives="Кокосовое молоко")
+    milk = created_id(product(client, name="Молоко"))
+    itself = post(
+        client,
+        f"/admin/ingredients/{milk}",
+        name="Молоко",
+        source="label",
+        verified="on",
+        alternatives="молоко",
+    )
+
+    assert "Кокосовое молоко" in unknown.json()["errors"]["alternatives"]
+    assert "alternatives" in itself.json()["errors"]
+    assert database.fetch("SELECT 1 FROM ingredient_alternative") == []

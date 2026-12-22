@@ -1,8 +1,7 @@
 """Replacements of ingredients written by authors: checks, states, variants."""
 
-import uuid
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 from sqlalchemy import delete, select
@@ -11,12 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.ingredients.grams import UnknownConversionError
-from davai_pokuffaem.ingredients.models import Ingredient, IngredientTag, Tag, Unit
+from davai_pokuffaem.ingredients.models import (
+    Ingredient,
+    IngredientAlternative,
+    IngredientTag,
+    Tag,
+    Unit,
+)
 from davai_pokuffaem.recipes import nutrition, variants
 from davai_pokuffaem.recipes.models import RecipeIngredient, Substitution, VariantBan
 from davai_pokuffaem.recipes.variants import (
     ACTIVE,
-    AI,
     AUTHOR,
     AWAITING_AUTHOR,
     KINDS,
@@ -78,14 +82,49 @@ async def tags_of(db: AsyncSession, ingredient_ids: Sequence[int]) -> dict[int, 
     return {key: frozenset(value) for key, value in found.items()}
 
 
-async def conflict_kinds(db: AsyncSession, name: str, user_id: int) -> list[str]:
-    """Kinds of variant that a product breaks: the editor offers a replacement for them."""
+@dataclass
+class Conflicts:
+    """What the editor shows for a chosen product: kinds it breaks and safe products for each."""
+
+    kinds: list[str] = field(default_factory=list)
+    alternatives: dict[str, list[str]] = field(default_factory=dict)
+
+
+async def conflict_kinds(db: AsyncSession, name: str, user_id: int) -> Conflicts:
+    """Kinds of variant that a product breaks and its alternatives that suit each kind."""
     product = await products.find(db, name, user_id)
     if product is None:
-        return []
-    return variants.conflicts(
-        (await tags_of(db, [product.id])).get(product.id, frozenset()), await bans(db)
+        return Conflicts()
+    forbidden = await bans(db)
+    kinds = variants.conflicts(
+        (await tags_of(db, [product.id])).get(product.id, frozenset()), forbidden
     )
+    if not kinds:
+        return Conflicts()
+    rows = list(
+        await db.execute(
+            select(Ingredient.id, Ingredient.name)
+            .join(IngredientAlternative, IngredientAlternative.alternative_id == Ingredient.id)
+            .where(
+                IngredientAlternative.ingredient_id == product.id,
+                Ingredient.status == VERIFIED,
+            )
+            .order_by(IngredientAlternative.position)
+        )
+    )
+    tags = await tags_of(db, [i for i, _ in rows])
+    alternatives = {
+        kind: names
+        for kind in kinds
+        if (
+            names := [
+                n
+                for i, n in rows
+                if not tags.get(i, frozenset()) & forbidden.get(kind, frozenset())
+            ]
+        )
+    }
+    return Conflicts(kinds, alternatives)
 
 
 async def prepare(
@@ -110,7 +149,6 @@ async def prepare(
         )
     }
     result: list[Substitution] = []
-    taken: set[tuple[uuid.UUID, str]] = set()
     for item in built:
         for kind, data in typed.get(item.row, {}).items():
             if kind not in KINDS or not (data.name.strip() or data.remove):
@@ -159,7 +197,6 @@ async def prepare(
             status = PENDING if replacement and replacement.status != VERIFIED else ACTIVE
             if previous and previous.origin == AUTHOR and previous.line_sig != sig and not data.ok:
                 status, sig = AWAITING_AUTHOR, previous.line_sig
-            taken.add((item.line.line_key, kind))
             result.append(
                 Substitution(
                     revision_id=revision_id,
@@ -172,24 +209,6 @@ async def prepare(
                     origin=AUTHOR,
                     status=status,
                     line_sig=sig,
-                )
-            )
-    current = {b.line.line_key: signature(b.line) for b in built}
-    for (key, kind), old in existing.items():
-        # A replacement made by the model stays only while its line is the same.
-        if old.origin == AI and (key, kind) not in taken and current.get(key) == old.line_sig:
-            result.append(
-                Substitution(
-                    revision_id=revision_id,
-                    line_key=key,
-                    kind=kind,
-                    ingredient_id=old.ingredient_id,
-                    quantity=old.quantity,
-                    unit_id=old.unit_id,
-                    grams=old.grams,
-                    origin=AI,
-                    status=old.status,
-                    line_sig=old.line_sig,
                 )
             )
     return result
