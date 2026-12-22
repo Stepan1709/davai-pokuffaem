@@ -13,7 +13,10 @@ from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.storage import StorageError
+from davai_pokuffaem.moderation import reports
+from davai_pokuffaem.moderation.routes import file_report
 from davai_pokuffaem.people import avatars, follows, service
+from davai_pokuffaem.posts import service as posts
 from davai_pokuffaem.recipes.photos import PhotoError
 from davai_pokuffaem.web.pages import render
 
@@ -38,6 +41,10 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
     person = await _person(db, handle)
     viewer_id = viewer.id if viewer else None
     storage = request.app.state.avatars
+    shown_to_viewer = await follows.may_see_closed(db, person, viewer_id)
+    can_report = not person.hidden and await reports.may_report(
+        db, viewer, reports.PROFILE, person.id, person.id
+    )
     result = await search.run(
         db,
         search.Query(
@@ -47,7 +54,8 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
     )
     context: dict[str, object] = {
         "person": service.face(person, storage),
-        "bio": person.bio or "",
+        "bio": "" if person.hidden else person.bio or "",
+        "hidden": person.hidden,
         "closed": person.closed,
         "recipe_count": await service.recipe_count(db, person.id),
         "cards": result.cards,
@@ -55,9 +63,26 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         "own": viewer_id == person.id,
         "counts": await follows.counts(db, person.id),
         "follow": await follows.status(db, viewer_id, person.id) if viewer_id else follows.NONE,
-        "open": await follows.may_see_closed(db, person, viewer_id),
+        "open": shown_to_viewer,
+        "posts": await posts.shown(
+            db,
+            request.app.state.storage,
+            storage,
+            await posts.of_author(db, person) if shown_to_viewer and not person.hidden else [],
+            viewer_id,
+        ),
+        "can_report": can_report,
+        "report_reasons": reports.reasons_for(reports.PROFILE) if can_report else {},
+        "reported": "reported" in request.query_params,
     }
     return await render(request, "person.html", context, headers=PRIVATE)
+
+
+@router.post("/u/{handle}/report", dependencies=[Depends(verify_csrf)])
+async def report(request: Request, db: Db, user: Confirmed, handle: str) -> Response:
+    person = await _person(db, handle)
+    await file_report(request, db, user, reports.PROFILE, person.id)
+    return RedirectResponse(f"/u/{person.handle}?reported=1", status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/u/{handle}/follow", dependencies=[Depends(verify_csrf)])

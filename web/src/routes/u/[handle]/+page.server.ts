@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Card, Face } from '#lib/types.js';
+import type { Card, Face, Post } from '#lib/types.js';
 
 type Data = {
 	person: Face;
@@ -13,6 +13,11 @@ type Data = {
 	counts: { followers: number; following: number };
 	follow: 'none' | 'pending' | 'active';
 	open: boolean;
+	hidden: boolean;
+	posts: Post[];
+	can_report: boolean;
+	report_reasons: Record<string, string>;
+	reported: boolean;
 };
 
 export const load: PageServerLoad = (event) =>
@@ -20,5 +25,6 @@ export const load: PageServerLoad = (event) =>
 
 export const actions: Actions = {
 	follow: forward((event) => `/u/${encodeURIComponent(event.params.handle ?? '')}/follow`),
-	unfollow: forward((event) => `/u/${encodeURIComponent(event.params.handle ?? '')}/unfollow`)
+	unfollow: forward((event) => `/u/${encodeURIComponent(event.params.handle ?? '')}/unfollow`),
+	report: forward((event) => `/u/${encodeURIComponent(event.params.handle ?? '')}/report`)
 };

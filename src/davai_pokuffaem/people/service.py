@@ -44,11 +44,13 @@ class ProfileForm:
 
 
 def face(user: User, storage: Storage) -> Face:
+    """A profile hidden after reports keeps only its nickname and a drawn picture."""
+    shown = not user.hidden
     return Face(
         id=user.id,
         handle=user.handle,
-        name=user.display_name or user.handle,
-        avatar=avatars.url(storage, user.avatar_key) if user.avatar_key else None,
+        name=(user.display_name if shown else None) or user.handle,
+        avatar=avatars.url(storage, user.avatar_key) if user.avatar_key and shown else None,
         default_avatar=user.default_avatar,
     )
 

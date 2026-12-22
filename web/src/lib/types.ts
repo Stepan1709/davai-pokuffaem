@@ -30,6 +30,19 @@ export interface Card {
 	swaps: string[];
 }
 
+/** A post as a reader sees it. */
+export interface Post {
+	id: number;
+	author: Face;
+	text: string;
+	created_at: string;
+	edited: boolean;
+	photos: string[];
+	recipe: { slug: string; title: string; description: string; photo: string | null } | null;
+	comments_enabled: boolean;
+	own: boolean;
+}
+
 export interface Provider {
 	name: string;
 	title: string;

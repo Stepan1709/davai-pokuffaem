@@ -1,0 +1,261 @@
+"""Writing, editing and showing posts."""
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.core import notifications
+from davai_pokuffaem.core.storage import Storage, StorageError
+from davai_pokuffaem.moderation import filters
+from davai_pokuffaem.people import follows, visibility
+from davai_pokuffaem.people import service as people
+from davai_pokuffaem.posts.models import Post, PostPhoto
+from davai_pokuffaem.recipes import photos
+from davai_pokuffaem.recipes.models import Recipe, RecipePhoto, RecipeRevision
+
+MAX_TEXT = 3000
+MAX_PHOTOS = 4
+PAGE = 20
+# A link to a recipe of this site, full or from the root: it becomes the block under the text.
+RECIPE_LINK = re.compile(r"(?:https?://[^\s/]+)?/recipe/([a-z0-9-]{1,64})/?(?=[\s.,;:!?)]|$)")
+
+
+class PostError(Exception):
+    def __init__(self, errors: dict[str, str]) -> None:
+        super().__init__(errors)
+        self.errors = errors
+
+
+@dataclass
+class Draft:
+    text: str = ""
+    recipe: str = ""
+    comments_enabled: bool = True
+
+
+@dataclass(frozen=True)
+class Attached:
+    """The block of a recipe: a photo on the left, the title and the description."""
+
+    slug: str
+    title: str
+    description: str
+    photo: str | None
+
+
+@dataclass
+class Shown:
+    id: int
+    author: people.Face
+    text: str
+    created_at: datetime
+    edited: bool
+    photos: list[str] = field(default_factory=list)
+    recipe: Attached | None = None
+    comments_enabled: bool = True
+    own: bool = False
+
+
+def _cut_links(text: str) -> tuple[str, str | None]:
+    """The text without links to recipes, and the slug of the first of them."""
+    found = RECIPE_LINK.search(text)
+    stripped = RECIPE_LINK.sub("", text)
+    stripped = "\n".join(" ".join(line.split()) for line in stripped.splitlines()).strip()
+    return stripped, found[1] if found else None
+
+
+async def recipe_by_slug(db: AsyncSession, slug: str, viewer_id: int) -> Recipe | None:
+    """A published recipe the author may see: only those can be written about."""
+    recipe = await db.scalar(
+        select(Recipe).where(
+            Recipe.slug == slug,
+            Recipe.hidden.is_(False),
+            Recipe.published_revision_id.is_not(None),
+        )
+    )
+    if recipe is None or not await visibility.can_see(
+        db, recipe.visibility, recipe.author_id, viewer_id
+    ):
+        return None
+    return recipe
+
+
+async def _check(db: AsyncSession, author: User, draft: Draft) -> tuple[str, Recipe | None]:
+    text, linked = _cut_links(draft.text)
+    errors: dict[str, str] = {}
+    slug = draft.recipe.strip().strip("/").rpartition("/")[2] or linked
+    recipe = await recipe_by_slug(db, slug, author.id) if slug else None
+    if slug and recipe is None:
+        errors["recipe"] = "Такого рецепта нет или он вам не виден."
+    if len(text) > MAX_TEXT:
+        errors["text"] = f"Не длиннее {MAX_TEXT} символов."
+    elif not text and recipe is None:
+        errors["text"] = "Напишите что-нибудь или прикрепите рецепт."
+    elif problems := filters.check({"text": text}):
+        errors["text"] = f"Текст не опубликован: {problems[0].reason}."
+    if errors:
+        raise PostError(errors)
+    return text, recipe
+
+
+async def _tell_about_recipe(db: AsyncSession, author: User, post: Post, recipe: Recipe) -> None:
+    await notifications.tell(
+        db,
+        recipe.author_id,
+        author.id,
+        notifications.RECIPE_IN_POST,
+        f"@{author.handle} написал пост о вашем рецепте.",
+        f"/p/{post.id}",
+        post_id=post.id,
+    )
+
+
+async def create(
+    db: AsyncSession, storage: Storage, author: User, draft: Draft, files: list[bytes]
+) -> int:
+    """Publish at once: only the stop filter stands before it. Photos are checked first."""
+    text, recipe = await _check(db, author, draft)
+    if len(files) > MAX_PHOTOS:
+        raise PostError({"photos": f"Не больше {MAX_PHOTOS} фото."})
+    stored: list[photos.Stored] = []
+    try:
+        for data in files:
+            stored.append(await photos.store(storage, data))
+    except (photos.PhotoError, StorageError) as error:
+        for done in stored:
+            await photos.remove(storage, done.key)
+        if isinstance(error, StorageError):
+            raise
+        raise PostError({"photos": str(error)}) from None
+    post = Post(
+        author_id=author.id,
+        text=text,
+        recipe_id=recipe.id if recipe else None,
+        comments_enabled=draft.comments_enabled,
+    )
+    db.add(post)
+    await db.flush()
+    for position, photo in enumerate(stored):
+        db.add(
+            PostPhoto(
+                post_id=post.id,
+                position=position,
+                key=photo.key,
+                width=photo.width,
+                height=photo.height,
+            )
+        )
+    if recipe is not None:
+        await _tell_about_recipe(db, author, post, recipe)
+    await db.commit()
+    return post.id
+
+
+async def edit(db: AsyncSession, author: User, post: Post, draft: Draft) -> None:
+    """The text, the recipe and whether comments are open; photos stay as they are."""
+    text, recipe = await _check(db, author, draft)
+    before = post.recipe_id
+    post.text, post.recipe_id = text, recipe.id if recipe else None
+    post.comments_enabled = draft.comments_enabled
+    post.edited_at = func.now()
+    if recipe is not None and recipe.id != before:
+        await _tell_about_recipe(db, author, post, recipe)
+    await db.commit()
+
+
+async def remove(db: AsyncSession, storage: Storage, post: Post) -> None:
+    keys = list(await db.scalars(select(PostPhoto.key).where(PostPhoto.post_id == post.id)))
+    await db.execute(delete(Post).where(Post.id == post.id))
+    await db.commit()
+    for key in keys:
+        await photos.remove(storage, key)
+
+
+async def may_see(db: AsyncSession, post: Post, author: User, viewer_id: int | None) -> bool:
+    """A post of a closed profile is for its approved followers; a hidden one for nobody."""
+    if post.hidden or author.hidden:
+        return False
+    return await follows.may_see_closed(db, author, viewer_id)
+
+
+async def attached(
+    db: AsyncSession, storage: Storage, recipe_ids: set[int], viewer_id: int | None
+) -> dict[int, Attached]:
+    """The blocks of these recipes, only of those the viewer may see."""
+    if not recipe_ids:
+        return {}
+    rows = await db.execute(
+        select(Recipe, RecipeRevision.title, RecipeRevision.description)
+        .join(RecipeRevision, RecipeRevision.id == Recipe.published_revision_id)
+        .where(Recipe.id.in_(recipe_ids), Recipe.hidden.is_(False), Recipe.slug.is_not(None))
+    )
+    found = {}
+    for recipe, title, description in rows:
+        if not await visibility.can_see(db, recipe.visibility, recipe.author_id, viewer_id):
+            continue
+        key = await db.scalar(
+            select(RecipePhoto.key)
+            .where(RecipePhoto.revision_id == recipe.published_revision_id)
+            .order_by(RecipePhoto.position)
+            .limit(1)
+        )
+        found[recipe.id] = Attached(
+            slug=recipe.slug or "",
+            title=title,
+            description=(description or "")[:200],
+            photo=photos.url(storage, key, "s") if key else None,
+        )
+    return found
+
+
+async def shown(
+    db: AsyncSession,
+    storage: Storage,
+    avatars: Storage,
+    rows: list[tuple[Post, User]],
+    viewer_id: int | None,
+) -> list[Shown]:
+    """Posts as a reader sees them, in the order given."""
+    ids = [post.id for post, _ in rows]
+    pictures: dict[int, list[str]] = {}
+    for post_id, key in await db.execute(
+        select(PostPhoto.post_id, PostPhoto.key)
+        .where(PostPhoto.post_id.in_(ids))
+        .order_by(PostPhoto.post_id, PostPhoto.position)
+    ):
+        pictures.setdefault(post_id, []).append(photos.url(storage, key, "m"))
+    blocks = await attached(
+        db, storage, {post.recipe_id for post, _ in rows if post.recipe_id}, viewer_id
+    )
+    return [
+        Shown(
+            id=post.id,
+            author=people.face(author, avatars),
+            text=post.text,
+            created_at=post.created_at,
+            edited=post.edited_at is not None,
+            photos=pictures.get(post.id, []),
+            recipe=blocks.get(post.recipe_id) if post.recipe_id else None,
+            comments_enabled=post.comments_enabled,
+            own=viewer_id == author.id,
+        )
+        for post, author in rows
+    ]
+
+
+async def of_author(
+    db: AsyncSession, author: User, before: int | None = None
+) -> list[tuple[Post, User]]:
+    query = (
+        select(Post)
+        .where(Post.author_id == author.id, Post.hidden.is_(False))
+        .order_by(Post.id.desc())
+        .limit(PAGE)
+    )
+    if before is not None:
+        query = query.where(Post.id < before)
+    return [(post, author) for post in await db.scalars(query)]

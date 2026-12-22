@@ -3,6 +3,8 @@
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 
 	import Notice from '#lib/components/Notice.svelte';
+	import PostCard from '#lib/components/PostCard.svelte';
+	import ReportForm from '#lib/components/ReportForm.svelte';
 
 	let { data, form } = $props();
 	const person = $derived(data.person);
@@ -12,6 +14,8 @@
 <svelte:head><title>{person.name} (@{person.handle}) — Давай покуфаем</title></svelte:head>
 
 <main class="container stack">
+	{#if data.reported}<Notice kind="ok">Жалоба отправлена. Спасибо!</Notice>{/if}
+	{#if data.hidden}<Notice kind="info">Профиль скрыт после жалоб и ждёт решения модератора: пока видно только ник.</Notice>{/if}
 	<section class="card profile-head">
 		<Avatar face={person} size={112} />
 		<div class="stack profile-text">
@@ -53,6 +57,20 @@
 		</div>
 	</section>
 
+	<div class="row profile-section-head">
+		<h2>Посты</h2>
+		{#if data.own}<a class="btn" href="/posts/new">Написать пост</a>{/if}
+	</div>
+	{#if !data.open}
+		<p class="muted">Профиль закрыт: посты видят подписчики, которых принял автор.</p>
+	{:else if data.posts.length}
+		<div class="stack posts">
+			{#each data.posts as post (post.id)}<PostCard {post} />{/each}
+		</div>
+	{:else}
+		<p class="muted">Постов пока нет.</p>
+	{/if}
+
 	<h2>Рецепты</h2>
 	{#if data.cards.length}
 		<div class="grid">
@@ -64,4 +82,5 @@
 	{:else}
 		<p class="muted">Здесь пока нет рецептов.</p>
 	{/if}
+	{#if data.can_report}<ReportForm reasons={data.report_reasons} what="профиль" />{/if}
 </main>

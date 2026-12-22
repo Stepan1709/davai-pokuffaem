@@ -39,6 +39,8 @@ class User(Base):
     default_avatar: Mapped[int] = mapped_column(SmallInteger, server_default="1")
     # A closed profile shows its posts and lists to approved followers only.
     closed: Mapped[bool] = mapped_column(server_default=false())
+    # Hidden after reports: only the nickname is shown until a moderator decides.
+    hidden: Mapped[bool] = mapped_column(server_default=false())
 
 
 class AuthIdentity(Base):

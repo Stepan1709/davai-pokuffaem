@@ -6,6 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse, Response
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData
 
@@ -15,6 +16,7 @@ from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import COOKIE_NAME, delete_user_sessions
 from davai_pokuffaem.people import avatars
+from davai_pokuffaem.posts.models import Post, PostPhoto
 from davai_pokuffaem.profiles import account, service
 from davai_pokuffaem.recipes import photos
 from davai_pokuffaem.web.pages import render
@@ -129,7 +131,16 @@ async def delete(request: Request, db: Db, user: SignedIn) -> Response:
     if "confirm" not in form:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Подтвердите удаление.")
     user_id, avatar = user.id, user.avatar_key
+    post_photos = set(
+        await db.scalars(
+            select(PostPhoto.key)
+            .join(Post, Post.id == PostPhoto.post_id)
+            .where(Post.author_id == user_id)
+        )
+    )
     keys = await account.delete_account(db, user_id)
+    for key in post_photos:
+        await photos.remove(request.app.state.storage, key)
     for key in await photos.unused(db, keys):
         await photos.remove(request.app.state.storage, key)
     if avatar:

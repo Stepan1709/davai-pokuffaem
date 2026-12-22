@@ -8,6 +8,19 @@
 	let { data, form } = $props();
 	const r = $derived(data.recipe);
 	const signedIn = $derived(!!data.session.user);
+
+	// The link goes to the clipboard; where that is not allowed, the system share sheet or a prompt.
+	let copied = $state(false);
+	async function share() {
+		const url = `${location.origin}/recipe/${data.slug}/`;
+		try {
+			await navigator.clipboard.writeText(url);
+			copied = true;
+			setTimeout(() => (copied = false), 2500);
+		} catch {
+			if (navigator.share) await navigator.share({ title: r.title, url }).catch(() => {});
+		}
+	}
 </script>
 
 <svelte:head>
@@ -29,6 +42,8 @@
 			{/if}
 				<div class="row" style="margin-top: 1rem">
 					<a class="btn" href="/cook/{data.slug}?servings={r.servings}">Готовить по шагам</a>
+					<button class="btn btn-secondary" type="button" onclick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться'}</button>
+					{#if data.confirmed}<a class="btn btn-secondary" href="/posts/new?recipe={data.slug}">Написать о рецепте</a>{/if}
 					{#if !signedIn}
 						<a class="btn btn-secondary" href="/auth/login?next=/recipe/{data.slug}/">Войдите, чтобы добавить в избранное</a>
 					{:else if data.kept}
