@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { active, address } from './catalog.js';
+import { active, address, folding } from './catalog.js';
 
 describe('catalog address', () => {
 	it('keeps only the filled fields', () => {
@@ -29,5 +29,14 @@ describe('active filters', () => {
 
 	it('counts every filter that is set', () => {
 		expect(active({ ...none, cuisine: 'russian', max_minutes: 30, ranges: { kcal_min: 100, kcal_max: null }, have: 'Рис' })).toBe(4);
+	});
+});
+
+describe('folded filters', () => {
+	it('come from the cookie the page wrote, and are unknown without it', () => {
+		expect(folding('closed')).toBe('closed');
+		expect(folding('open')).toBe('open');
+		expect(folding(undefined)).toBeNull();
+		expect(folding('anything')).toBeNull();
 	});
 });

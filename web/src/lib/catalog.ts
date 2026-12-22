@@ -31,3 +31,11 @@ export function active(query: Query): number {
 		(query.exclude ? 1 : 0)
 	);
 }
+
+/** The cookie the catalog writes when its filters are folded or unfolded. */
+export const FOLD_COOKIE = 'catalog_filters';
+
+/** The folded state the page remembered; null before scripts ever ran on it. */
+export function folding(value: string | undefined): 'open' | 'closed' | null {
+	return value === 'open' || value === 'closed' ? value : null;
+}

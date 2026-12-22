@@ -276,6 +276,50 @@ main.container {
 .menu {
 	position: relative;
 }
+.nav-links {
+	display: contents;
+}
+/* The sections menu is for phones; on a wide screen the links stand in the header. */
+.sections-menu {
+	display: none;
+}
+@media (max-width: 700px) {
+	.header .container {
+		flex-wrap: nowrap;
+		gap: 0.5rem;
+	}
+	.logo {
+		font-size: 1.1rem;
+		line-height: 1.1;
+		min-width: 0;
+	}
+	.logo svg {
+		width: 1.8rem;
+		height: 1.8rem;
+		flex: none;
+	}
+	.nav {
+		flex-wrap: nowrap;
+		gap: 0.25rem;
+	}
+	.nav .nav-links,
+	.nav .nav-register,
+	.menu .menu-label {
+		display: none;
+	}
+	.sections-menu {
+		display: block;
+	}
+	.sections-menu summary {
+		padding: 0.35rem;
+	}
+}
+@media (max-width: 360px) {
+	/* The apple alone stands for the name on the narrowest screens. */
+	.logo {
+		font-size: 0;
+	}
+}
 .menu summary {
 	list-style: none;
 	display: flex;
@@ -764,6 +808,15 @@ textarea:focus {
 	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
 	gap: 0.9rem;
 	align-items: start;
+}
+/* An ingredient: the product takes half, the amount and the unit a quarter each. */
+.filters.ing-row {
+	grid-template-columns: 2fr 1fr 1fr;
+}
+@media (max-width: 640px) {
+	.filters.ing-row {
+		grid-template-columns: 1fr;
+	}
 }
 .filters .wide {
 	grid-column: 1 / -1;
@@ -1397,6 +1450,8 @@ input[type='file']::file-selector-button {
 }
 .post-text {
 	margin: 0;
+	/* However wide the card, lines stay short enough to read. */
+	max-width: 70ch;
 	white-space: pre-line;
 	overflow-wrap: anywhere;
 }
@@ -1460,7 +1515,6 @@ a.recipe-block:hover {
 	margin-inline: auto;
 }
 .posts {
-	max-width: 44rem;
 	margin-bottom: 1rem;
 }
 .profile-section-head {

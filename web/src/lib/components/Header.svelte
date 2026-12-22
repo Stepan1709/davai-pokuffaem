@@ -9,26 +9,42 @@
 	let { session, theme, path }: { session: Session; theme: Theme; path: string } = $props();
 	const user = $derived(session.user);
 
-	// The menu is a <details>, so it opens without scripts too; with them it closes
-	// after a choice, on a click elsewhere and on Escape.
+	// The menus are <details>, so they open without scripts too; with them they close
+	// after a choice, on a click elsewhere and on Escape. On a phone the sections of the
+	// site go into their own menu, so that the header keeps to one line.
 	let open = $state(false);
 	let menu: HTMLDetailsElement | undefined = $state();
+	let sectionsOpen = $state(false);
+	let sections: HTMLDetailsElement | undefined = $state();
 
-	afterNavigate(() => (open = false));
+	afterNavigate(() => {
+		open = false;
+		sectionsOpen = false;
+	});
 
 	function outside(event: MouseEvent) {
-		if (open && menu && !menu.contains(event.target as Node)) open = false;
+		const target = event.target as Node;
+		if (open && menu && !menu.contains(target)) open = false;
+		if (sectionsOpen && sections && !sections.contains(target)) sectionsOpen = false;
 	}
 
 	function escape(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') {
+		if (event.key !== 'Escape') return;
+		if (open) {
 			open = false;
 			menu?.querySelector('summary')?.focus();
+		}
+		if (sectionsOpen) {
+			sectionsOpen = false;
+			sections?.querySelector('summary')?.focus();
 		}
 	}
 
 	function chosen(event: MouseEvent) {
-		if ((event.target as Element).closest('a')) open = false;
+		if ((event.target as Element).closest('a')) {
+			open = false;
+			sectionsOpen = false;
+		}
 	}
 </script>
 
@@ -45,16 +61,29 @@
 			Давай покуфаем!
 		</a>
 		<nav class="nav" aria-label="Основное меню">
-			{#if user}<a href="/feed">Лента</a>{/if}
-			<a href="/catalog">Каталог</a>
-			<a href="/collections">Подборки</a>
-			<a href="/people">Люди</a>
+			{#snippet links()}
+				<a href="/feed">Лента</a>
+				<a href="/catalog">Каталог</a>
+				<a href="/collections">Подборки</a>
+				<a href="/people">Люди</a>
+			{/snippet}
+			<span class="nav-links">{@render links()}</span>
+			<details class="menu sections-menu" bind:this={sections} bind:open={sectionsOpen}>
+				<summary aria-label="Разделы">
+					<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+				</summary>
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<div class="menu-list" onclick={chosen}>
+					{@render links()}
+					{#if !user}<hr /><a href="/auth/register">Регистрация</a>{/if}
+				</div>
+			</details>
 			{#if user}
 				{#if user.confirmed}<Bell unread={user.unread} />{/if}
 				<details class="menu" bind:this={menu} bind:open>
 					<summary>
 						<Avatar face={user.face} size={28} />
-						<span>Профиль</span>
+						<span class="menu-label">Профиль</span>
 					</summary>
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 					<div class="menu-list" onclick={chosen}>
@@ -76,7 +105,7 @@
 				</details>
 			{:else}
 				<a class="btn btn-secondary" href="/auth/login">Войти</a>
-				<a class="btn" href="/auth/register">Регистрация</a>
+				<a class="btn nav-register" href="/auth/register">Регистрация</a>
 			{/if}
 			<ThemeToggle {theme} back={path} />
 		</nav>
