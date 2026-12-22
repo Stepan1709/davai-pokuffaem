@@ -109,12 +109,15 @@ async def _check(db: AsyncSession, author: User, draft: Draft) -> tuple[str, Rec
 
 
 async def _tell_about_recipe(db: AsyncSession, author: User, post: Post, recipe: Recipe) -> None:
+    title = await db.scalar(
+        select(RecipeRevision.title).where(RecipeRevision.id == recipe.published_revision_id)
+    )
     await notifications.tell(
         db,
         recipe.author_id,
         author.id,
         notifications.RECIPE_IN_POST,
-        f"@{author.handle} написал пост о вашем рецепте.",
+        f"@{author.handle} пишет о вашем рецепте «{title}».",
         f"/p/{post.id}",
         post_id=post.id,
     )

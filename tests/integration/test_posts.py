@@ -74,6 +74,8 @@ def test_a_link_to_a_recipe_becomes_its_block_and_tells_the_author(
     assert shown["recipe"]["title"] == "Рисовая каша"
     assert shown["recipe"]["slug"] == address.split("/")[2]
     assert notices(database, "cook")[-1:] == ["recipe_in_post"]
+    [told] = database.fetch("SELECT text FROM notification WHERE kind = 'recipe_in_post'")
+    assert told["text"].endswith("пишет о вашем рецепте «Рисовая каша».")
 
 
 def test_writing_about_a_recipe_by_its_button(client: TestClient, database: Database) -> None:

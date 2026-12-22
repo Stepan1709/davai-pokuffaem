@@ -221,3 +221,35 @@ def test_enough_reports_hide_a_comment_and_it_stops_counting(
     assert queue[0]["link"].endswith(f"#comment-{first}")
     post(client, f"/admin/moderation/reports/comment/{first}/restore")
     assert counts(database) == (0, 1)
+
+
+def texts(database: Database, handle: str) -> list[str]:
+    rows = database.fetch(
+        'SELECT n.text FROM notification n JOIN "user" u ON u.id = n.user_id'
+        f" WHERE u.handle = '{handle}' AND n.actor_id IS NOT NULL ORDER BY n.id"
+    )
+    return [r["text"] for r in rows]
+
+
+def test_notices_say_what_they_are_about_in_words_for_anyone(
+    client: TestClient, database: Database
+) -> None:
+    slug = a_recipe(client, database)
+    sign_up(client, database, "anna@example.com")
+    settings(client, handle="anna")
+    post(client, f"/recipe/{slug}/like")
+    first = comment(
+        client, f"/recipe/{slug}/comments", "Очень вкусно, готовила на ужин всей семьёй"
+    )
+    login(client, "cook@example.com")
+    comment(client, f"/recipe/{slug}/comments", "Спасибо!", reply_to=first)
+    post(client, f"/comments/{first}/like")
+
+    assert texts(database, "cook") == [
+        "@anna ставит лайк вашему рецепту «Рисовая каша».",
+        "@anna комментирует ваш рецепт «Рисовая каша»: «Очень вкусно, готовила на ужин всей…».",
+    ]
+    assert texts(database, "anna") == [
+        "@cook отвечает на ваш комментарий «Очень вкусно, готовила на ужин всей…»: «Спасибо!».",
+        "@cook ставит лайк вашему комментарию «Очень вкусно, готовила на ужин всей…».",
+    ]

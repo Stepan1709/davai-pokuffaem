@@ -54,6 +54,20 @@ class Target:
         return {f"{self.kind}_id": self.id}
 
 
+def quote(text: str, limit: int = 35) -> str:
+    """The first words of a text in quotes for a notice, cut at a word: «Очень вкусно…»."""
+    text = " ".join(text.split())
+    if not text:
+        return ""
+    if len(text) > limit:
+        text = text[: limit + 1].rsplit(" ", 1)[0].rstrip(",.;:!?-—") + "…"
+    return f"«{text}»"
+
+
+def _named(phrase: str, title: str) -> str:
+    return f"{phrase} {title}" if title else phrase
+
+
 async def recipe(db: AsyncSession, slug: str, viewer_id: int | None) -> Target | None:
     row = (
         await db.execute(
@@ -98,7 +112,7 @@ async def post(db: AsyncSession, post_id: int, viewer_id: int | None) -> Target 
         found.comment_count,
         found.view_count,
         f"/p/{found.id}",
-        "",
+        quote(found.text),
     )
 
 
@@ -121,13 +135,13 @@ async def like(db: AsyncSession, user: User, target: Target) -> None:
         .returning(model.user_id)
     )
     if added is not None:
-        what = "ваш рецепт " + target.title if target.kind == RECIPE else "ваш пост"
+        what = _named("вашему рецепту" if target.kind == RECIPE else "вашему посту", target.title)
         await notifications.tell(
             db,
             target.owner_id,
             user.id,
             notifications.RECIPE_LIKE if target.kind == RECIPE else notifications.POST_LIKE,
-            f"@{user.handle} оценил {what}.",
+            f"@{user.handle} ставит лайк {what}.",
             target.link,
             **target.column,
         )
@@ -184,19 +198,19 @@ async def write(
             answered.author_id,
             user.id,
             notifications.REPLY,
-            f"@{user.handle} ответил на ваш комментарий.",
+            f"@{user.handle} отвечает на ваш комментарий {quote(answered.text)}: {quote(text)}.",
             link,
             comment_id=comment.id,
         )
     # The owner hears of every comment, unless the reply already went to them.
     if answered is None or answered.author_id != target.owner_id:
-        where = "рецепту " + target.title if target.kind == RECIPE else "посту"
+        what = _named("ваш рецепт" if target.kind == RECIPE else "ваш пост", target.title)
         await notifications.tell(
             db,
             target.owner_id,
             user.id,
             notifications.COMMENT,
-            f"@{user.handle} оставил комментарий к вашему {where}.",
+            f"@{user.handle} комментирует {what}: {quote(text)}.",
             link,
             comment_id=comment.id,
         )
@@ -225,7 +239,7 @@ async def like_comment(db: AsyncSession, user: User, comment: Comment, target: T
             comment.author_id,
             user.id,
             notifications.COMMENT_LIKE,
-            f"@{user.handle} оценил ваш комментарий.",
+            f"@{user.handle} ставит лайк вашему комментарию {quote(comment.text)}.",
             f"{target.link}#comment-{comment.id}",
             comment_id=comment.id,
         )

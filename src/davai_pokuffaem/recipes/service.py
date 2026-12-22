@@ -4,7 +4,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -204,7 +204,33 @@ async def owned(db: AsyncSession, recipe_id: int, user_id: int) -> Recipe | None
     )
 
 
+async def blank_drafts(db: AsyncSession, author_id: int) -> list[int]:
+    """Recipes started and left before anything was written: never sent, no text, no lines."""
+    revision = RecipeRevision
+    return list(
+        await db.scalars(
+            select(Recipe.id)
+            .join(revision, revision.recipe_id == Recipe.id)
+            .where(
+                Recipe.author_id == author_id,
+                Recipe.published_revision_id.is_(None),
+                revision.number == 1,
+                revision.status == DRAFT,
+                revision.title == "",
+                revision.description == "",
+                ~exists().where(RecipeIngredient.revision_id == revision.id),
+                ~exists().where(RecipeStep.revision_id == revision.id),
+                ~exists().where(RecipePhoto.revision_id == revision.id),
+            )
+            .order_by(Recipe.id)
+        )
+    )
+
+
 async def create(db: AsyncSession, author_id: int) -> int:
+    """A new draft; a blank one left earlier is opened again instead of piling up."""
+    if blank := await blank_drafts(db, author_id):
+        return blank[0]
     recipe = Recipe(author_id=author_id)
     db.add(recipe)
     await db.flush()
@@ -654,8 +680,11 @@ async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
             .order_by(RecipeRevision.number)
         )
     )
+    blank = set(await blank_drafts(db, author_id))
     rows = []
     for recipe in recipes:
+        if recipe.id in blank:
+            continue
         mine = [r for r in revisions if r.recipe_id == recipe.id]
         newest = mine[-1] if mine else None
         unfinished = next((r for r in mine if r.status in OPEN), None)
