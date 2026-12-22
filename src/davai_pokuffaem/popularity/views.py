@@ -5,15 +5,20 @@ page view costs no write to it.
 """
 
 import logging
+from datetime import timedelta
 
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.core.clock import ZONE
+
 DAY = 24 * 60 * 60
 PENDING = "views:pending"
 FLUSHING = "views:flushing"
 KINDS = ("recipe", "post")
+# The site's zone as an interval; Postgres reads a name like "+03:00" as west of Greenwich.
+ZONE_INTERVAL = ZONE.utcoffset(None) or timedelta()
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +36,16 @@ async def record(redis: Redis, kind: str, target_id: int, viewer: str) -> bool:
 
 _ADD = {
     kind: text(f"UPDATE {kind} SET view_count = view_count + :n WHERE id = :id")  # noqa: S608 (fixed names)
+    for kind in KINDS
+}
+# The author's views of the day, in the site's zone, for their statistics.
+_AUTHOR_DAY = {
+    kind: text(
+        "INSERT INTO author_day (user_id, day, views)"  # noqa: S608 (fixed names)
+        " SELECT author_id, (now() AT TIME ZONE CAST(:zone AS interval))::date, :n"
+        f" FROM {kind} WHERE id = :id AND author_id IS NOT NULL"
+        " ON CONFLICT (user_id, day) DO UPDATE SET views = author_day.views + :n"
+    )
     for kind in KINDS
 }
 _HOUR = text(
@@ -55,6 +70,7 @@ async def flush(redis: Redis, db: AsyncSession) -> int:
         params = {"kind": kind, "id": int(raw_id), "n": int(value)}
         await db.execute(_ADD[kind], params)
         await db.execute(_HOUR, params)
+        await db.execute(_AUTHOR_DAY[kind], params | {"zone": ZONE_INTERVAL})
     await db.commit()
     await redis.delete(FLUSHING)
     return len(gathered)

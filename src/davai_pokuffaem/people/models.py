@@ -17,6 +17,7 @@ class Follow(Base):
         CheckConstraint("follower_id <> followee_id", name="not_self"),
         CheckConstraint("status IN ('active', 'pending')", name="status"),
         Index("ix_follow_followee_id_status", "followee_id", "status"),
+        Index("ix_follow_followee_id_created_at", "followee_id", "created_at"),
     )
 
     follower_id: Mapped[int] = mapped_column(

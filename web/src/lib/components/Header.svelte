@@ -62,6 +62,7 @@
 						<a href="/my/recipes">Мои рецепты</a>
 						<a href="/favorites">Избранное</a>
 						<a href="/my/notifications">Уведомления{#if user.unread} ({user.unread}){/if}</a>
+						<a href="/my/stats">Статистика</a>
 						<a href="/settings">Настройки</a>
 						<a href="/profile">Анкета</a>
 						<a href="/ingredients/propose">Предложить продукт</a>
