@@ -45,7 +45,7 @@ _PICK = text(
     WHERE NOT r.hidden AND r.published_revision_id = rs.revision_id AND dt.code = :dish
         AND __COMPLETE__
         AND NOT rs.recipe_id = ANY(:taken)
-        AND NOT rs.tags && :tags AND NOT rs.ingredient_ids && :products
+        AND NOT rs.required_tags && :tags AND NOT rs.required_ingredient_ids && :products
     ORDER BY coalesce(used.near < :window, false),
         CASE WHEN used.near < :window THEN -used.near ELSE 0 END,
         md5(rs.recipe_id || ':' || CAST(:day AS text))

@@ -2,10 +2,12 @@
 	import type { Verdict } from '#lib/types.js';
 
 	let { verdict }: { verdict: Verdict } = $props();
+	// Optional products can simply be left out: then the dish suits as it is.
+	const leaveOut = $derived(verdict.problems.every((problem) => problem.optional));
 </script>
 
 <section class="warning" aria-label="Предупреждение">
-	<h2>Вам не подходит</h2>
+	<h2>{leaveOut ? 'Подойдёт, если не класть то, что по желанию' : 'Вам не подходит'}</h2>
 	<ul>
 		{#each verdict.problems as problem (problem.line)}
 			<li>{problem.line}{problem.optional ? ' (по желанию)' : ''}: {problem.reasons.join('; ')}</li>
