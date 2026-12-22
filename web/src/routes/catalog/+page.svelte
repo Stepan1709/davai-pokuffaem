@@ -1,30 +1,81 @@
 <script lang="ts">
+	import { onMount, tick, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { navigating, page } from '$app/state';
 	import Field from '#lib/components/Field.svelte';
 	import ProductPicker from '#lib/components/ProductPicker.svelte';
 	import { add, parse, remove, type Lists, type Which } from '#lib/products.js';
 	import { num } from '#lib/format.js';
+	import { active, address } from '#lib/catalog.js';
 
 	let { data } = $props();
 	const q = $derived(data.query);
 	const choices = (map: Record<string, string>, any: string): [string, string][] => [['', any], ...Object.entries(map)];
 	const range = (key: string) => q.ranges[key] ?? '';
 
-	// The lists start from the address of the page and live in the browser until the form is sent.
+	// The lists start from the address of the page; a search started here keeps them as they are.
 	let lists = $state<Lists>({ have: [], exclude: [] });
 	let warning = $state('');
 	$effect.pre(() => {
-		lists = { have: parse(q.have), exclude: parse(q.exclude) };
-		warning = '';
+		const fresh = { have: parse(q.have), exclude: parse(q.exclude) };
+		// Only the address is followed here: the lists change in this page as well.
+		untrack(() => {
+			if (fresh.have.join() !== lists.have.join() || fresh.exclude.join() !== lists.exclude.join()) {
+				lists = fresh;
+				warning = '';
+			}
+		});
 	});
-	function pick(which: Which, product: string) {
+	async function pick(which: Which, product: string) {
 		const result = add(lists, which, product);
 		lists = result.lists;
 		warning = result.warning;
+		await tick();
+		search(0);
 	}
-	function drop(which: Which, product: string) {
+	async function drop(which: Which, product: string) {
 		lists = remove(lists, which, product);
 		warning = '';
+		await tick();
+		search(0);
 	}
+
+	// With scripts the results follow the filters at once; without them the button sends the form.
+	let live = $state(false);
+	let form: HTMLFormElement | undefined = $state();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	function search(delay: number) {
+		clearTimeout(timer);
+		timer = setTimeout(() => {
+			if (!form) return;
+			const target = address(new FormData(form));
+			if (target !== page.url.pathname + page.url.search) {
+				goto(target, { replace: true, reset: false });
+			}
+		}, delay);
+	}
+	// Typing waits for a pause; a choice in a list searches at once. The product pickers
+	// search when a product is added or removed, not while its name is typed.
+	function typed(event: Event) {
+		const field = event.target as HTMLInputElement;
+		if (field.name && field.type !== 'hidden') search(400);
+	}
+	function chose(event: Event) {
+		if ((event.target as HTMLElement).tagName === 'SELECT') search(0);
+	}
+
+	// The filters fold away to leave room for the results; the choice is remembered.
+	let open = $state(true);
+	const count = $derived(active(q));
+	onMount(() => {
+		live = true;
+		open = localStorage.getItem('catalog-filters') !== 'closed';
+	});
+	function fold() {
+		open = !open;
+		localStorage.setItem('catalog-filters', open ? 'open' : 'closed');
+	}
+	const busy = $derived(navigating.to?.url.pathname === '/catalog');
 </script>
 
 <svelte:head><title>Каталог рецептов — Давай покуфаем</title></svelte:head>
@@ -32,8 +83,17 @@
 <main class="container">
 	<div class="page-head"><h1>Каталог</h1></div>
 
-	<form class="card form" method="get" action="/catalog">
-		<Field label="Поиск по названию, продуктам и тегам" name="q" value={q.q} maxlength={200} />
+	<form class="card form catalog-form" method="get" action="/catalog" bind:this={form} oninput={typed} onchange={chose}
+		onsubmit={(event) => { event.preventDefault(); search(0); }}>
+		<div class="catalog-search">
+			<Field label="Поиск по названию, продуктам и тегам" name="q" value={q.q} maxlength={200} />
+			{#if live}
+				<button class="btn btn-secondary filters-toggle" type="button" aria-expanded={open} aria-controls="catalog-filters" onclick={fold}>
+					{open ? 'Свернуть фильтры' : count ? `Фильтры · ${count}` : 'Фильтры'}
+				</button>
+			{/if}
+		</div>
+		<div id="catalog-filters" class="stack" hidden={!open}>
 		<div class="filters">
 			<Field label="Кухня" name="cuisine" as="select" value={q.cuisine} options={choices(data.cuisines, 'любая')} />
 			<Field label="Тип блюда" name="dish_type" as="select" value={q.dish_type} options={choices(data.dish_types, 'любой')} />
@@ -63,8 +123,9 @@
 		<div class="row" style="align-items: end">
 			<div style="min-width: 14rem"><Field label="Порядок" name="sort" as="select" value={q.sort}
 				options={[['', 'по умолчанию'], ['new', 'новое'], ['fast', 'быстрее приготовить'], ['relevance', 'по совпадению']]} /></div>
-			<button class="btn" type="submit">Найти</button>
+			{#if !live}<button class="btn" type="submit">Найти</button>{/if}
 			<a class="btn btn-secondary" href="/catalog">Сбросить</a>
+		</div>
 		</div>
 	</form>
 
@@ -75,7 +136,8 @@
 		</p>
 	{/if}
 
-	<div class="grid" style="margin-top: 1.5rem">
+	<p class="muted catalog-status" role="status" aria-live="polite">{busy ? 'Ищем…' : `Найдено: ${data.found.cards.length}${data.next_url ? '+' : ''}`}</p>
+	<div class={['grid', 'catalog-results', { loading: busy }]} style="margin-top: 0.75rem">
 		{#each data.found.cards as card (card.slug)}
 			<a class="dish" href="/recipe/{card.slug}/">
 				<h3>{card.title}</h3>
