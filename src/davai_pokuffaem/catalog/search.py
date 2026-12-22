@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass, field
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import Integer, String, bindparam, text
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -197,23 +198,23 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
             ).all()
         )
     excluded, _ = await _products(db, query.exclude, user_id)
-    banned_ids = set(excluded)
-
-    own = await profiles.exclusions(db, user_id)
-    personal = False
-    if own and not query.show_all:
-        banned_tags |= set(own.tags)
-        banned_ids |= set(own.products)
-        personal = True
-    if banned_tags or banned_ids:
-        bind("banned_tags", sorted(banned_tags), str)
-        bind("banned_ids", sorted(banned_ids), int)
-        # A banned line is fine when the author gave a safe replacement for it.
-        conditions.append(f"(NOT {_TOUCHED} OR NOT EXISTS ({_UNREPLACED}))")
-
     have_ids, unknown_have = await _products(db, query.have, user_id)
     conflicts = await _names(db, [i for i in have_ids if i in set(excluded)])
     have_ids = [i for i in have_ids if i not in set(excluded)]
+
+    bans = _Bans(tags=banned_tags, ids=set(excluded))
+    own = await profiles.exclusions(db, user_id)
+    personal = False
+    if own and not query.show_all:
+        # The profile speaks for the reader; what is at hand may be cooked for someone else.
+        bans.own_tags, bans.own_ids, bans.allowed = set(own.tags), set(own.products), set(have_ids)
+        personal = True
+    if bans:
+        for name, values, kind in bans.arrays():
+            bind(name, values, kind)
+        # A banned line is fine when the author gave a safe replacement for it.
+        conditions.append(f"(NOT {_TOUCHED} OR NOT EXISTS ({_UNREPLACED}))")
+
     if query.have.strip() and not have_ids:
         return Result(
             [], personal=personal, unknown_have=unknown_have, sort=query.sort, conflicts=conflicts
@@ -295,11 +296,7 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         else:
             key = last["mk"] if sort == "fast" else last["rk"]
             result.next_cursor = f"{key}:{last['recipe_id']}"
-    swaps = (
-        await _swaps(db, [row["revision_id"] for row in rows], banned_tags, banned_ids)
-        if banned_tags or banned_ids
-        else {}
-    )
+    swaps = await _swaps(db, [row["revision_id"] for row in rows], bans) if bans else {}
     for row in rows:
         card = Card(
             row["title"],
@@ -318,18 +315,56 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
     return result
 
 
-# Does a product break the search: by itself, by its general product or by a tag.
-# Never NULL: a product without a general one must count as safe, not as unknown.
-def _banned(alias: str) -> str:
+@dataclass
+class _Bans:
+    """What a line must not have: from this search, and from the profile unless allowed."""
+
+    tags: set[str]
+    ids: set[int]
+    own_tags: set[str] = field(default_factory=set)
+    own_ids: set[int] = field(default_factory=set)
+    # Products at hand: the profile does not ban them.
+    allowed: set[int] = field(default_factory=set)
+
+    def __bool__(self) -> bool:
+        return bool(self.tags or self.ids or self.own_tags or self.own_ids)
+
+    def arrays(self) -> list[tuple[str, list[Any], type]]:
+        return [
+            ("banned_tags", sorted(self.tags), str),
+            ("banned_ids", sorted(self.ids), int),
+            ("own_tags", sorted(self.own_tags), str),
+            ("own_ids", sorted(self.own_ids), int),
+            ("allowed", sorted(self.allowed), int),
+        ]
+
+
+def _is(alias: str, ids: str) -> str:
+    """The product or its general product is one of these. Never NULL."""
+    return f"({alias}.id = ANY(:{ids}) OR coalesce({alias}.parent_id = ANY(:{ids}), false))"
+
+
+def _tagged(alias: str, tags: str) -> str:
     return (
-        f"({alias}.id = ANY(:banned_ids)"
-        f" OR coalesce({alias}.parent_id = ANY(:banned_ids), false) OR EXISTS ("
-        "SELECT 1 FROM ingredient_tag it JOIN tag t ON t.id = it.tag_id"
-        f" WHERE it.ingredient_id = {alias}.id AND t.code = ANY(:banned_tags)))"
+        "EXISTS (SELECT 1 FROM ingredient_tag it JOIN tag t ON t.id = it.tag_id"
+        f" WHERE it.ingredient_id = {alias}.id AND t.code = ANY(:{tags}))"
     )
 
 
-_TOUCHED = "(rs.tags && :banned_tags OR rs.ingredient_ids && :banned_ids)"
+# Does a product break the search: by itself, by its general product or by a tag.
+# A product at hand breaks the profile no more, but still the diet and exclusions of the search.
+def _banned(alias: str) -> str:
+    return (
+        f"({_is(alias, 'banned_ids')} OR {_tagged(alias, 'banned_tags')}"
+        f" OR (({_is(alias, 'own_ids')} OR {_tagged(alias, 'own_tags')})"
+        f" AND NOT {_is(alias, 'allowed')}))"
+    )
+
+
+_TOUCHED = (
+    "(rs.tags && :banned_tags OR rs.ingredient_ids && :banned_ids"
+    " OR rs.tags && :own_tags OR rs.ingredient_ids && :own_ids)"
+)
 # A safe active replacement of a line: another product that breaks nothing, or no product.
 _SAFE = (
     "SELECT 1 FROM substitution s LEFT JOIN ingredient si ON si.id = s.ingredient_id"
@@ -351,17 +386,17 @@ _SWAPS = text(
 )
 
 
-async def _swaps(
-    db: AsyncSession, revision_ids: list[int], tags: set[str], ids: set[int]
-) -> dict[int, list[str]]:
+async def _swaps(db: AsyncSession, revision_ids: list[int], bans: _Bans) -> dict[int, list[str]]:
     """The replacements that make each recipe fit, in the order of its lines."""
     if not revision_ids:
         return {}
     rows = await db.execute(
         _SWAPS.bindparams(
             bindparam("revisions", revision_ids, type_=ARRAY(Integer)),
-            bindparam("banned_ids", sorted(ids), type_=ARRAY(Integer)),
-            bindparam("banned_tags", sorted(tags), type_=ARRAY(String)),
+            *[
+                bindparam(name, values, type_=ARRAY(Integer if kind is int else String))
+                for name, values, kind in bans.arrays()
+            ],
         )
     )
     found: dict[int, list[tuple[int, str]]] = {}

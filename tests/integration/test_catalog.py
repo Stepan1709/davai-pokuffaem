@@ -390,3 +390,34 @@ def test_a_recipe_with_a_safe_replacement_is_found_by_those_who_exclude_the_prod
     mine = search(client)
     assert titles(mine) == ["Блины"]
     assert mine.json()["found"]["cards"][0]["swaps"] == ["Молоко → Соевое молоко"]
+
+
+def test_a_product_at_hand_lifts_the_profile_ban_on_it_only(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    product(database, "Сыр", 350, 25, 0, ("milk",))
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+    make(client, database, "Рис с сыром", lines(("Рис", "100"), ("Сыр", "50")))
+    make(client, database, "Сырники", lines(("Молоко", "100"), ("Сыр", "100")))
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["milk"], dislikes="Мука")
+
+    assert titles(search(client, have="Рис")) == []
+    # Cooking for someone else: what is at hand counts, the rest of the profile still does.
+    assert titles(search(client, have="Рис; Молоко")) == ["Каша"]
+    assert titles(search(client, have="Молоко")) == ["Каша"]
+
+
+def test_a_product_at_hand_does_not_lift_the_diet_or_an_exclusion_of_the_same_search(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["milk"])
+
+    assert titles(search(client, have="Молоко", diet="vegan")) == []
+    assert titles(search(client, have="Молоко", exclude="Молоко")) == []

@@ -69,7 +69,10 @@
 	</form>
 
 	{#if data.found.personal}
-		<p style="margin-top: 1rem">Рецепты, которые вам не подходят по анкете, скрыты. <a href={data.show_all_link}>Показать всё</a></p>
+		<p style="margin-top: 1rem">
+			Рецепты, которые вам не подходят по анкете, скрыты. <a href={data.show_all_link}>Показать всё</a>
+			{#if data.query.have}<br /><span class="muted">Продукты из «Что приготовить из того, что есть» анкета не запрещает: вдруг вы готовите не для себя.</span>{/if}
+		</p>
 	{/if}
 
 	<div class="grid" style="margin-top: 1.5rem">
