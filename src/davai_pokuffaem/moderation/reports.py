@@ -15,11 +15,13 @@ from davai_pokuffaem.moderation.models import Report
 from davai_pokuffaem.people import avatars as pictures
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
+from davai_pokuffaem.talk.models import Comment
 
 MAX_COMMENT = 200
 RECIPE = "recipe"
 POST = "post"
 PROFILE = "profile"
+COMMENT = "comment"
 # One list for everything; "composition" makes sense for recipes only. "Other" stays last.
 REASONS = {
     "spam": "Спам или реклама",
@@ -63,6 +65,14 @@ KINDS = {
         site_settings.REPORT_THRESHOLD_POST,
         "пост",
         "Ваш пост «{title}» скрыт после жалоб и ждёт проверки модератора.",
+    ),
+    COMMENT: Kind(
+        Comment,
+        Report.comment_id,
+        Comment.author_id,
+        site_settings.REPORT_THRESHOLD_COMMENT,
+        "комментарий",
+        "Ваш комментарий «{title}» скрыт после жалоб и ждёт проверки модератора.",
     ),
     PROFILE: Kind(
         User,
@@ -121,7 +131,7 @@ async def _title(db: AsyncSession, target_type: str, target: Any) -> str:
             select(RecipeRevision.title).where(RecipeRevision.id == target.published_revision_id)
         )
         return (title or "")[:80]
-    if target_type == POST:
+    if target_type in (POST, COMMENT):
         text = " ".join(str(target.text).split())
         return text[:60] + ("…" if len(text) > 60 else "")
     return f"@{target.handle}"
@@ -201,20 +211,37 @@ class Reported:
     reasons: list[str]
 
 
-def _link(target_type: str, target: Any) -> str:
+async def _link(db: AsyncSession, target_type: str, target: Any) -> str:
     if target_type == RECIPE:
         return f"/recipe/{target.slug}/" if target.slug else ""
     if target_type == POST:
         return f"/p/{target.id}"
+    if target_type == COMMENT:
+        if target.post_id is not None:
+            return f"/p/{target.post_id}#comment-{target.id}"
+        slug = await db.scalar(select(Recipe.slug).where(Recipe.id == target.recipe_id))
+        return f"/recipe/{slug}/#comment-{target.id}" if slug else ""
     return f"/u/{target.handle}"
 
 
 async def hidden_queue(db: AsyncSession) -> list[Reported]:
     """Hidden things with complaints nobody has looked at yet, oldest first."""
     rows = await db.execute(
-        select(Report.target_type, Report.recipe_id, Report.post_id, Report.profile_id)
+        select(
+            Report.target_type,
+            Report.recipe_id,
+            Report.post_id,
+            Report.profile_id,
+            Report.comment_id,
+        )
         .where(Report.resolved_at.is_(None))
-        .group_by(Report.target_type, Report.recipe_id, Report.post_id, Report.profile_id)
+        .group_by(
+            Report.target_type,
+            Report.recipe_id,
+            Report.post_id,
+            Report.profile_id,
+            Report.comment_id,
+        )
         .order_by(func.min(Report.created_at))
         .limit(200)
     )
@@ -234,7 +261,8 @@ async def hidden_queue(db: AsyncSession) -> list[Reported]:
             )
         ]
         title = await _title(db, target_type, target)
-        queue.append(Reported(target_type, target_id, title, _link(target_type, target), reasons))
+        link = await _link(db, target_type, target)
+        queue.append(Reported(target_type, target_id, title, link, reasons))
     return queue
 
 

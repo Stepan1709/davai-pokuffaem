@@ -1,6 +1,8 @@
 import type { Actions, PageServerLoad } from './$types';
+import { createApi } from '#lib/server/api.js';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Face, RecipePage, Verdict } from '#lib/types.js';
+import { talkActions } from '#lib/server/talk.js';
+import type { Face, RecipePage, Talk, Verdict } from '#lib/types.js';
 
 type Data = {
 	recipe: RecipePage;
@@ -13,10 +15,27 @@ type Data = {
 	confirmed?: boolean;
 };
 
-export const load: PageServerLoad = (event) =>
-	loadPage<Data>(event, `/recipe/${encodeURIComponent(event.params.slug)}/${event.url.search}`);
+type TalkData = { talk: Talk; comment_reasons: Record<string, string>; own: boolean };
+
+const base = (event: { params: { slug?: string } }) => `/recipe/${encodeURIComponent(event.params.slug ?? '')}`;
+
+export const load: PageServerLoad = async (event) => {
+	// The recipe is shared by everyone and cached; its likes and comments are personal.
+	const [page, talk] = await Promise.all([
+		loadPage<Data>(event, `${base(event)}/${event.url.search}`),
+		createApi(event)
+			.get<TalkData>(`${base(event)}/talk`)
+			.then((reply) => (reply.status === 200 ? reply.data : null))
+			.catch(() => null)
+	]);
+	return { ...page, talk };
+};
 
 export const actions: Actions = {
+	...talkActions(base),
+	// Only the author sees these two.
+	commentsOn: forward((event) => `${base(event)}/comments/on`),
+	commentsOff: forward((event) => `${base(event)}/comments/off`),
 	report: forward((event) => `/recipe/${encodeURIComponent(event.params.slug ?? '')}/report`),
 	keep: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/add`),
 	drop: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/remove`)

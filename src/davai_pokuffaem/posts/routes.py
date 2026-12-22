@@ -17,6 +17,8 @@ from davai_pokuffaem.moderation.routes import file_report
 from davai_pokuffaem.posts import service
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.recipes import photos
+from davai_pokuffaem.talk import routes as talk_routes
+from davai_pokuffaem.talk import service as talk
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
@@ -108,7 +110,10 @@ async def page(request: Request, db: Db, viewer: Viewer, post_id: int) -> Respon
         db, request.app.state.storage, request.app.state.avatars, [(post, author)], viewer_id
     )
     can_report = await reports.may_report(db, viewer, reports.POST, post.id, author.id)
+    target = await talk.post(db, post.id, viewer_id)
     context: dict[str, object] = {
+        "talk": await talk_routes.talk_of(request, db, target, viewer) if target else None,
+        "comment_reasons": reports.reasons_for(reports.COMMENT),
         "post": shown,
         "hidden": post.hidden,
         "can_report": can_report,

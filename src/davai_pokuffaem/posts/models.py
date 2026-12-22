@@ -20,6 +20,9 @@ class Post(Base):
         ForeignKey("recipe.id", ondelete="SET NULL"), index=True
     )
     comments_enabled: Mapped[bool] = mapped_column(server_default=true())
+    # Kept by triggers on likes and comments.
+    like_count: Mapped[int] = mapped_column(server_default="0")
+    comment_count: Mapped[int] = mapped_column(server_default="0")
     # Hidden after reports until a moderator decides.
     hidden: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

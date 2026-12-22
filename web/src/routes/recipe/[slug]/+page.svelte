@@ -2,6 +2,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import TalkBlock from '#lib/components/TalkBlock.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import RecipeArticle from '#lib/components/RecipeArticle.svelte';
 
@@ -54,9 +55,13 @@
 						<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное.</span>
 					{/if}
 				</div>
-			{#if form?.error}<Notice>{form.error}</Notice>{/if}
+			{#if form?.error && !form?.talk}<Notice>{form.error}</Notice>{/if}
 		{/snippet}
 	</RecipeArticle>
+
+	{#if data.talk}
+		<TalkBlock talk={data.talk.talk} reasons={data.talk.comment_reasons} own={data.talk.own} signedIn={signedIn} error={form?.talk ? String(form.error ?? '') : ''} />
+	{/if}
 
 	{#if data.can_report}
 		<form class="card form" method="post" action="?/report">

@@ -30,6 +30,30 @@ export interface Card {
 	swaps: string[];
 }
 
+/** A comment with its replies, as a reader sees it. */
+export interface TalkComment {
+	id: number;
+	author: Face;
+	text: string;
+	created_at: string;
+	likes: number;
+	liked: boolean;
+	can_delete: boolean;
+	can_report: boolean;
+	replies: TalkComment[];
+}
+
+/** Likes and comments under a recipe or a post. */
+export interface Talk {
+	kind: 'recipe' | 'post';
+	likes: number;
+	liked: boolean;
+	comments_enabled: boolean;
+	count: number;
+	comments: TalkComment[];
+	can_write: boolean;
+}
+
 /** A post as a reader sees it. */
 export interface Post {
 	id: number;
