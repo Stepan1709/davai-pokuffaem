@@ -10,6 +10,9 @@ type Row = {
 	published: boolean;
 	hidden: boolean;
 	visibility: string;
+	views: number;
+	likes: number;
+	comments: number;
 };
 type Data = { rows: Row[]; unread: number; moderator: boolean; visibilities: Record<string, string> };
 

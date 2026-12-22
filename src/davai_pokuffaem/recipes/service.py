@@ -662,6 +662,10 @@ class Row:
     published: bool
     hidden: bool
     visibility: str = "public"
+    # How the published recipe is read.
+    views: int = 0
+    likes: int = 0
+    comments: int = 0
 
 
 async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
@@ -698,6 +702,9 @@ async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
                 published=recipe.published_revision_id is not None,
                 hidden=recipe.hidden,
                 visibility=recipe.visibility,
+                views=recipe.view_count,
+                likes=recipe.like_count,
+                comments=recipe.comment_count,
             )
         )
     return rows
