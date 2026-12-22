@@ -1262,3 +1262,96 @@ input[type='file']::file-selector-button {
 		align-items: flex-start;
 	}
 }
+
+/* The bell: the body is drawn with the text colour, waves only while something is unread. */
+.bell summary {
+	position: relative;
+	padding: 0.35rem;
+}
+.bell-body {
+	fill: none;
+	stroke: var(--text);
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+.bell-wave {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 2;
+	stroke-linecap: round;
+	animation: bell-ring 1.6s ease-in-out infinite;
+}
+@keyframes bell-ring {
+	50% {
+		opacity: 0.35;
+	}
+}
+.bell summary .badge {
+	position: absolute;
+	top: -0.2rem;
+	right: -0.45rem;
+	min-width: 1.15rem;
+	font-size: 0.7rem;
+	line-height: 1.15rem;
+	padding: 0 0.3rem;
+}
+.bell-list {
+	width: min(24rem, 92vw);
+	gap: 0.2rem;
+}
+.bell-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 0.3rem 0.7rem;
+}
+.menu-list .bell-head .link-button {
+	width: auto;
+	padding: 0;
+	color: var(--link);
+	text-decoration: underline;
+}
+.bell-list ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 60vh;
+	overflow-y: auto;
+}
+.bell-list li a {
+	display: flex;
+	gap: 0.6rem;
+	align-items: flex-start;
+}
+.bell-list li a > span {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+}
+.bell-list li .muted {
+	font-size: 0.85rem;
+}
+.bell-list li.unread a {
+	background: var(--accent-soft);
+}
+.bell-list > p {
+	margin: 0.5rem 0.7rem;
+}
+.menu-list .bell-all {
+	text-align: center;
+	font-weight: 600;
+}
+@media (max-width: 700px) {
+	.bell .menu-list {
+		position: fixed;
+		left: 4vw;
+		right: 4vw;
+		top: 4.5rem;
+		width: auto;
+	}
+}
+.notice {
+	display: flex;
+	gap: 0.75rem;
+	align-items: flex-start;
+}

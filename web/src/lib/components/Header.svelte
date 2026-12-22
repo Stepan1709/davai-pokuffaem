@@ -3,6 +3,7 @@
 	import type { Theme } from '#lib/theme.js';
 	import { afterNavigate } from '$app/navigation';
 	import Avatar from './Avatar.svelte';
+	import Bell from './Bell.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
 	let { session, theme, path }: { session: Session; theme: Theme; path: string } = $props();
@@ -48,11 +49,11 @@
 			<a href="/collections">Подборки</a>
 			<a href="/people">Люди</a>
 			{#if user}
+				{#if user.confirmed}<Bell unread={user.unread} />{/if}
 				<details class="menu" bind:this={menu} bind:open>
 					<summary>
 						<Avatar face={user.face} size={28} />
 						<span>Профиль</span>
-						{#if user.unread}<span class="badge" title="Непрочитанные уведомления">{user.unread}</span>{/if}
 					</summary>
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 					<div class="menu-list" onclick={chosen}>
