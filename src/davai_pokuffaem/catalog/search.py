@@ -223,8 +223,9 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
     where = " AND ".join(conditions)
     columns = (
         "rs.recipe_id, rs.revision_id, rs.title, r.slug, rs.total_minutes, rs.kcal,"
-        " rs.difficulty, rs.tags,"
-        " rs.ingredient_ids, coalesce(cu.name, '') AS cuisine, rs.line_count"
+        " rs.difficulty, rs.required_tags AS tags,"
+        " rs.required_ingredient_ids AS ingredient_ids, coalesce(cu.name, '') AS cuisine,"
+        " rs.line_count"
     )
     source = (
         "FROM recipe_search rs JOIN recipe r ON r.id = rs.recipe_id"
@@ -361,9 +362,10 @@ def _banned(alias: str) -> str:
     )
 
 
+# Optional lines can be left out, so restrictions look at the required ones only.
 _TOUCHED = (
-    "(rs.tags && :banned_tags OR rs.ingredient_ids && :banned_ids"
-    " OR rs.tags && :own_tags OR rs.ingredient_ids && :own_ids)"
+    "(rs.required_tags && :banned_tags OR rs.required_ingredient_ids && :banned_ids"
+    " OR rs.required_tags && :own_tags OR rs.required_ingredient_ids && :own_ids)"
 )
 # A safe active replacement of a line: another product that breaks nothing, or no product.
 _SAFE = (
@@ -373,16 +375,24 @@ _SAFE = (
 )
 _UNREPLACED = (
     "SELECT 1 FROM recipe_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id"
-    f" WHERE ri.revision_id = rs.revision_id AND {_banned('i')} AND NOT EXISTS ({_SAFE})"
+    f" WHERE ri.revision_id = rs.revision_id AND NOT ri.optional AND {_banned('i')}"
+    f" AND NOT EXISTS ({_SAFE})"
 )
 _SWAPS = text(
-    "SELECT DISTINCT ON (ri.id) ri.revision_id, ri.position, i.name AS old, si.name AS new"
+    "SELECT * FROM ("
+    "SELECT DISTINCT ON (ri.id) ri.revision_id, ri.position, i.name AS old, si.name AS new,"
+    " false AS optional"
     " FROM recipe_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id"
     " JOIN substitution s ON s.revision_id = ri.revision_id AND s.line_key = ri.line_key"
     " LEFT JOIN ingredient si ON si.id = s.ingredient_id"
-    f" WHERE ri.revision_id = ANY(:revisions) AND {_banned('i')} AND s.status = 'active'"
+    f" WHERE ri.revision_id = ANY(:revisions) AND NOT ri.optional AND {_banned('i')}"
+    " AND s.status = 'active'"
     f" AND (s.ingredient_id IS NULL OR NOT {_banned('si')})"
-    " ORDER BY ri.id, s.id"
+    " ORDER BY ri.id, s.id) safe"
+    " UNION ALL"
+    " SELECT ri.revision_id, ri.position, i.name, NULL, true"
+    " FROM recipe_ingredient ri JOIN ingredient i ON i.id = ri.ingredient_id"
+    f" WHERE ri.revision_id = ANY(:revisions) AND ri.optional AND {_banned('i')}"
 )
 
 
@@ -400,10 +410,12 @@ async def _swaps(db: AsyncSession, revision_ids: list[int], bans: _Bans) -> dict
         )
     )
     found: dict[int, list[tuple[int, str]]] = {}
-    for revision_id, position, old, new in rows:
-        found.setdefault(revision_id, []).append(
-            (position, f"{old} → {new}" if new else f"без «{old}»")
-        )
+    for revision_id, position, old, new, optional in rows:
+        if optional:
+            note = f"без «{old}» (по желанию)"
+        else:
+            note = f"{old} → {new}" if new else f"без «{old}»"
+        found.setdefault(revision_id, []).append((position, note))
     return {key: [text_ for _, text_ in sorted(items)] for key, items in found.items()}
 
 

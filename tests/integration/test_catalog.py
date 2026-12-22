@@ -421,3 +421,40 @@ def test_a_product_at_hand_does_not_lift_the_diet_or_an_exclusion_of_the_same_se
 
     assert titles(search(client, have="Молоко", diet="vegan")) == []
     assert titles(search(client, have="Молоко", exclude="Молоко")) == []
+
+
+def optional(name: str, qty: str) -> dict[str, str]:
+    return {"name": name, "qty": qty, "optional": "1"}
+
+
+def test_an_optional_line_does_not_count_in_exclusions_diets_and_the_profile(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Салат", [*lines(("Капуста", "200")), optional("Грецкий орех", "30")])
+    make(client, database, "Ореховый салат", lines(("Капуста", "200"), ("Грецкий орех", "30")))
+    make(client, database, "Каша", [*lines(("Рис", "100")), optional("Молоко", "100")])
+
+    found = search(client, exclude="Грецкий орех")
+    assert titles(found) == ["Каша", "Салат"]
+    salad = next(c for c in found.json()["found"]["cards"] if c["title"] == "Салат")
+    assert salad["swaps"] == ["без «Грецкий орех» (по желанию)"]
+    assert titles(search(client, diet="vegan")) == ["Каша", "Ореховый салат", "Салат"]
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, allergy=["nuts"])
+    assert titles(search(client)) == ["Каша", "Салат"]
+
+
+def test_a_product_at_hand_lifts_the_diet_of_the_profile_for_it(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Каша", lines(("Рис", "100"), ("Молоко", "300")))
+    make(client, database, "Курица с молоком", lines(("Курица", "100"), ("Молоко", "300")))
+    logout(client)
+    sign_up(client, database, "reader@example.com")
+    fill(client, diet="vegan")
+
+    assert titles(search(client)) == []
+    assert titles(search(client, have="Молоко")) == ["Каша"]

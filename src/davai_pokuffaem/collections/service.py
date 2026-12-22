@@ -60,7 +60,9 @@ _DISHES = """
 """.replace("{complete}", COLLECTABLE)
 _COLUMNS = (
     "rs.recipe_id, coalesce(dt.code, '') AS dish_type, rs.title, r.slug,"
-    " rs.total_minutes AS minutes, rs.kcal, rs.tags, rs.ingredient_ids"
+    " rs.total_minutes AS minutes, rs.kcal,"
+    # What may suit a reader: optional lines can be left out.
+    " rs.required_tags AS tags, rs.required_ingredient_ids AS ingredient_ids"
 )
 
 

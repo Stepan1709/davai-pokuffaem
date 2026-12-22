@@ -78,7 +78,7 @@ async def build(db: AsyncSession) -> Coverage:
         count = await db.scalar(
             text(
                 "SELECT count(*) FROM recipe_search rs JOIN recipe r ON r.id = rs.recipe_id"
-                " WHERE NOT r.hidden AND (NOT rs.tags && CAST(:banned AS varchar[])"
+                " WHERE NOT r.hidden AND (NOT rs.required_tags && CAST(:banned AS varchar[])"
                 " OR :kind = ANY(rs.variant_kinds))"
             ),
             {"banned": sorted(forbidden.get(kind, frozenset())), "kind": kind},
