@@ -37,5 +37,12 @@
 			</span>
 		</a>
 	{/if}
+	{#if link}
+		<a class="post-counts muted" href="/p/{post.id}#talk">
+			<span title="Лайков">♡ {post.likes}</span>
+			<span title="Комментариев">💬 {post.comments}</span>
+			<span title="Просмотров">👁 {post.views}</span>
+		</a>
+	{/if}
 	{@render children?.()}
 </article>

@@ -14,6 +14,7 @@ from davai_pokuffaem.content import drafts
 from davai_pokuffaem.core import queue
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.logs import configure_logging
+from davai_pokuffaem.feed import service as feed
 from davai_pokuffaem.popularity import trend, views
 from davai_pokuffaem.recipes import jobs as recipe_jobs
 from davai_pokuffaem.settings import Settings
@@ -63,6 +64,7 @@ class Popularity:
             self.trend_at = now
             async with self.sessions() as db:
                 await trend.recount(db)
+                await feed.forget_old(db)
 
 
 async def run(settings: Settings) -> None:

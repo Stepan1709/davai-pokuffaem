@@ -58,6 +58,9 @@ class Shown:
     recipe: Attached | None = None
     comments_enabled: bool = True
     own: bool = False
+    likes: int = 0
+    comments: int = 0
+    views: int = 0
 
 
 def _cut_links(text: str) -> tuple[str, str | None]:
@@ -242,6 +245,9 @@ async def shown(
             recipe=blocks.get(post.recipe_id) if post.recipe_id else None,
             comments_enabled=post.comments_enabled,
             own=viewer_id == author.id,
+            likes=post.like_count,
+            comments=post.comment_count,
+            views=post.view_count,
         )
         for post, author in rows
     ]

@@ -52,6 +52,8 @@ class Query:
     show_all: bool = False
     # Only the recipes of this author: the list on a profile.
     author_id: int | None = None
+    # Only these recipes, as the feed asks for its page.
+    recipe_ids: tuple[int, ...] = ()
 
 
 @dataclass
@@ -194,6 +196,8 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
     conditions.append(visibility.visible_sql("r", bind("viewer", user_id)))
     if query.author_id is not None:
         conditions.append(f"r.author_id = {bind('author', query.author_id)}")
+    if query.recipe_ids:
+        conditions.append(f"r.id = ANY({bind('only', list(query.recipe_ids), int)})")
 
     banned_tags: set[str] = set()
     if query.diet:

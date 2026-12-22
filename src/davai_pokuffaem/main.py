@@ -15,6 +15,7 @@ from davai_pokuffaem.collections import routes as collection_routes
 from davai_pokuffaem.content import routes as content_routes
 from davai_pokuffaem.core import health, notifications, storage
 from davai_pokuffaem.core.logs import RequestLogMiddleware, configure_logging
+from davai_pokuffaem.feed import routes as feed_routes
 from davai_pokuffaem.feedback import routes as feedback_routes
 from davai_pokuffaem.ingredients import routes as ingredient_routes
 from davai_pokuffaem.moderation import routes as moderation_routes
@@ -77,6 +78,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(post_routes.router)
     app.include_router(talk_routes.router)
     app.include_router(popularity_routes.router)
+    app.include_router(feed_routes.router)
     app.include_router(catalog_routes.router)
     app.include_router(collection_routes.router)
     app.include_router(content_routes.router)

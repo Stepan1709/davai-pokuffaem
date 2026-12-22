@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from redis.asyncio import Redis as AsyncRedis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from davai_pokuffaem.feed import service as feed
 from davai_pokuffaem.popularity import trend, views
 
 from .conftest import Database
@@ -30,6 +31,7 @@ def worker(database: Database, recount: bool = False) -> None:
                 await views.flush(redis, db)
                 if recount:
                     await trend.recount(db)
+                    await feed.forget_old(db)
         finally:
             await redis.aclose()
             await engine.dispose()

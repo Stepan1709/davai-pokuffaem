@@ -45,6 +45,7 @@
 			Давай покуфаем!
 		</a>
 		<nav class="nav" aria-label="Основное меню">
+			{#if user}<a href="/feed">Лента</a>{/if}
 			<a href="/catalog">Каталог</a>
 			<a href="/collections">Подборки</a>
 			<a href="/people">Люди</a>

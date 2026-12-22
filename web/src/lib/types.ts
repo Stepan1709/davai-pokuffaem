@@ -68,6 +68,9 @@ export interface Post {
 	recipe: { slug: string; title: string; description: string; photo: string | null } | null;
 	comments_enabled: boolean;
 	own: boolean;
+	likes: number;
+	comments: number;
+	views: number;
 }
 
 export interface Provider {
