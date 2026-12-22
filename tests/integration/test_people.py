@@ -224,3 +224,33 @@ def test_deleting_the_account_removes_the_avatar_and_the_export_has_the_profile(
     data = {"csrf_token": csrf_token(client), "confirm": "on"}
     assert client.post("/profile/delete", data=data, follow_redirects=False).status_code == 303
     assert avatars(client).files == {}
+
+
+def test_before_a_search_people_suggests_authors_one_does_not_follow_yet(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Рисовая каша", lines(("Рис", "100")))
+    cook = handle_of(database, "cook@example.com")
+    logout(client)
+    sign_up(client, database, "anna@example.com")
+    logout(client)
+
+    def suggested() -> list[str]:
+        return [p["handle"] for p in client.get("/people").json()["suggested"]]
+
+    # A guest sees the author; a person with nothing written is not suggested.
+    assert suggested() == [cook]
+    assert client.get("/people", params={"q": "an"}).json()["suggested"] == []
+
+    sign_up(client, database, "fan@example.com")
+    assert suggested() == [cook]
+    database.fetch(
+        "INSERT INTO follow (follower_id, followee_id, status) SELECT f.id, c.id, 'active'"
+        ' FROM "user" f, "user" c'
+        " WHERE f.email = 'fan@example.com' AND c.email = 'cook@example.com'"
+    )
+    assert suggested() == []
+    database.fetch("DELETE FROM follow")
+    database.fetch("UPDATE \"user\" SET hidden = true WHERE email = 'cook@example.com'")
+    assert suggested() == []

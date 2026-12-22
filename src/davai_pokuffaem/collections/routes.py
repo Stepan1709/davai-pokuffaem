@@ -1,6 +1,6 @@
 """The home page, the week, the sets and the editor's page."""
 
-from dataclasses import asdict, fields
+from dataclasses import asdict, dataclass, fields
 from datetime import date
 from typing import Annotated
 
@@ -28,17 +28,35 @@ Editor = Annotated[User, Depends(require_editor)]
 _VIEWS = cache.adapter(list[service.View])
 
 
-async def _shared(request: Request, db: AsyncSession, page: str, today: date) -> list[service.View]:
-    """The sets as a guest sees them, shared between visitors."""
+@dataclass(frozen=True)
+class _Home:
+    """The home page as a guest sees it, and whether holiday sets are there to link to."""
+
+    views: list[service.View]
+    specials: bool
+
+
+_HOME = cache.adapter(_Home)
+
+
+async def _stamp(db: AsyncSession) -> str:
     versions = await cache.versions(db)
-    stamp = f"{versions[cache.LISTS]}.{versions[cache.DIRECTORY]}.{versions[cache.COLLECTIONS]}"
-    load = service.home if page == "home" else service.week
+    return f"{versions[cache.LISTS]}.{versions[cache.DIRECTORY]}.{versions[cache.COLLECTIONS]}"
+
+
+async def _week(request: Request, db: AsyncSession, today: date) -> list[service.View]:
+    """The week's sets as a guest sees them, shared between visitors."""
     return await cache.cached(
         request.app.state.redis,
         _VIEWS,
-        f"collections:{page}:{stamp}:{today}",
-        lambda: load(db, today),
+        f"collections:week:{await _stamp(db)}:{today}",
+        lambda: service.week(db, today),
     )
+
+
+async def _home(db: AsyncSession, today: date) -> _Home:
+    """The home page's sets as a guest sees them, shared between visitors."""
+    return _Home(await service.home(db, today), bool(await service.specials(db, today)))
 
 
 async def _fit(
@@ -70,12 +88,19 @@ async def _show(
 @router.get("/api/home")
 async def home(request: Request, db: Db, viewer: Viewer) -> Response:
     today = build.today()
-    views = list(await _shared(request, db, "home", today))
+    shared = await cache.cached(
+        request.app.state.redis,
+        _HOME,
+        f"collections:home:{await _stamp(db)}:{today}",
+        lambda: _home(db, today),
+    )
+    views = list(shared.views)
     if viewer is not None and build.is_birthday(viewer.birth_day, viewer.birth_month, today):
         views.insert(0, await service.birthday(db, today))
     views = await _fit(db, viewer, views)
     headers = {"Cache-Control": "private, no-store"} if viewer is not None else None
-    body = {"views": views, "slots": build.SLOTS, "today": today}
+    # The link to holiday sets is shown only while there are some to open.
+    body = {"views": views, "slots": build.SLOTS, "today": today, "specials": shared.specials}
     return JSONResponse(jsonable_encoder(body), headers=headers)
 
 
@@ -87,7 +112,7 @@ async def listing(request: Request, db: Db) -> Response:
 
 @router.get("/collections/week")
 async def week(request: Request, db: Db, viewer: Viewer) -> Response:
-    views = await _shared(request, db, "week", build.today())
+    views = await _week(request, db, build.today())
     return await _show(request, db, viewer, "collections/view.html", views, {"heading": "Неделя"})
 
 

@@ -15,9 +15,9 @@
 			<button class="btn" type="submit">Найти</button>
 		</div>
 	</form>
-	{#if data.people.length}
+	{#snippet list(people: typeof data.people)}
 		<ul class="people">
-			{#each data.people as person (person.id)}
+			{#each people as person (person.id)}
 				<li>
 					<a class="person" href="/u/{person.handle}">
 						<Avatar face={person} size={48} />
@@ -26,7 +26,15 @@
 				</li>
 			{/each}
 		</ul>
+	{/snippet}
+	{#if data.people.length}
+		{@render list(data.people)}
 	{:else if data.q}
 		<p class="muted">Никого не нашли.</p>
+	{:else if data.suggested.length}
+		<h2>Кого почитать</h2>
+		{@render list(data.suggested)}
+	{:else}
+		<p class="muted">Предложить пока некого: вы читаете всех, кто пишет. Найдите человека по нику или имени.</p>
 	{/if}
 </main>
