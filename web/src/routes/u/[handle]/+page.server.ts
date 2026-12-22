@@ -17,6 +17,7 @@ type Data = {
 	posts: Post[];
 	can_report: boolean;
 	report_reasons: Record<string, string>;
+	post_reasons: Record<string, string>;
 	reported: boolean;
 };
 

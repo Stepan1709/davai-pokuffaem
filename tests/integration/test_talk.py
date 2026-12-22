@@ -52,6 +52,8 @@ def test_a_like_is_counted_once_and_taken_back(client: TestClient, database: Dat
 
     post(client, f"/recipe/{slug}/unlike")
     assert talk(client, slug)["liked"] is False and counts(database) == (0, 0)
+    # A like taken back takes its unread notice with it.
+    assert "recipe_like" not in notices(database, "cook")
 
 
 def test_a_guest_sees_likes_and_comments_but_cannot_like(
@@ -155,6 +157,7 @@ def test_a_comment_is_liked_once(client: TestClient, database: Database) -> None
     assert notices(database, "anna") == ["comment_like"]
     post(client, f"/comments/{first}/unlike")
     assert talk(client, slug)["comments"][0]["likes"] == 0
+    assert notices(database, "anna") == []
 
 
 def test_posts_are_liked_and_commented_too(client: TestClient, database: Database) -> None:

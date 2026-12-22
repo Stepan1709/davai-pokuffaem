@@ -4,8 +4,26 @@
 	import { when } from '#lib/format.js';
 	import type { Post } from '#lib/types.js';
 	import Avatar from './Avatar.svelte';
+	import LikeButton from './LikeButton.svelte';
+	import MoreMenu from './MoreMenu.svelte';
+	import ReportDialog from './ReportDialog.svelte';
 
-	let { post, link = true, children }: { post: Post; link?: boolean; children?: Snippet } = $props();
+	let {
+		post,
+		link = true,
+		signedIn = false,
+		reasons = null,
+		children
+	}: {
+		post: Post;
+		link?: boolean;
+		signedIn?: boolean;
+		/** Reasons of a complaint; without them there is no menu. */
+		reasons?: Record<string, string> | null;
+		children?: Snippet;
+	} = $props();
+	let reporting = $state(false);
+	const reportable = $derived(!!reasons && signedIn && !post.own);
 </script>
 
 <article class="card post">
@@ -14,12 +32,20 @@
 			<Avatar face={post.author} size={40} />
 			<span><strong>{post.author.name}</strong><span class="muted">@{post.author.handle}</span></span>
 		</a>
-		{#if link}
-			<a class="muted post-date" href="/p/{post.id}">{when(post.created_at)}</a>
-		{:else}
-			<span class="muted post-date">{when(post.created_at)}{post.edited ? ' · изменён' : ''}</span>
-		{/if}
+		<div class="post-corner">
+			{#if link}
+				<a class="muted post-date" href="/p/{post.id}">{when(post.created_at)}</a>
+			{:else}
+				<span class="muted post-date">{when(post.created_at)}{post.edited ? ' · изменён' : ''}</span>
+			{/if}
+			{#if reportable}
+				<MoreMenu label="Действия с постом" items={[['Пожаловаться', () => (reporting = true)]]} />
+			{/if}
+		</div>
 	</header>
+	{#if reportable && reasons}
+		<ReportDialog bind:open={reporting} {reasons} what="пост" action="/p/{post.id}?/report" />
+	{/if}
 	{#if post.text}<p class="post-text">{post.text}</p>{/if}
 	{#if post.photos.length}
 		<div class={['post-photos', `post-photos-${post.photos.length}`]}>
@@ -38,11 +64,11 @@
 		</a>
 	{/if}
 	{#if link}
-		<a class="post-counts muted" href="/p/{post.id}#talk">
-			<span title="Лайков">♡ {post.likes}</span>
-			<span title="Комментариев">💬 {post.comments}</span>
-			<span title="Просмотров">👁 {post.views}</span>
-		</a>
+		<div class="post-counts">
+			<LikeButton kind="post" target={post.id} likes={post.likes} liked={post.liked} {signedIn} />
+			<a class="like-chip" href="/p/{post.id}#talk" title="Комментарии">💬 <span>{post.comments}</span></a>
+			<span class="muted" title="Просмотров">👁 {post.views}</span>
+		</div>
 	{/if}
 	{@render children?.()}
 </article>

@@ -8,6 +8,7 @@ one scrolls. Pages are cut by a cursor.
 
 import re
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -24,6 +25,7 @@ from davai_pokuffaem.people import service as people
 from davai_pokuffaem.people.models import ACTIVE, Follow
 from davai_pokuffaem.posts import service as posts
 from davai_pokuffaem.posts.models import Post
+from davai_pokuffaem.talk.models import RecipeLike
 
 PAGE = 20
 SEEN_DAYS = 14
@@ -40,6 +42,9 @@ class Item:
     post: posts.Shown | None = None
     recipe: search.Card | None = None
     author: people.Face | None = None
+    # For a recipe: the reader's own like and when it was published (a post carries its own).
+    liked: bool = False
+    at: datetime | None = None
 
 
 @dataclass
@@ -197,31 +202,47 @@ async def _filled(
         shown = {s.id: s for s in await posts.shown(db, storage, avatars, pairs, viewer_id)}
     cards: dict[int, search.Card] = {}
     authors: dict[int, people.Face] = {}
+    published: dict[int, datetime] = {}
     if recipe_ids:
         result = await search.run(
             db, search.Query(recipe_ids=tuple(recipe_ids), show_all=True), viewer_id
         )
         by_slug = {card.slug: card for card in result.cards}
-        for recipe_id, slug, author in (
+        for recipe_id, slug, author, at in (
             await db.execute(
                 text(
-                    'SELECT r.id, r.slug, u.id AS author FROM recipe r JOIN "user" u'
-                    " ON u.id = r.author_id WHERE r.id = ANY(:ids)"
+                    "SELECT r.id, r.slug, u.id AS author, coalesce(v.submitted_at, r.created_at)"
+                    ' FROM recipe r JOIN "user" u ON u.id = r.author_id'
+                    " LEFT JOIN recipe_revision v ON v.id = r.published_revision_id"
+                    " WHERE r.id = ANY(:ids)"
                 ),
                 {"ids": recipe_ids},
             )
         ).all():
             if slug in by_slug:
                 cards[recipe_id] = by_slug[slug]
+                published[recipe_id] = at
             user = await db.get(User, author)
             if user is not None:
                 authors[recipe_id] = people.face(user, avatars)
+    liked_recipes: set[int] = set()
+    if viewer_id is not None and recipe_ids:
+        liked_recipes = set(
+            await db.scalars(
+                select(RecipeLike.recipe_id).where(
+                    RecipeLike.user_id == viewer_id, RecipeLike.recipe_id.in_(recipe_ids)
+                )
+            )
+        )
     items = []
     for kind, id_, *_ in rows:
         if kind == "post" and id_ in shown:
             items.append(Item(kind, id_, post=shown[id_]))
         elif kind == "recipe" and id_ in cards:
-            items.append(Item(kind, id_, recipe=cards[id_], author=authors.get(id_)))
+            item = Item(kind, id_, recipe=cards[id_], author=authors.get(id_))
+            item.liked = id_ in liked_recipes
+            item.at = published.get(id_)
+            items.append(item)
     return items
 
 

@@ -3,14 +3,20 @@
 	import type { Snippet } from 'svelte';
 	import Field from './Field.svelte';
 	import Notice from './Notice.svelte';
-	import { num } from '#lib/format.js';
+	import { energy, nutrient } from '#lib/format.js';
 	import type { RecipePage } from '#lib/types.js';
 
-	let { recipe: r, servings = true, actions }: { recipe: RecipePage; servings?: boolean; actions?: Snippet } = $props();
+	let {
+		recipe: r,
+		servings = true,
+		actions,
+		menu
+	}: { recipe: RecipePage; servings?: boolean; actions?: Snippet; menu?: Snippet } = $props();
 </script>
 
 <article>
 	<div class="recipe-head">
+		{#if menu}<div class="card-corner">{@render menu()}</div>{/if}
 		<div>
 			<h1>{r.title}</h1>
 			{#if r.sporty}<p><span class="chip">Спортивный</span> мало калорий и углеводов, много белка.</p>{/if}
@@ -76,9 +82,9 @@
 			<table class="table">
 				<thead><tr><th></th><th>ккал</th><th>белки, г</th><th>жиры, г</th><th>углеводы, г</th></tr></thead>
 				<tbody>
-					<tr><th>На порцию</th><td>{num(r.per_serving.kcal)}</td><td>{num(r.per_serving.protein)}</td><td>{num(r.per_serving.fat)}</td><td>{num(r.per_serving.carbs)}</td></tr>
-					{#if r.per_100g}<tr><th>На 100 г</th><td>{num(r.per_100g.kcal)}</td><td>{num(r.per_100g.protein)}</td><td>{num(r.per_100g.fat)}</td><td>{num(r.per_100g.carbs)}</td></tr>{/if}
-					<tr><th>Всё блюдо ({r.servings} порц.)</th><td>{num(r.whole.kcal)}</td><td>{num(r.whole.protein)}</td><td>{num(r.whole.fat)}</td><td>{num(r.whole.carbs)}</td></tr>
+					<tr><th>На порцию</th><td>{energy(r.per_serving.kcal)}</td><td>{nutrient(r.per_serving.protein)}</td><td>{nutrient(r.per_serving.fat)}</td><td>{nutrient(r.per_serving.carbs)}</td></tr>
+					{#if r.per_100g}<tr><th>На 100 г</th><td>{energy(r.per_100g.kcal)}</td><td>{nutrient(r.per_100g.protein)}</td><td>{nutrient(r.per_100g.fat)}</td><td>{nutrient(r.per_100g.carbs)}</td></tr>{/if}
+					<tr><th>Всё блюдо ({r.servings} порц.)</th><td>{energy(r.whole.kcal)}</td><td>{nutrient(r.whole.protein)}</td><td>{nutrient(r.whole.fat)}</td><td>{nutrient(r.whole.carbs)}</td></tr>
 				</tbody>
 			</table>
 		</div>
@@ -90,7 +96,7 @@
 			{#each r.variants as variant (variant.name)}
 				<h3>{variant.name}</h3>
 				<ul>{#each variant.changes as change (change)}<li>{change}</li>{/each}</ul>
-				<p class="muted">На порцию: {num(variant.per_serving.kcal)} ккал, белки {num(variant.per_serving.protein)} г, жиры {num(variant.per_serving.fat)} г, углеводы {num(variant.per_serving.carbs)} г.{#if variant.missing.length} КБЖУ неполное: нет данных по {variant.missing.join(', ')}.{/if}</p>
+				<p class="muted">На порцию: {energy(variant.per_serving.kcal)} ккал, белки {nutrient(variant.per_serving.protein)} г, жиры {nutrient(variant.per_serving.fat)} г, углеводы {nutrient(variant.per_serving.carbs)} г.{#if variant.missing.length} КБЖУ неполное: нет данных по {variant.missing.join(', ')}.{/if}</p>
 			{/each}
 		</div>
 	{/if}

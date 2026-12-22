@@ -4,9 +4,11 @@
 
 	import Notice from '#lib/components/Notice.svelte';
 	import PostCard from '#lib/components/PostCard.svelte';
-	import ReportForm from '#lib/components/ReportForm.svelte';
+	import MoreMenu from '#lib/components/MoreMenu.svelte';
+	import ReportDialog from '#lib/components/ReportDialog.svelte';
 
 	let { data, form } = $props();
+	let reporting = $state(false);
 	const person = $derived(data.person);
 	const user = $derived(data.session.user);
 </script>
@@ -17,6 +19,9 @@
 	{#if data.reported}<Notice kind="ok">Жалоба отправлена. Спасибо!</Notice>{/if}
 	{#if data.hidden}<Notice kind="info">Профиль скрыт после жалоб и ждёт решения модератора: пока видно только ник.</Notice>{/if}
 	<section class="card profile-head">
+		{#if data.can_report}
+			<div class="card-corner"><MoreMenu label="Действия с профилем" items={[['Пожаловаться', () => (reporting = true)]]} /></div>
+		{/if}
 		<Avatar face={person} size={112} />
 		<div class="stack profile-text">
 			<div>
@@ -65,7 +70,7 @@
 		<p class="muted">Профиль закрыт: посты видят подписчики, которых принял автор.</p>
 	{:else if data.posts.length}
 		<div class="stack posts">
-			{#each data.posts as post (post.id)}<PostCard {post} />{/each}
+			{#each data.posts as post (post.id)}<PostCard {post} signedIn={!!data.session.user} reasons={data.post_reasons} />{/each}
 		</div>
 	{:else}
 		<p class="muted">Постов пока нет.</p>
@@ -82,5 +87,5 @@
 	{:else}
 		<p class="muted">Здесь пока нет рецептов.</p>
 	{/if}
-	{#if data.can_report}<ReportForm reasons={data.report_reasons} what="профиль" />{/if}
+	{#if data.can_report}<ReportDialog bind:open={reporting} reasons={data.report_reasons} what="профиль" action="?/report" />{/if}
 </main>

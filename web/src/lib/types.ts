@@ -71,6 +71,7 @@ export interface Post {
 	likes: number;
 	comments: number;
 	views: number;
+	liked: boolean;
 }
 
 export interface Provider {

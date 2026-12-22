@@ -1,7 +1,9 @@
 <script lang="ts">
 	import Avatar from '#lib/components/Avatar.svelte';
-	import Field from '#lib/components/Field.svelte';
+	import LikeButton from '#lib/components/LikeButton.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import MoreMenu from '#lib/components/MoreMenu.svelte';
+	import ReportDialog from '#lib/components/ReportDialog.svelte';
 	import TalkBlock from '#lib/components/TalkBlock.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import RecipeArticle from '#lib/components/RecipeArticle.svelte';
@@ -9,10 +11,13 @@
 	let { data, form } = $props();
 	const r = $derived(data.recipe);
 	const signedIn = $derived(!!data.session.user);
+	let reporting = $state(false);
 
-	// Opening the page counts a view; preloading on hover does not run this.
+	// Opening the page counts a view; preloading on hover does not run this, and neither does
+	// loading the data again after a like or a comment (the slug stays the same).
+	const slug = $derived(data.slug);
 	$effect(() => {
-		void fetch(`/recipe/${encodeURIComponent(data.slug)}/seen`, { method: 'POST' }).catch(() => {});
+		void fetch(`/recipe/${encodeURIComponent(slug)}/seen`, { method: 'POST' }).catch(() => {});
 	});
 
 	// The link goes to the clipboard; where that is not allowed, the system share sheet or a prompt.
@@ -39,6 +44,9 @@
 	{#if data.verdict}<Verdict verdict={data.verdict} />{/if}
 
 	<RecipeArticle recipe={r}>
+		{#snippet menu()}
+			{#if data.can_report}<MoreMenu label="Действия с рецептом" items={[['Пожаловаться', () => (reporting = true)]]} />{/if}
+		{/snippet}
 		{#snippet actions()}
 			{#if data.author}
 				<a class="author" href="/u/{data.author.handle}">
@@ -48,6 +56,7 @@
 			{/if}
 				<div class="row" style="margin-top: 1rem">
 					<a class="btn" href="/cook/{data.slug}?servings={r.servings}">Готовить по шагам</a>
+					{#if data.talk}<LikeButton kind="recipe" target={data.slug} likes={data.talk.talk.likes} liked={data.talk.talk.liked} {signedIn} refresh />{/if}
 					<button class="btn btn-secondary" type="button" onclick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться'}</button>
 					{#if data.confirmed}<a class="btn btn-secondary" href="/posts/new?recipe={data.slug}">Написать о рецепте</a>{/if}
 					{#if !signedIn}
@@ -65,15 +74,10 @@
 	</RecipeArticle>
 
 	{#if data.talk}
-		<TalkBlock talk={data.talk.talk} reasons={data.talk.comment_reasons} own={data.talk.own} signedIn={signedIn} error={form?.talk ? String(form.error ?? '') : ''} />
+		<TalkBlock talk={data.talk.talk} target={data.slug} reasons={data.talk.comment_reasons} own={data.talk.own} signedIn={signedIn} error={form?.talk ? String(form.error ?? '') : ''} />
 	{/if}
 
 	{#if data.can_report}
-		<form class="card form" method="post" action="?/report">
-			<h2>Пожаловаться на рецепт</h2>
-			<Field label="Причина" name="reason" as="select" value="" options={[['', 'выберите причину'], ...Object.entries(data.report_reasons ?? {})]} />
-			<Field label="Подробнее, если нужно (до 200 символов)" name="comment" as="textarea" rows={2} maxlength={200} />
-			<div><button class="btn btn-secondary" type="submit">Пожаловаться</button></div>
-		</form>
+		<ReportDialog bind:open={reporting} reasons={data.report_reasons ?? {}} what="рецепт" action="?/report" />
 	{/if}
 </main>

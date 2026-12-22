@@ -16,6 +16,7 @@ from davai_pokuffaem.people import service as people
 from davai_pokuffaem.posts.models import Post, PostPhoto
 from davai_pokuffaem.recipes import photos
 from davai_pokuffaem.recipes.models import Recipe, RecipePhoto, RecipeRevision
+from davai_pokuffaem.talk.models import PostLike
 
 MAX_TEXT = 3000
 MAX_PHOTOS = 4
@@ -61,6 +62,8 @@ class Shown:
     likes: int = 0
     comments: int = 0
     views: int = 0
+    # The reader's own like, so that the card can take it back.
+    liked: bool = False
 
 
 def _cut_links(text: str) -> tuple[str, str | None]:
@@ -234,6 +237,15 @@ async def shown(
     blocks = await attached(
         db, storage, {post.recipe_id for post, _ in rows if post.recipe_id}, viewer_id
     )
+    liked: set[int] = set()
+    if viewer_id is not None and ids:
+        liked = set(
+            await db.scalars(
+                select(PostLike.post_id).where(
+                    PostLike.user_id == viewer_id, PostLike.post_id.in_(ids)
+                )
+            )
+        )
     return [
         Shown(
             id=post.id,
@@ -248,6 +260,7 @@ async def shown(
             likes=post.like_count,
             comments=post.comment_count,
             views=post.view_count,
+            liked=post.id in liked,
         )
         for post, author in rows
     ]

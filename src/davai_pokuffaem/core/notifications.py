@@ -10,7 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from sqlalchemy import DateTime, ForeignKey, Index, String, func, select, update
+from sqlalchemy import DateTime, ForeignKey, Index, String, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -77,8 +77,7 @@ async def tell(
 ) -> None:
     """A notice about what another person did, in the caller's transaction.
 
-    Nothing for one's own acts, and nothing new while the same notice is still unread:
-    a like taken back and given again does not ring twice.
+    Nothing for one's own acts, and nothing new while the same notice is still unread.
     """
     if user_id is None or user_id == actor_id:
         return
@@ -97,6 +96,18 @@ async def tell(
             user_id=user_id, actor_id=actor_id, kind=kind, text=text[:500], link=link, **targets
         )
     )
+
+
+async def withdraw(db: AsyncSession, actor_id: int, kind: str, **targets: int) -> None:
+    """Take back an unread notice of an act undone, such as a like; a read one stays."""
+    gone = delete(Notification).where(
+        Notification.actor_id == actor_id,
+        Notification.kind == kind,
+        Notification.read_at.is_(None),
+    )
+    for column, value in targets.items():
+        gone = gone.where(getattr(Notification, column) == value)
+    await db.execute(gone)
 
 
 async def unread(db: AsyncSession, user_id: int) -> int:

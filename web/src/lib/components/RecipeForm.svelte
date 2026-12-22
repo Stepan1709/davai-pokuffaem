@@ -96,12 +96,10 @@
 							{#each start.units as unit (unit.id)}<option value={unit.id}>{unit.name}</option>{/each}
 						</select>
 					</div>
-					<div class="field">
-						<label for="ing_group_{i}">Группа (например, «Для теста»)</label>
-						<input id="ing_group_{i}" name="ing_group_{i}" bind:value={line.group} />
-					</div>
 				</div>
-				<label class="check"><input type="checkbox" name="ing_optional_{i}" bind:checked={line.optional} /> <span>по желанию</span></label>
+				<!-- Groups are not asked for any more; a recipe that has them keeps them. -->
+				<input type="hidden" name="ing_group_{i}" value={line.group} />
+				<label class="check"><input type="checkbox" name="ing_optional_{i}" bind:checked={line.optional} /> <span>необязательный ингредиент (добавлять по желанию)</span></label>
 				{#if errors['ing_' + i]}<p class="field-error">{errors['ing_' + i]}</p>{/if}
 
 				{#each Object.entries(start.kinds) as [kind, kindName] (kind)}

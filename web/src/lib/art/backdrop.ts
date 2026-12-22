@@ -79,8 +79,3 @@ export function scatter(kinds: Kind[], seed: number, count = 30, gap = 120): Spo
 	}
 	return spots;
 }
-
-/** How far a layer moves up for this scroll: it wraps, so the pattern never runs out. */
-export function shift(scroll: number, layer: number): number {
-	return -((scroll * SPEEDS[layer]) % TILE);
-}

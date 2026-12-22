@@ -13,6 +13,7 @@ from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import Session
 from davai_pokuffaem.feed import service
+from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.popularity import views
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.web.pages import render
@@ -33,7 +34,11 @@ async def feed(
     found = await service.page(
         db, request.app.state.storage, request.app.state.avatars, viewer, sort, cursor
     )
-    context: dict[str, object] = {"feed": found, "signed_in": viewer is not None}
+    context: dict[str, object] = {
+        "feed": found,
+        "signed_in": viewer is not None,
+        "post_reasons": reports.reasons_for(reports.POST),
+    }
     return await render(request, "feed.html", context, headers=PRIVATE)
 
 

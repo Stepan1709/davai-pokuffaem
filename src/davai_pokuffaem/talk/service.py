@@ -138,6 +138,12 @@ async def unlike(db: AsyncSession, user: User, target: Target) -> None:
     model = _LIKES[target.kind]
     column = getattr(model, f"{target.kind}_id")
     await db.execute(delete(model).where(model.user_id == user.id, column == target.id))
+    await notifications.withdraw(
+        db,
+        user.id,
+        notifications.RECIPE_LIKE if target.kind == RECIPE else notifications.POST_LIKE,
+        **target.column,
+    )
     await db.commit()
 
 
@@ -232,6 +238,7 @@ async def unlike_comment(db: AsyncSession, user: User, comment: Comment) -> None
             CommentLike.user_id == user.id, CommentLike.comment_id == comment.id
         )
     )
+    await notifications.withdraw(db, user.id, notifications.COMMENT_LIKE, comment_id=comment.id)
     await db.commit()
 
 

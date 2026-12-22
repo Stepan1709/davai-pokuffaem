@@ -73,6 +73,7 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         ),
         "can_report": can_report,
         "report_reasons": reports.reasons_for(reports.PROFILE) if can_report else {},
+        "post_reasons": reports.reasons_for(reports.POST),
         "reported": "reported" in request.query_params,
     }
     return await render(request, "person.html", context, headers=PRIVATE)

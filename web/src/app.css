@@ -1470,20 +1470,6 @@ a.recipe-block:hover {
 .profile-section-head h2 {
 	margin: 0;
 }
-.report-form summary {
-	cursor: pointer;
-	color: var(--muted);
-	font-size: 0.95rem;
-}
-.report-form[open] {
-	background: var(--surface);
-	border: 1px solid var(--border);
-	border-radius: var(--radius);
-	padding: 1rem 1.25rem;
-}
-.report-form form {
-	margin-top: 0.75rem;
-}
 
 /* Likes and comments. */
 .talk {
@@ -1501,14 +1487,6 @@ a.recipe-block:hover {
 	margin: 0;
 	font-size: 1.2rem;
 	flex: 1;
-}
-.like {
-	display: inline-flex;
-	align-items: center;
-	gap: 0.35rem;
-}
-.like.liked {
-	color: var(--danger, #c2410c);
 }
 .link-button {
 	background: none;
@@ -1587,15 +1565,58 @@ a.recipe-block:hover {
 .comment-form textarea {
 	width: 100%;
 }
-.comment-body .report-form {
-	margin-top: 0.35rem;
-	font-size: 0.85rem;
-}
 .post-counts {
 	display: flex;
-	gap: 1.25rem;
+	align-items: center;
+	gap: 0.75rem;
 	font-size: 0.95rem;
+}
+.like-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.3rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--surface);
+	color: inherit;
+	font: inherit;
 	text-decoration: none;
+	cursor: pointer;
+}
+.like-chip:hover {
+	border-color: var(--accent);
+}
+/* Given: the soft red ground with the strong red text of the theme, readable in both. */
+.like-chip.liked {
+	color: var(--danger);
+	background: var(--danger-soft);
+	border-color: var(--danger);
+}
+/* A press on its way keeps the look: only the pointer says to wait, nothing blinks. */
+.like-chip:disabled {
+	cursor: progress;
+}
+/* Among buttons in a row it takes their height. */
+.row > .like-chip {
+	align-self: stretch;
+	padding-inline: 1rem;
+}
+.like-chip.quiet {
+	padding: 0.15rem 0.35rem;
+	border-color: transparent;
+	background: none;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+.like-chip.quiet.liked {
+	color: var(--danger);
+	background: none;
+	border-color: transparent;
+}
+form[aria-busy='true'] button[type='submit'] {
+	cursor: progress;
+	opacity: 0.75;
 }
 
 /* The feed. */
@@ -1701,4 +1722,85 @@ a.recipe-block:hover {
 	margin-top: 0.3rem;
 	white-space: nowrap;
 	min-height: 1em;
+}
+
+/* The three dots menu and the complaint window. */
+.more-menu {
+	position: relative;
+	flex: none;
+}
+.more-button {
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	border: 0;
+	border-radius: 999px;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+}
+.more-button:hover,
+.more-button[aria-expanded='true'] {
+	background: var(--surface-2);
+	color: inherit;
+}
+.more-list {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 0.25rem);
+	z-index: 20;
+	min-width: 11rem;
+	padding: 0.3rem;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+}
+.more-list button {
+	display: block;
+	width: 100%;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.more-list button:hover {
+	background: var(--surface-2);
+}
+.report-dialog {
+	width: min(28rem, calc(100vw - 2rem));
+	padding: 1.25rem 1.5rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: inherit;
+}
+.report-dialog::backdrop {
+	background: rgb(0 0 0 / 0.45);
+}
+.report-dialog h2 {
+	margin-top: 0;
+}
+.recipe-head,
+.profile-head {
+	position: relative;
+}
+.card-corner {
+	position: absolute;
+	top: 0.75rem;
+	right: 0.75rem;
+	z-index: 5;
+}
+.post-corner {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+.comment-head .more-menu {
+	margin-left: auto;
 }

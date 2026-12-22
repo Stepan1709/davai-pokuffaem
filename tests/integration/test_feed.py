@@ -157,3 +157,24 @@ def test_old_seen_marks_are_forgotten(client: TestClient, database: Database) ->
     worker(database, recount=True)
 
     assert database.fetch("SELECT * FROM feed_seen") == []
+
+
+def test_a_card_in_the_feed_knows_the_readers_like(client: TestClient, database: Database) -> None:
+    shelf(client, database)
+    slug = make(client, database, "Рисовая каша", lines(("Рис", "100"))).split("/")[2]
+    logout(client)
+    [first] = author(client, database, "anna", ["Пост"])
+    sign_up(client, database, "reader@example.com")
+    follow(client, "anna")
+    follow(client, "cook")
+    post(client, f"/p/{first}/like")
+    post(client, f"/recipe/{slug}/like")
+
+    found = feed(client)
+
+    liked = {f"{i['kind']}": (i["post"] or i)["liked"] for i in found["items"]}
+    assert liked == {"post": True, "recipe": True}
+    # A recipe carries the time it was published, as a post does.
+    [recipe] = [i for i in found["items"] if i["kind"] == "recipe"]
+    assert recipe["at"]
+    assert "spam" in client.get("/feed").json()["post_reasons"]

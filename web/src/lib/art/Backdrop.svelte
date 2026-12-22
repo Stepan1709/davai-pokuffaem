@@ -1,8 +1,11 @@
 <script lang="ts">
-	/** Fruits and vegetables behind every page: three layers that drift slower than the page. */
+	/**
+	 * Fruits and vegetables behind every page: three layers that drift slower than the page.
+	 * A small script in app.html moves them by their data-drift speed from the first paint on.
+	 */
 	import { onMount } from 'svelte';
 	import Fruit from './Fruit.svelte';
-	import { DARK, LIGHT, TILE, opacity, scatter, shift } from './backdrop.js';
+	import { DARK, LIGHT, SPEEDS, TILE, opacity, scatter } from './backdrop.js';
 
 	const themes = [
 		{ name: 'art-light', spots: scatter(LIGHT, 7) },
@@ -10,33 +13,15 @@
 	];
 	// Two copies of the tile one under the other, so that a moving layer never shows a gap.
 	const copies = [0, 1];
-	const layers: HTMLDivElement[] = [];
+	const height = `height: ${TILE * copies.length}px`;
 
-	onMount(() => {
-		if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-		let waiting = false;
-		const move = () => {
-			waiting = false;
-			const scroll = window.scrollY;
-			layers.forEach((layer, index) => {
-				layer.style.transform = `translate3d(0, ${shift(scroll, index)}px, 0)`;
-			});
-		};
-		const onScroll = () => {
-			if (!waiting) {
-				waiting = true;
-				requestAnimationFrame(move);
-			}
-		};
-		move();
-		window.addEventListener('scroll', onScroll, { passive: true });
-		return () => window.removeEventListener('scroll', onScroll);
-	});
+	// Shown again after a page without it (cooking mode): the script places the new layers.
+	onMount(() => dispatchEvent(new Event('scroll')));
 </script>
 
 <div class="backdrop" aria-hidden="true">
 	{#each [0, 1, 2] as layer (layer)}
-		<div class="backdrop-layer" style="height: {TILE * copies.length}px" bind:this={layers[layer]}>
+		<div class="backdrop-layer" style={height} data-drift={SPEEDS[layer]} data-tile={TILE}>
 			{#each themes as theme (theme.name)}
 				<div class={theme.name}>
 					{#each copies as copy (copy)}

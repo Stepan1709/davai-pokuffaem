@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import { when } from '#lib/format.js';
+	import LikeButton from '#lib/components/LikeButton.svelte';
 	import PostCard from '#lib/components/PostCard.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 	import type { Feed, FeedItem } from '#lib/server/feed.js';
@@ -118,13 +120,20 @@
 			{#each items as item (item.kind + item.id)}
 				<div {@attach watch} data-item="{item.kind}:{item.id}">
 					{#if item.post}
-						<PostCard post={item.post} />
+						<PostCard post={item.post} signedIn={data.signed_in} reasons={data.post_reasons} />
 					{:else if item.recipe}
 						<article class="card feed-recipe">
-							{#if item.author}
-								<a class="person" href="/u/{item.author.handle}"><Avatar face={item.author} size={40} /><span><strong>{item.author.name}</strong><span class="muted">опубликовал рецепт</span></span></a>
-							{/if}
-							<RecipeCard card={item.recipe} />
+							<header class="post-head">
+								{#if item.author}
+									<a class="person" href="/u/{item.author.handle}"><Avatar face={item.author} size={40} /><span><strong>{item.author.name}</strong><span class="muted">новый рецепт</span></span></a>
+								{/if}
+								{#if item.at}<span class="muted post-date">{when(item.at)}</span>{/if}
+							</header>
+							<RecipeCard card={item.recipe} counts={false} />
+							<div class="post-counts">
+								<LikeButton kind="recipe" target={item.recipe.slug} likes={item.recipe.likes} liked={item.liked} signedIn={data.signed_in} />
+								<span class="muted" title="Просмотров">👁 {item.recipe.views}</span>
+							</div>
 						</article>
 					{/if}
 				</div>
