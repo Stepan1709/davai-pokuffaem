@@ -139,6 +139,41 @@ a:hover {
 	border-radius: 6px;
 }
 
+/* Fruits behind every page: under the content, above the page colour. */
+.backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+}
+.backdrop-layer {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	will-change: transform;
+}
+.backdrop-layer > div {
+	position: absolute;
+	inset: 0;
+}
+.backdrop-fruit {
+	position: absolute;
+	overflow: visible;
+}
+@media (max-width: 700px) {
+	/* On a phone text stands on the page itself more often. */
+	.backdrop {
+		opacity: 0.7;
+	}
+	.backdrop-fruit.wide-only {
+		display: none;
+	}
+	.backdrop-fruit {
+		scale: 0.75;
+	}
+}
 .page {
 	min-height: 100vh;
 	display: flex;
