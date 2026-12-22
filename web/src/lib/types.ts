@@ -110,6 +110,8 @@ export interface Home {
 	views: CollectionView[];
 	slots: Record<string, string>;
 	today: string;
+	// Whether there are holiday sets to link to.
+	specials: boolean;
 }
 
 export interface Facts {

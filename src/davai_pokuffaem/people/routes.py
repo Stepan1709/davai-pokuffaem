@@ -150,9 +150,13 @@ async def answer_request(db: Db, user: SignedIn, handle: str, choice: str) -> Re
 
 
 @router.get("/people")
-async def people(request: Request, db: Db, q: str = "") -> Response:
-    found = await service.search(db, request.app.state.avatars, q)
-    return await render(request, "people.html", {"q": q, "people": found}, headers=PRIVATE)
+async def people(request: Request, db: Db, viewer: Viewer, q: str = "") -> Response:
+    storage = request.app.state.avatars
+    found = await service.search(db, storage, q)
+    # Before a search the page is not empty: it suggests whom to read.
+    hints = [] if q.strip() else await service.suggested(db, storage, viewer.id if viewer else None)
+    context: dict[str, object] = {"q": q, "people": found, "suggested": hints}
+    return await render(request, "people.html", context, headers=PRIVATE)
 
 
 async def _settings_page(

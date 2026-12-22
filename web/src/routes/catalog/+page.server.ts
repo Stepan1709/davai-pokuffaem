@@ -1,4 +1,5 @@
 import type { PageServerLoad } from './$types';
+import { FOLD_COOKIE, folding } from '#lib/catalog.js';
 import { loadPage } from '#lib/server/page.js';
 import type { Card } from '#lib/types.js';
 
@@ -19,4 +20,8 @@ type Data = {
 	show_all_link: string;
 };
 
-export const load: PageServerLoad = (event) => loadPage<Data>(event, '/catalog' + event.url.search);
+// The cookie is written by the page's script: with it the page is drawn as it will look once alive.
+export const load: PageServerLoad = async (event) => ({
+	...(await loadPage<Data>(event, '/catalog' + event.url.search)),
+	fold: folding(event.cookies.get(FOLD_COOKIE))
+});

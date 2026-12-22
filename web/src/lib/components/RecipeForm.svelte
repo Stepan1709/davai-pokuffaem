@@ -81,7 +81,7 @@
 		{#each lines as line, i (i)}
 			<fieldset class="line">
 				<input type="hidden" name="ing_key_{i}" value={line.key} />
-				<div class="filters">
+				<div class="filters ing-row">
 					<div class="field">
 						<label for="ing_name_{i}">Продукт</label>
 						<input id="ing_name_{i}" name="ing_name_{i}" list="products" autocomplete="off" bind:value={line.name} oninput={() => typed(line.name)} onchange={() => chosen(line)} />

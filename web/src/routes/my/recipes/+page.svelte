@@ -1,11 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import { matches } from '#lib/find.js';
 
 	let { data, form } = $props();
 	const sent = $derived(page.url.searchParams.get('sent'));
 
-	function state(row: (typeof data.rows)[number]): string {
+	// A long list gets a search by title; it needs scripts, so it shows once they run.
+	const LONG = 8;
+	let live = $state(false);
+	onMount(() => (live = true));
+	let query = $state('');
+	const shown = $derived(data.rows.filter((row) => matches(row.title || 'Без названия', query)));
+
+	function status(row: (typeof data.rows)[number]): string {
 		if (row.open_state === 'submitted') return 'на проверке';
 		if (row.open_state === 'returned') return 'возвращён';
 		if (row.published && row.hidden) return 'скрыт';
@@ -26,13 +35,27 @@
 	{#if data.unread}<p>Новых уведомлений: {data.unread}. <a href="/my/notifications">Открыть</a></p>{/if}
 	{#if data.moderator}<p><a href="/admin/moderation">Модерация: скрытое по жалобам</a></p>{/if}
 
+	{#if live && data.rows.length > LONG}
+		<label class="field list-search">
+			<span class="label">Найти среди своих рецептов</span>
+			<input type="search" bind:value={query} placeholder="название" autocomplete="off" />
+		</label>
+	{/if}
+
 	<ul class="list">
-		{#each data.rows as row (row.recipe_id)}
+		{#each shown as row (row.recipe_id)}
 			<li>
 				<div class="row" style="justify-content: space-between; align-items: center">
 					<div>
 						<strong>{row.title || 'Без названия'}</strong>
-						<span class="chip">{state(row)}</span>
+						<span class="chip">{status(row)}</span>
+						{#if row.published}
+							<span class="muted row-counts">
+								<span title="Просмотров">👁 {row.views}</span>
+								<span title="Лайков">♡ {row.likes}</span>
+								<span title="Комментариев">💬 {row.comments}</span>
+							</span>
+						{/if}
 						{#if row.open_state === 'returned' && row.note}<br /><small class="field-error">Причина: {row.note}</small>{/if}
 						<form class="visibility-form" method="post" action="?/visibility">
 							<input type="hidden" name="id" value={row.recipe_id} />
@@ -62,7 +85,7 @@
 				</div>
 			</li>
 		{:else}
-			<li class="muted">Пока нет ни одного рецепта.</li>
+			<li class="muted">{data.rows.length ? 'Ничего не нашлось.' : 'Пока нет ни одного рецепта.'}</li>
 		{/each}
 	</ul>
 </main>

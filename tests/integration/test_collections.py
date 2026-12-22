@@ -330,3 +330,24 @@ def test_guest_home_is_cached_and_an_edit_resets_it(client: TestClient, database
     today = build.today()
     database.fetch(f"DELETE FROM collection WHERE day = '{today}'")
     assert shown(client.get("/api/home")) == []
+
+
+def test_home_says_whether_there_are_holiday_collections_to_link_to(
+    client: TestClient, database: Database
+) -> None:
+    seed(database, "dessert", 2)
+    editor(client, database)
+    today = build.today()
+    plan(
+        client,
+        kind="special",
+        title="Потом",
+        day=(today + timedelta(days=60)).isoformat(),
+        recipes="dessert-2",
+    )
+
+    assert client.get("/api/home").json()["specials"] is False
+
+    plan(client, kind="special", title="Праздник", day=today.isoformat(), recipes="dessert-1")
+
+    assert client.get("/api/home").json()["specials"] is True

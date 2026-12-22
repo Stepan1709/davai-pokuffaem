@@ -31,6 +31,6 @@
 			{/each}
 		</ul>
 	{:else}
-		<p class="muted">{data.which === 'followers' ? 'Пока никто не подписался.' : 'Пока ни на кого не подписан.'}</p>
+		<p class="muted">{data.which === 'followers' ? 'Подписчиков пока нет.' : 'Подписок пока нет.'}</p>
 	{/if}
 </main>

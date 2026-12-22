@@ -6,7 +6,7 @@
 	import ProductPicker from '#lib/components/ProductPicker.svelte';
 	import { add, parse, remove, type Lists, type Which } from '#lib/products.js';
 	import { num } from '#lib/format.js';
-	import { active, address } from '#lib/catalog.js';
+	import { FOLD_COOKIE, active, address } from '#lib/catalog.js';
 
 	let { data } = $props();
 	const q = $derived(data.query);
@@ -41,7 +41,10 @@
 	}
 
 	// With scripts the results follow the filters at once; without them the button sends the form.
-	let live = $state(false);
+	// A page that remembers its folding was seen with scripts: it starts as it will be once alive,
+	// so that nothing jumps when the scripts start.
+	const remembered = () => data.fold;
+	let live = $state(remembered() !== null);
 	let form: HTMLFormElement | undefined = $state();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	function search(delay: number) {
@@ -65,15 +68,22 @@
 	}
 
 	// The filters fold away to leave room for the results; the choice is remembered.
-	let open = $state(true);
+	let open = $state(remembered() !== 'closed');
 	const count = $derived(active(q));
+	function remember() {
+		document.cookie = `${FOLD_COOKIE}=${open ? 'open' : 'closed'}; path=/catalog; max-age=31536000; samesite=lax`;
+	}
 	onMount(() => {
 		live = true;
-		open = localStorage.getItem('catalog-filters') !== 'closed';
+		if (remembered() === null) {
+			// Before the cookie the choice was kept in the browser; carried over once.
+			open = localStorage.getItem('catalog-filters') !== 'closed';
+			remember();
+		}
 	});
 	function fold() {
 		open = !open;
-		localStorage.setItem('catalog-filters', open ? 'open' : 'closed');
+		remember();
 	}
 	const busy = $derived(navigating.to?.url.pathname === '/catalog');
 </script>

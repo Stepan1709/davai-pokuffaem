@@ -614,3 +614,32 @@ def test_recipes_stay_when_their_author_deletes_the_account(
 
     assert client.get(page).status_code == 200
     assert database.fetch("SELECT author_id FROM recipe")[0]["author_id"] is None
+
+
+def test_a_new_recipe_reuses_an_untouched_draft_and_the_list_hides_it(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    first = new_recipe(client)
+    # Left without saving: the next "new recipe" opens the same blank draft.
+    assert new_recipe(client) == first
+    assert client.get("/my/recipes").json()["rows"] == []
+
+    send(client, first, form(database, [], [], title="Черновик"))
+    second = new_recipe(client)
+
+    assert second != first
+    [row] = client.get("/my/recipes").json()["rows"]
+    assert row["title"] == "Черновик"
+
+
+def test_the_list_of_ones_recipes_shows_how_each_is_read(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    publish(client, database)
+    database.fetch("UPDATE recipe SET view_count = 12, like_count = 3, comment_count = 2")
+
+    [row] = client.get("/my/recipes").json()["rows"]
+
+    assert (row["views"], row["likes"], row["comments"]) == (12, 3, 2)

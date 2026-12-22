@@ -9,12 +9,14 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.people import avatars, handles
 from davai_pokuffaem.people.models import ACTIVE, PENDING, Follow
+from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.recipes.models import Recipe
 
 DEFAULT_AVATARS = 16
 NAME_LIMIT = 50
 BIO_LIMIT = 300
 SEARCH_LIMIT = 30
+SUGGESTED = 12
 
 
 class ProfileError(Exception):
@@ -132,6 +134,40 @@ async def drop_avatar(db: AsyncSession, storage: Storage, user: User) -> None:
     await db.commit()
     if old:
         await avatars.remove(storage, old)
+
+
+async def suggested(db: AsyncSession, storage: Storage, viewer_id: int | None) -> list[Face]:
+    """Whom to read: people who have written something, the most followed first.
+
+    Neither the viewer nor people the viewer follows or asked to follow are suggested.
+    """
+    followers = (
+        select(func.count())
+        .where(Follow.followee_id == User.id, Follow.status == ACTIVE)
+        .scalar_subquery()
+    )
+    recipes = (
+        select(func.count())
+        .where(
+            Recipe.author_id == User.id,
+            Recipe.published_revision_id.is_not(None),
+            Recipe.hidden.is_(False),
+        )
+        .scalar_subquery()
+    )
+    posts = (
+        select(func.count())
+        .where(Post.author_id == User.id, Post.hidden.is_(False))
+        .scalar_subquery()
+    )
+    query = select(User).where(User.hidden.is_(False), (recipes + posts) > 0)
+    if viewer_id is not None:
+        followed = select(Follow.followee_id).where(Follow.follower_id == viewer_id)
+        query = query.where(User.id != viewer_id, User.id.not_in(followed))
+    people = await db.scalars(
+        query.order_by(followers.desc(), recipes.desc(), User.id).limit(SUGGESTED)
+    )
+    return [face(person, storage) for person in people]
 
 
 async def search(db: AsyncSession, storage: Storage, query: str) -> list[Face]:

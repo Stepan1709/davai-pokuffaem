@@ -34,5 +34,5 @@
 		</section>
 	{/each}
 
-	<p><a href="/collections">Праздничные подборки и кухни мира →</a></p>
+	{#if data.home.specials}<p><a href="/collections">Праздничные подборки →</a></p>{/if}
 </main>

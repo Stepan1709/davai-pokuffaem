@@ -58,7 +58,7 @@ async def follow(db: AsyncSession, follower: User, followee: User) -> str:
             followee.id,
             follower.id,
             notifications.FOLLOWER,
-            f"@{follower.handle} подписался на вас.",
+            f"@{follower.handle} — новый подписчик.",
             f"/u/{follower.handle}",
         )
     elif inserted == PENDING:
@@ -95,7 +95,7 @@ async def answer(db: AsyncSession, owner: User, follower: User, accept: bool) ->
                 follower.id,
                 owner.id,
                 notifications.FOLLOW_ACCEPTED,
-                f"@{owner.handle} принял вашу заявку на подписку.",
+                f"Заявка на подписку на @{owner.handle} принята.",
                 f"/u/{owner.handle}",
             )
     else:
