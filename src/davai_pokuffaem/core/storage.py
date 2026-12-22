@@ -28,9 +28,11 @@ class Storage(Protocol):
 
 
 class S3Storage:
-    def __init__(self, settings: Settings) -> None:
-        self._bucket = settings.s3_bucket
-        self._public_url = settings.s3_public_url.rstrip("/")
+    def __init__(
+        self, settings: Settings, bucket: str | None = None, public_url: str | None = None
+    ) -> None:
+        self._bucket = bucket or settings.s3_bucket
+        self._public_url = (public_url or settings.s3_public_url).rstrip("/")
         self._create_bucket = settings.s3_create_bucket
         self._client = boto3.client(
             "s3",
@@ -88,8 +90,8 @@ class S3Storage:
 class MemoryStorage:
     """Files in a dict: for tests and for running without S3."""
 
-    def __init__(self, settings: Settings) -> None:
-        self._public_url = settings.s3_public_url.rstrip("/")
+    def __init__(self, settings: Settings, public_url: str | None = None) -> None:
+        self._public_url = (public_url or settings.s3_public_url).rstrip("/")
         self.files: dict[str, tuple[bytes, str]] = {}
         self.broken = False
 
@@ -109,3 +111,10 @@ class MemoryStorage:
 
 def build(settings: Settings) -> Storage:
     return S3Storage(settings) if settings.storage == "s3" else MemoryStorage(settings)
+
+
+def build_avatars(settings: Settings) -> Storage:
+    """The bucket of avatars: the same service and keys, another bucket and address."""
+    if settings.storage == "s3":
+        return S3Storage(settings, settings.s3_avatar_bucket, settings.s3_avatar_public_url)
+    return MemoryStorage(settings, settings.s3_avatar_public_url)

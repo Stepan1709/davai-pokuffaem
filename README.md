@@ -196,6 +196,7 @@ no-store`.
 | `S3_PUBLIC_URL` | адрес, с которого браузер читает фото (корзина или CDN) |
 | `S3_PATH_STYLE` | `true` для адресов вида `host/bucket/key`, `false` для `bucket.host/key` |
 | `S3_CREATE_BUCKET` | создать корзину, если её нет (для локального контейнера) |
+| `S3_AVATAR_BUCKET`, `S3_AVATAR_PUBLIC_URL` | отдельная корзина для аватарок на том же сервисе и адрес, с которого их читает браузер |
 
 В `docker compose up` уже есть контейнер `s3` (SeaweedFS), `web` и `worker` настроены на него,
 корзина создаётся при первой загрузке, фото читаются по `http://localhost:58333/davai-photos/...`.

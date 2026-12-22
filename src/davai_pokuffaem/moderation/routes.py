@@ -31,10 +31,14 @@ async def queue(request: Request, db: Db) -> Response:
     )
 
 
-async def _decide(db: AsyncSession, moderator: User, recipe_id: int, restore: bool) -> Response:
+async def _decide(
+    db: AsyncSession, moderator: User, target_id: int, restore: bool, target_type: str = "recipe"
+) -> Response:
     moderator_id = moderator.id
+    if target_type not in reports.KINDS:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
     try:
-        await reports.decide(db, moderator_id, recipe_id, restore)
+        await reports.decide(db, moderator_id, target_id, restore, target_type)
     except reports.ReportError as error:
         await db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, error.message) from error
@@ -51,6 +55,16 @@ async def keep_hidden(db: Db, moderator: Moderator, recipe_id: int) -> Response:
     return await _decide(db, moderator, recipe_id, False)
 
 
+@router.post("/reports/{target_type}/{target_id}/{choice}", dependencies=[Depends(verify_csrf)])
+async def decide_any(
+    db: Db, moderator: Moderator, target_type: str, target_id: int, choice: str
+) -> Response:
+    """A post or a profile: shown again ("restore") or kept hidden ("keep")."""
+    if choice not in ("restore", "keep"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    return await _decide(db, moderator, target_id, choice == "restore", target_type)
+
+
 public = APIRouter()
 
 
@@ -61,16 +75,26 @@ async def report(
     recipe_id = await db.scalar(select(Recipe.id).where(Recipe.slug == slug))
     if recipe_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
+    await file_report(request, db, user, reports.RECIPE, recipe_id)
+    return RedirectResponse(f"/recipe/{slug}/?reported=1", status.HTTP_303_SEE_OTHER)
+
+
+async def file_report(
+    request: Request, db: AsyncSession, user: User, target_type: str, target_id: int
+) -> None:
+    """The form of a complaint, for any kind of thing; errors become HTTP answers."""
     form = await request.form()
     reason, comment = form.get("reason"), form.get("comment")
     user_id = user.id
     try:
         await reports.file(
             db,
-            recipe_id,
+            target_id,
             user_id,
             reason if isinstance(reason, str) else "",
             comment if isinstance(comment, str) else "",
+            target_type,
+            request.app.state.avatars,
         )
     except reports.ReportError as error:
         await db.rollback()
@@ -81,4 +105,3 @@ async def report(
         else:
             code = status.HTTP_422_UNPROCESSABLE_CONTENT
         raise HTTPException(code, error.message) from error
-    return RedirectResponse(f"/recipe/{slug}/?reported=1", status.HTTP_303_SEE_OTHER)

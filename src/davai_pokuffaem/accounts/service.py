@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import emails, tokens
 from davai_pokuffaem.accounts.models import AuthIdentity, Consent, User
+from davai_pokuffaem.people import handles
 
 EMAIL_PROVIDER = "email"
 POLICY_CONSENT = "privacy_policy"
@@ -85,7 +86,7 @@ async def register(db: AsyncSession, email: str, password: str, consent: bool) -
     taken = RegistrationError({"email": "Эта почта уже зарегистрирована."})
     if await db.scalar(select(User.id).where(User.email == email)):
         raise taken
-    user = User(email=email)
+    user = User(email=email, handle=await handles.free(db, email))
     db.add(user)
     try:
         await db.flush()

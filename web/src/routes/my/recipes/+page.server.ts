@@ -9,12 +9,14 @@ type Row = {
 	note: string | null;
 	published: boolean;
 	hidden: boolean;
+	visibility: string;
 };
-type Data = { rows: Row[]; unread: number; moderator: boolean };
+type Data = { rows: Row[]; unread: number; moderator: boolean; visibilities: Record<string, string> };
 
 export const load: PageServerLoad = (event) => loadPage<Data>(event, '/my/recipes' + event.url.search);
 
 export const actions: Actions = {
 	create: forward('/my/recipes/new'),
-	revise: forward((_event, form) => `/my/recipes/${encodeURIComponent(String(form.get('id') ?? ''))}/revise`)
+	revise: forward((_event, form) => `/my/recipes/${encodeURIComponent(String(form.get('id') ?? ''))}/revise`),
+	visibility: forward((_event, form) => `/my/recipes/${encodeURIComponent(String(form.get('id') ?? ''))}/visibility`)
 };

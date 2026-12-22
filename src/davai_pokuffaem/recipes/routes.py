@@ -22,6 +22,8 @@ from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.moderation import reports as moderation_reports
 from davai_pokuffaem.moderation import service as moderation
+from davai_pokuffaem.people import service as people
+from davai_pokuffaem.people import visibility
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.profiles import warnings
 from davai_pokuffaem.recipes import (
@@ -220,8 +222,23 @@ async def my_recipes(request: Request, db: Db, author: Author) -> Response:
         "rows": await service.list_own(db, author.id),
         "unread": await notifications.unread(db, author.id),
         "moderator": author.role in (MODERATOR, ADMIN),
+        "visibilities": visibility.CHOICES,
     }
     return await render(request, "recipes/mine.html", context)
+
+
+@router.post("/{recipe_id}/visibility", dependencies=[Depends(verify_csrf)])
+async def set_visibility(request: Request, db: Db, author: Author, recipe_id: int) -> Response:
+    """Who sees the recipe: chosen before it is published and changed at any time."""
+    chosen = str((await request.form()).get("visibility", ""))
+    recipe = await db.get(Recipe, recipe_id)
+    if recipe is None or recipe.author_id != author.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if chosen not in visibility.CHOICES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Выберите, кому показывать.")
+    recipe.visibility = chosen
+    await db.commit()
+    return RedirectResponse("/my/recipes", status.HTTP_303_SEE_OTHER)
 
 
 @router.get("/conflicts")
@@ -303,16 +320,23 @@ async def revise(db: Db, author: Author, recipe_id: int) -> Response:
     return RedirectResponse(f"/my/recipes/{recipe_id}/edit", status.HTTP_303_SEE_OTHER)
 
 
-async def _public_recipe(request: Request, db: AsyncSession, slug: str, servings: str) -> page.Page:
-    """The page as everyone sees it; 404 when there is none."""
+async def _public_recipe(
+    request: Request, db: AsyncSession, slug: str, servings: str, viewer: User | None
+) -> tuple[page.Page, User | None]:
+    """The page and its author, for whoever may see it; 404 when there is none for this viewer."""
     if not PATTERN.fullmatch(slug):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     wanted = int(servings) if re.fullmatch(r"[0-9]{1,4}", servings) else None
     # The public page is the same for everyone, so it is shared; what is personal is added later.
-    stamp = await page.stamp(db, slug)
-    if stamp is None:
+    front = await page.stamp(db, slug)
+    if front is None or not await visibility.can_see(
+        db,
+        front.visibility,
+        front.author.id if front.author else None,
+        viewer.id if viewer else None,
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    key = f"recipe:{stamp}:{wanted or ''}"
+    key = f"recipe:{front.key}:{wanted or ''}"
     found = await cache.cached(
         request.app.state.redis,
         _PAGE,
@@ -321,7 +345,7 @@ async def _public_recipe(request: Request, db: AsyncSession, slug: str, servings
     )
     if found is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    return found
+    return found, front.author
 
 
 async def _verdict(db: AsyncSession, user: User, found: page.Page) -> warnings.Verdict | None:
@@ -344,8 +368,13 @@ async def recipe_page(
     slug: str,
     servings: str = "",
 ) -> Response:
-    found = await _public_recipe(request, db, slug, servings)
-    context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
+    found, author = await _public_recipe(request, db, slug, servings, viewer)
+    context: dict[str, object] = {
+        "recipe": found,
+        "verdict": None,
+        "slug": slug,
+        "author": people.face(author, request.app.state.avatars) if author else None,
+    }
     if viewer is None:
         return await render(request, "recipes/page.html", context)
     context["confirmed"] = viewer.email_confirmed_at is not None
@@ -369,7 +398,7 @@ async def cook_page(
     slug: str,
     servings: str = "",
 ) -> Response:
-    found = await _public_recipe(request, db, slug, servings)
+    found, _ = await _public_recipe(request, db, slug, servings, viewer)
     context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
     if viewer is None:
         return await render(request, "recipes/cook.html", context)

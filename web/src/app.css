@@ -1134,3 +1134,673 @@ mark {
 		align-items: stretch;
 	}
 }
+
+/* People: avatars, profile pages, the search for people. */
+.avatar {
+	border-radius: 50%;
+	flex: none;
+	object-fit: cover;
+	display: block;
+}
+/* Pale circles in both themes, so that dark berries stay visible too. */
+.avatar-drawn > circle {
+	fill: #fbe3c4;
+}
+.avatar-drawn.avatar-tone-1 > circle {
+	fill: #e2efc9;
+}
+.avatar-drawn.avatar-tone-2 > circle {
+	fill: #f7d9dc;
+}
+.avatar-drawn.avatar-tone-3 > circle {
+	fill: #ddd9f6;
+}
+input[type='file'] {
+	color: var(--text);
+	font: inherit;
+	max-width: 100%;
+}
+input[type='file']::file-selector-button {
+	font: inherit;
+	font-weight: 600;
+	margin-right: 0.75rem;
+	padding: 0.5rem 1rem;
+	border: none;
+	border-radius: 999px;
+	background: var(--btn2-bg);
+	color: var(--btn2-text);
+	cursor: pointer;
+}
+.menu summary .avatar {
+	width: 28px;
+	height: 28px;
+}
+.profile-head {
+	display: flex;
+	gap: 1.5rem;
+	align-items: center;
+}
+.profile-head h1 {
+	margin: 0;
+}
+.profile-text {
+	gap: 0.5rem;
+}
+.profile-bio {
+	white-space: pre-line;
+	margin: 0;
+}
+.author,
+.person {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6rem;
+	color: inherit;
+	text-decoration: none;
+}
+.author {
+	margin-top: 0.75rem;
+	font-weight: 600;
+}
+.person > span {
+	display: flex;
+	flex-direction: column;
+}
+.people {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	gap: 0.75rem;
+	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+}
+.people li {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	padding: 0.75rem 1rem;
+}
+.avatar-row {
+	display: flex;
+	gap: 1.25rem;
+	align-items: center;
+}
+.avatar-choice {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	border: none;
+	padding: 0;
+	margin: 0;
+}
+.avatar-choice legend {
+	font-weight: 600;
+	margin-bottom: 0.5rem;
+}
+.avatar-choice label {
+	cursor: pointer;
+	border-radius: 50%;
+	padding: 3px;
+	border: 2px solid transparent;
+}
+.avatar-choice input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+.avatar-choice label:has(input:checked) {
+	border-color: var(--accent);
+}
+.avatar-choice label:has(input:focus-visible) {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+@media (max-width: 560px) {
+	.profile-head,
+	.avatar-row {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+}
+
+/* The bell: the body is drawn with the text colour, waves only while something is unread. */
+.bell summary {
+	position: relative;
+	padding: 0.35rem;
+}
+.bell-body {
+	fill: none;
+	stroke: var(--text);
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+.bell-wave {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 2;
+	stroke-linecap: round;
+	animation: bell-ring 1.6s ease-in-out infinite;
+}
+@keyframes bell-ring {
+	50% {
+		opacity: 0.35;
+	}
+}
+.bell summary .badge {
+	position: absolute;
+	top: -0.2rem;
+	right: -0.45rem;
+	min-width: 1.15rem;
+	font-size: 0.7rem;
+	line-height: 1.15rem;
+	padding: 0 0.3rem;
+}
+.bell-list {
+	width: min(24rem, 92vw);
+	gap: 0.2rem;
+}
+.bell-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 0.3rem 0.7rem;
+}
+.menu-list .bell-head .link-button {
+	width: auto;
+	padding: 0;
+	color: var(--link);
+	text-decoration: underline;
+}
+.bell-list ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	max-height: 60vh;
+	overflow-y: auto;
+}
+.bell-list li a {
+	display: flex;
+	gap: 0.6rem;
+	align-items: flex-start;
+}
+.bell-list li a > span {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+}
+.bell-list li .muted {
+	font-size: 0.85rem;
+}
+.bell-list li.unread a {
+	background: var(--accent-soft);
+}
+.bell-list > p {
+	margin: 0.5rem 0.7rem;
+}
+.menu-list .bell-all {
+	text-align: center;
+	font-weight: 600;
+}
+@media (max-width: 700px) {
+	.bell .menu-list {
+		position: fixed;
+		left: 4vw;
+		right: 4vw;
+		top: 4.5rem;
+		width: auto;
+	}
+}
+.notice {
+	display: flex;
+	gap: 0.75rem;
+	align-items: flex-start;
+}
+.visibility-form {
+	margin-top: 0.4rem;
+	font-size: 0.9rem;
+}
+.visibility-form label {
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: center;
+}
+.visibility-form select {
+	width: auto;
+	padding: 0.25rem 0.5rem;
+	min-height: 0;
+}
+.profile-counts a {
+	color: inherit;
+}
+.people li form {
+	margin-top: 0.5rem;
+}
+.request-actions {
+	margin-top: 0.6rem;
+}
+
+/* Posts. */
+.post {
+	display: flex;
+	flex-direction: column;
+	gap: 0.85rem;
+}
+.post-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 1rem;
+}
+.post-date {
+	font-size: 0.9rem;
+	white-space: nowrap;
+}
+.post-text {
+	margin: 0;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.post-photos {
+	display: grid;
+	gap: 0.4rem;
+	grid-template-columns: repeat(2, 1fr);
+}
+.post-photos-1 {
+	grid-template-columns: 1fr;
+}
+.post-photos img {
+	width: 100%;
+	height: 100%;
+	max-height: 26rem;
+	aspect-ratio: 4 / 3;
+	object-fit: cover;
+	border-radius: 10px;
+	display: block;
+}
+.post-photos-1 img {
+	aspect-ratio: auto;
+}
+.post-photos-3 img:first-child {
+	grid-row: span 2;
+	aspect-ratio: auto;
+}
+.recipe-block {
+	display: flex;
+	gap: 1rem;
+	align-items: center;
+	padding: 0.6rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface-2);
+	color: inherit;
+	text-decoration: none;
+}
+.recipe-block img,
+.recipe-block-empty {
+	width: 6rem;
+	height: 6rem;
+	flex: none;
+	object-fit: cover;
+	border-radius: 10px;
+	display: grid;
+	place-items: center;
+	font-size: 2.2rem;
+	background: var(--bg-soft);
+}
+.recipe-block > span {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+a.recipe-block:hover {
+	border-color: var(--accent);
+}
+.post-page {
+	max-width: 44rem;
+	margin-inline: auto;
+}
+.posts {
+	max-width: 44rem;
+	margin-bottom: 1rem;
+}
+.profile-section-head {
+	justify-content: space-between;
+	align-items: center;
+}
+.profile-section-head h2 {
+	margin: 0;
+}
+
+/* Likes and comments. */
+.talk {
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+.talk-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.75rem 1.25rem;
+}
+.talk-head h2 {
+	margin: 0;
+	font-size: 1.2rem;
+	flex: 1;
+}
+.link-button {
+	background: none;
+	border: 0;
+	padding: 0.2rem 0;
+	color: var(--muted);
+	font: inherit;
+	font-size: 0.9rem;
+	cursor: pointer;
+}
+.link-button:hover {
+	color: var(--accent);
+}
+.comments {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+}
+.comments.replies {
+	margin-top: 0.85rem;
+	padding-left: 0.25rem;
+	border-left: 2px solid var(--border);
+	padding-left: 0.85rem;
+}
+.comment {
+	display: flex;
+	gap: 0.75rem;
+	scroll-margin-top: 5rem;
+}
+.comment:target > .comment-body {
+	background: var(--surface-2);
+	border-radius: 10px;
+}
+.comment-face {
+	flex: none;
+}
+.comment-body {
+	flex: 1;
+	min-width: 0;
+}
+.comment-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: baseline;
+	font-size: 0.95rem;
+}
+.comment-head a {
+	color: inherit;
+	text-decoration: none;
+}
+.comment-text {
+	margin: 0.25rem 0 0.35rem;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+.comment-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+	align-items: center;
+}
+.comment-actions form {
+	display: contents;
+}
+.comment-form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	align-items: flex-start;
+	margin-top: 0.5rem;
+}
+.comment-form textarea {
+	width: 100%;
+}
+.post-counts {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	font-size: 0.95rem;
+}
+.like-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.3rem 0.75rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--surface);
+	color: inherit;
+	font: inherit;
+	text-decoration: none;
+	cursor: pointer;
+}
+.like-chip:hover {
+	border-color: var(--accent);
+}
+/* Given: the soft red ground with the strong red text of the theme, readable in both. */
+.like-chip.liked {
+	color: var(--danger);
+	background: var(--danger-soft);
+	border-color: var(--danger);
+}
+/* A press on its way keeps the look: only the pointer says to wait, nothing blinks. */
+.like-chip:disabled {
+	cursor: progress;
+}
+/* Among buttons in a row it takes their height. */
+.row > .like-chip {
+	align-self: stretch;
+	padding-inline: 1rem;
+}
+.like-chip.quiet {
+	padding: 0.15rem 0.35rem;
+	border-color: transparent;
+	background: none;
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+.like-chip.quiet.liked {
+	color: var(--danger);
+	background: none;
+	border-color: transparent;
+}
+form[aria-busy='true'] button[type='submit'] {
+	cursor: progress;
+	opacity: 0.75;
+}
+
+/* The feed. */
+.feed {
+	max-width: 46rem;
+}
+.feed-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.5rem 1.5rem;
+}
+.feed-sorts {
+	display: flex;
+	gap: 1rem;
+}
+.feed-sorts a[aria-current='page'] {
+	font-weight: 700;
+	text-decoration: none;
+}
+.feed-items {
+	margin-top: 1rem;
+}
+.feed-recipe {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+.feed-recipe .dish {
+	box-shadow: none;
+}
+.suggestions ul {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+	gap: 0.75rem;
+}
+.feed-more,
+.feed-end {
+	margin: 1.5rem 0;
+	text-align: center;
+}
+
+/* Statistics. */
+.stats-totals {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+	gap: 0.75rem;
+	margin: 1rem 0;
+}
+.stats-total {
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	text-align: left;
+	font: inherit;
+	color: inherit;
+	cursor: pointer;
+}
+.stats-total strong {
+	font-size: 1.8rem;
+}
+.stats-total.active {
+	border-color: var(--accent);
+	box-shadow: 0 0 0 2px var(--accent);
+}
+.stats-bars {
+	list-style: none;
+	margin: 0;
+	padding: 1.5rem 0 0;
+	display: flex;
+	align-items: flex-end;
+	gap: 3px;
+	height: 14rem;
+	overflow-x: auto;
+}
+.stats-bars li {
+	flex: 1 0 1.1rem;
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	align-items: center;
+	position: relative;
+}
+.stats-bar {
+	width: 100%;
+	min-height: 2px;
+	background: var(--accent);
+	border-radius: 4px 4px 0 0;
+}
+.stats-value {
+	position: absolute;
+	top: -1.3rem;
+	font-size: 0.75rem;
+}
+.stats-label {
+	font-size: 0.7rem;
+	color: var(--muted);
+	margin-top: 0.3rem;
+	white-space: nowrap;
+	min-height: 1em;
+}
+
+/* The three dots menu and the complaint window. */
+.more-menu {
+	position: relative;
+	flex: none;
+}
+.more-button {
+	display: grid;
+	place-items: center;
+	width: 2rem;
+	height: 2rem;
+	border: 0;
+	border-radius: 999px;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+}
+.more-button:hover,
+.more-button[aria-expanded='true'] {
+	background: var(--surface-2);
+	color: inherit;
+}
+.more-list {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 0.25rem);
+	z-index: 20;
+	min-width: 11rem;
+	padding: 0.3rem;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
+}
+.more-list button {
+	display: block;
+	width: 100%;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.more-list button:hover {
+	background: var(--surface-2);
+}
+.report-dialog {
+	width: min(28rem, calc(100vw - 2rem));
+	padding: 1.25rem 1.5rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: inherit;
+}
+.report-dialog::backdrop {
+	background: rgb(0 0 0 / 0.45);
+}
+.report-dialog h2 {
+	margin-top: 0;
+}
+.recipe-head,
+.profile-head {
+	position: relative;
+}
+.card-corner {
+	position: absolute;
+	top: 0.75rem;
+	right: 0.75rem;
+	z-index: 5;
+}
+.post-corner {
+	display: flex;
+	align-items: center;
+	gap: 0.25rem;
+}
+.comment-head .more-menu {
+	margin-left: auto;
+}

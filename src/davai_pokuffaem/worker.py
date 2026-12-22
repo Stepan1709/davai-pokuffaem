@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
+import time
 from datetime import datetime
 
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import emails
@@ -12,10 +14,15 @@ from davai_pokuffaem.content import drafts
 from davai_pokuffaem.core import queue
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.logs import configure_logging
+from davai_pokuffaem.feed import service as feed
+from davai_pokuffaem.popularity import trend, views
 from davai_pokuffaem.recipes import jobs as recipe_jobs
 from davai_pokuffaem.settings import Settings
 
 IDLE_SECONDS = 1.0
+# Views gathered in Redis go to the database this often; the trend is recounted more rarely.
+VIEWS_SECONDS = 60.0
+TREND_SECONDS = 600.0
 
 logger = logging.getLogger("davai_pokuffaem.worker")
 
@@ -40,12 +47,33 @@ async def schedule(sessions: async_sessionmaker[AsyncSession]) -> None:
     await collection_jobs.enqueue(sessions, _period())
 
 
+class Popularity:
+    """Moves views into the database and recounts trends, each on its own clock."""
+
+    def __init__(self, redis: Redis, sessions: async_sessionmaker[AsyncSession]) -> None:
+        self.redis, self.sessions = redis, sessions
+        self.views_at = self.trend_at = 0.0
+
+    async def tick(self) -> None:
+        now = time.monotonic()
+        if now - self.views_at >= VIEWS_SECONDS:
+            self.views_at = now
+            async with self.sessions() as db:
+                await views.flush(self.redis, db)
+        if now - self.trend_at >= TREND_SECONDS:
+            self.trend_at = now
+            async with self.sessions() as db:
+                await trend.recount(db)
+                await feed.forget_old(db)
+
+
 async def run(settings: Settings) -> None:
     engine = create_async_engine(
         settings.database_url.get_secret_value(), pool_pre_ping=True, hide_parameters=True
     )
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     registered = handlers(settings, sessions)
+    popularity = Popularity(Redis.from_url(settings.redis_url.get_secret_value()), sessions)
     logger.info("worker started")
     scheduled = ""
     while True:
@@ -58,6 +86,11 @@ async def run(settings: Settings) -> None:
             # The database may be restarting; keep polling.
             logger.error("queue unavailable: %s", type(error).__name__)
             busy = False
+        try:
+            await popularity.tick()
+        except Exception as error:
+            # Views wait in Redis until the next try.
+            logger.error("popularity not updated: %s", type(error).__name__)
         if not busy:
             await asyncio.sleep(IDLE_SECONDS)
 

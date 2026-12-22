@@ -12,6 +12,7 @@ from davai_pokuffaem.collections import build
 from davai_pokuffaem.collections.models import Collection, CollectionItem
 from davai_pokuffaem.content.completeness import COLLECTABLE
 from davai_pokuffaem.core import audit
+from davai_pokuffaem.people.visibility import visible_sql
 from davai_pokuffaem.profiles.service import Exclusions
 from davai_pokuffaem.recipes.models import Recipe
 
@@ -56,8 +57,10 @@ _DISHES = """
     JOIN recipe_revision rr ON rr.id = rs.revision_id
     LEFT JOIN dish_type dt ON dt.id = rs.dish_type_id
     {join}
-    WHERE NOT r.hidden AND {complete} AND {where}
+    WHERE NOT r.hidden AND {complete} AND {visible} AND {where}
 """.replace("{complete}", COLLECTABLE)
+# Shared sets show only what everyone may see.
+_PUBLIC = "r.visibility = 'public'"
 _COLUMNS = (
     "rs.recipe_id, coalesce(dt.code, '') AS dish_type, rs.title, r.slug,"
     " rs.total_minutes AS minutes, rs.kcal,"
@@ -76,6 +79,7 @@ async def _views(db: AsyncSession, collections: list[Collection]) -> list[View]:
     rows = await db.execute(
         text(
             _DISHES.format(
+                visible=_PUBLIC,
                 columns=f"ci.collection_id, ci.slot, ci.position, {_COLUMNS}",
                 join="JOIN collection_item ci ON ci.recipe_id = rs.recipe_id",
                 where="ci.collection_id = ANY(:ids)",
@@ -154,7 +158,10 @@ async def birthday(db: AsyncSession, today: date) -> View:
         rows = await db.execute(
             text(
                 _DISHES.format(
-                    columns=f"'' AS slot, {_COLUMNS}", join="", where="rs.recipe_id = ANY(:ids)"
+                    visible=_PUBLIC,
+                    columns=f"'' AS slot, {_COLUMNS}",
+                    join="",
+                    where="rs.recipe_id = ANY(:ids)",
                 )
             ),
             {"ids": taken},
@@ -169,8 +176,13 @@ def _suits(dish: Dish, own: Exclusions) -> bool:
     return not set(dish.tags) & set(own.tags) and not set(dish.ingredient_ids) & set(own.products)
 
 
-async def personalise(db: AsyncSession, view: View, own: Exclusions, today: date) -> View:
-    """Replace what does not suit the user with a dish of the same kind that does."""
+async def personalise(
+    db: AsyncSession, view: View, own: Exclusions, today: date, viewer: int | None = None
+) -> View:
+    """Replace what does not suit the user with a dish of the same kind that does.
+
+    The replacement may be a recipe its author shows only to followers, the viewer among them.
+    """
     result = View(view.id, view.kind, view.title, view.day)
     taken = [d.recipe_id for d in view.dishes]
     for dish in view.dishes:
@@ -178,7 +190,7 @@ async def personalise(db: AsyncSession, view: View, own: Exclusions, today: date
             result.dishes.append(dish)
             continue
         kind = dish.slot or dish.dish_type
-        found = await build.pick(db, kind, view.day or today, taken, own.tags, own.products)
+        found = await build.pick(db, kind, view.day or today, taken, own.tags, own.products, viewer)
         if found is None:
             result.missing.append(build.SLOTS.get(dish.slot, dish.title))
             continue
@@ -186,8 +198,15 @@ async def personalise(db: AsyncSession, view: View, own: Exclusions, today: date
         row = (
             (
                 await db.execute(
-                    text(_DISHES.format(columns=_COLUMNS, join="", where="rs.recipe_id = :id")),
-                    {"id": found},
+                    text(
+                        _DISHES.format(
+                            columns=_COLUMNS,
+                            join="",
+                            where="rs.recipe_id = :id",
+                            visible=visible_sql("r", ":viewer"),
+                        )
+                    ),
+                    {"id": found, "viewer": viewer},
                 )
             )
             .mappings()
@@ -230,7 +249,11 @@ async def _recipe(db: AsyncSession, reference: str) -> int:
         )
     if found is not None:
         found = await db.scalar(
-            text(_DISHES.format(columns="rs.recipe_id", join="", where="rs.recipe_id = :id")),
+            text(
+                _DISHES.format(
+                    columns="rs.recipe_id", join="", where="rs.recipe_id = :id", visible=_PUBLIC
+                )
+            ),
             {"id": found},
         )
     if found is None:
@@ -347,7 +370,7 @@ async def titles(db: AsyncSession) -> list[tuple[str, str]]:
     """Recipes to choose from: address and title, newest first."""
     rows = await db.execute(
         text(
-            _DISHES.format(columns="r.slug, rs.title", join="", where="true")
+            _DISHES.format(columns="r.slug, rs.title", join="", where="true", visible=_PUBLIC)
             + " ORDER BY rs.recipe_id DESC LIMIT 500"
         )
     )

@@ -3,6 +3,8 @@
 	import Notice from '#lib/components/Notice.svelte';
 
 	let { data, form } = $props();
+	const KINDS = { recipe: 'Рецепт', post: 'Пост', profile: 'Профиль' };
+	const BACK = { recipe: 'Вернуть рецепт', post: 'Вернуть пост', profile: 'Вернуть профиль' };
 </script>
 
 <svelte:head><title>Модерация — Давай покуфаем</title></svelte:head>
@@ -11,16 +13,26 @@
 	<Back />
 	<h1>Модерация</h1>
 	{#if form?.error}<Notice>{form.error}</Notice>{/if}
-	<p class="muted">Рецепты публикуются сразу после стоп-фильтра. Здесь то, что скрыто по жалобам читателей.</p>
+	<p class="muted">Рецепты и посты публикуются сразу после стоп-фильтра. Здесь то, что скрыто по жалобам читателей.</p>
 	<h2>Скрыто по жалобам</h2>
 	<ul class="list">
-		{#each data.reported as item (item.recipe_id)}
+		{#each data.reported as item (item.target_type + item.target_id)}
 			<li class="stack">
-				<strong>{item.title || 'Без названия'}</strong> <span class="muted">· жалоб: {item.reasons.length}</span>
+				<div>
+					<span class="chip">{KINDS[item.target_type]}</span>
+					{#if item.link}<a href={item.link}><strong>{item.title || 'Без названия'}</strong></a>{:else}<strong>{item.title || 'Без названия'}</strong>{/if}
+					<span class="muted">· жалоб: {item.reasons.length}</span>
+				</div>
 				<ul>{#each item.reasons as reason, i (i)}<li>{reason}</li>{/each}</ul>
 				<div class="row">
-					<form method="post" action="?/restore"><input type="hidden" name="id" value={item.recipe_id} /><button class="btn" type="submit">Вернуть рецепт</button></form>
-					<form method="post" action="?/keep"><input type="hidden" name="id" value={item.recipe_id} /><button class="btn btn-secondary" type="submit">Оставить скрытым</button></form>
+					<form method="post" action="?/restore">
+						<input type="hidden" name="type" value={item.target_type} /><input type="hidden" name="id" value={item.target_id} />
+						<button class="btn" type="submit">{BACK[item.target_type]}</button>
+					</form>
+					<form method="post" action="?/keep">
+						<input type="hidden" name="type" value={item.target_type} /><input type="hidden" name="id" value={item.target_id} />
+						<button class="btn btn-secondary" type="submit">Оставить скрытым</button>
+					</form>
 				</div>
 			</li>
 		{:else}

@@ -26,6 +26,7 @@ def test_the_session_says_who_is_signed_in(client: TestClient, database: Databas
 
     assert user["email"] == "mod@example.com" and user["role"] == "moderator"
     assert user["confirmed"] is True and user["unread"] == 0
+    assert user["face"]["handle"] == "mod" and user["face"]["avatar"] is None
     logout(client)
     assert client.get("/api/session").json()["user"] is None
 

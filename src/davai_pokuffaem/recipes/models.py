@@ -17,6 +17,7 @@ from sqlalchemy import (
     false,
     func,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -75,6 +76,16 @@ class Recipe(Base):
         ForeignKey("recipe_revision.id", ondelete="SET NULL", use_alter=True)
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Who may see it: everyone ("public"), the author's followers, or the author alone.
+    visibility: Mapped[str] = mapped_column(String(16), server_default="public")
+    comments_enabled: Mapped[bool] = mapped_column(server_default=true())
+    # Kept by triggers on likes and comments.
+    like_count: Mapped[int] = mapped_column(server_default="0")
+    comment_count: Mapped[int] = mapped_column(server_default="0")
+    # Moved in by the worker from Redis; one person counts once a day.
+    view_count: Mapped[int] = mapped_column(server_default="0")
+    # How quickly it gains attention now; the worker recounts it.
+    trend_score: Mapped[float] = mapped_column(server_default="0")
 
 
 class Favorite(Base):

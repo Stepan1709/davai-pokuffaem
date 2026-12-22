@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT, SPEEDS, TILE, scatter, shift } from './backdrop.js';
+import { LIGHT, SPEEDS, TILE, scatter } from './backdrop.js';
 
 describe('backdrop', () => {
 	it('places the same fruits on every run', () => {
@@ -28,10 +28,8 @@ describe('backdrop', () => {
 		}
 	});
 
-	it('moves far layers slower and wraps so the pattern never runs out', () => {
-		expect(SPEEDS[0]).toBeLessThan(SPEEDS[2]);
-		expect(shift(0, 1)).toBe(-0);
-		expect(shift(100, 2)).toBeCloseTo(-100 * SPEEDS[2]);
-		expect(shift(1e6, 0)).toBeGreaterThan(-TILE);
+	it('moves far layers slower', () => {
+		expect(SPEEDS[0]).toBeLessThan(SPEEDS[1]);
+		expect(SPEEDS[1]).toBeLessThan(SPEEDS[2]);
 	});
 });

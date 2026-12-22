@@ -16,6 +16,8 @@ x-app: &app
     S3_PUBLIC_URL: ${STACK_S3_PUBLIC_URL:-http://localhost:58333/davai-photos}
     S3_PATH_STYLE: ${STACK_S3_PATH_STYLE:-true}
     S3_CREATE_BUCKET: ${STACK_S3_CREATE_BUCKET:-true}
+    S3_AVATAR_BUCKET: ${STACK_S3_AVATAR_BUCKET:-davai-avatars}
+    S3_AVATAR_PUBLIC_URL: ${STACK_S3_AVATAR_PUBLIC_URL:-http://localhost:58333/davai-avatars}
     # Sign-in through other services: empty keys switch a service off. Put them into .env.
     PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
     YANDEX_CLIENT_ID: ${YANDEX_CLIENT_ID:-}
@@ -42,7 +44,8 @@ services:
   redis:
     image: redis:8-alpine
     command: ["redis-server", "--appendonly", "yes"]
-    ports: ["127.0.0.1:56379:6379"]
+    # Outside the dynamic range of Windows, where Hyper-V reserves ports anew after a reboot.
+    ports: ["127.0.0.1:${STACK_REDIS_PORT:-16379}:6379"]
     volumes: ["redisdata:/data"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

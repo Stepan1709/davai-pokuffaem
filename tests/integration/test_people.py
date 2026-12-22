@@ -1,0 +1,226 @@
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from davai_pokuffaem.core.storage import MemoryStorage
+
+from .conftest import Database
+from .forms import csrf_token, logout
+from .test_catalog import make, shelf
+from .test_external import start, state_of
+from .test_ingredients import sign_up
+from .test_photos import jpeg
+from .test_substitutions import lines
+
+pytestmark = pytest.mark.integration
+
+
+def handle_of(database: Database, email: str) -> str:
+    return str(database.fetch(f"SELECT handle FROM \"user\" WHERE email = '{email}'")[0]["handle"])
+
+
+def settings(client: TestClient, **fields: Any):  # type: ignore[no-untyped-def]
+    data = {
+        "csrf_token": csrf_token(client),
+        "handle": "",
+        "display_name": "",
+        "bio": "",
+        "default_avatar": "1",
+        **fields,
+    }
+    return client.post("/settings", data=data, follow_redirects=False)
+
+
+def avatars(client: TestClient) -> MemoryStorage:
+    found = client.app.state.avatars  # type: ignore[attr-defined]
+    assert isinstance(found, MemoryStorage)
+    return found
+
+
+def upload(client: TestClient, data: bytes):  # type: ignore[no-untyped-def]
+    return client.post(
+        "/settings/avatar",
+        data={"csrf_token": csrf_token(client)},
+        files={"avatar": ("me.jpg", data, "image/jpeg")},
+        follow_redirects=False,
+    )
+
+
+def test_a_new_account_gets_a_free_nickname_from_its_address(
+    client: TestClient, database: Database
+) -> None:
+    sign_up(client, database, "Masha.Cook@example.com")
+    logout(client)
+    sign_up(client, database, "masha-cook@example.org")
+
+    first = handle_of(database, "masha.cook@example.com")
+    second = handle_of(database, "masha-cook@example.org")
+    assert first == "mashacook"
+    assert second.startswith("mashacook") and second != first
+
+
+def test_a_nickname_is_suggested_from_the_name_of_another_service(
+    client: TestClient, database: Database
+) -> None:
+    response = start(client)
+    query = {"state": state_of(response), "subject": "t1", "name": "Повар_Петя"}
+    client.get("/auth/external/fake/callback", params=query, follow_redirects=False)
+
+    [row] = database.fetch('SELECT handle FROM "user"')
+    assert row["handle"] == "povar_petya"
+
+
+def test_the_owner_changes_the_nickname_name_and_bio(
+    client: TestClient, database: Database
+) -> None:
+    sign_up(client, database, "cook@example.com")
+
+    response = settings(
+        client, handle="@Chef_Anna", display_name="  Анна   Повар ", bio="Пеку хлеб.", closed="on"
+    )
+
+    assert response.status_code == 303
+    [row] = database.fetch('SELECT handle, display_name, bio, closed FROM "user"')
+    assert dict(row) == {
+        "handle": "chef_anna",
+        "display_name": "Анна Повар",
+        "bio": "Пеку хлеб.",
+        "closed": True,
+    }
+
+
+@pytest.mark.parametrize(
+    ("handle", "message"),
+    [("ab", "от 3 до 30"), ("1chef", "от 3 до 30"), ("шеф", "от 3 до 30"), ("admin", "занят")],
+)
+def test_a_wrong_nickname_is_refused(
+    client: TestClient, database: Database, handle: str, message: str
+) -> None:
+    sign_up(client, database, "cook@example.com")
+
+    response = settings(client, handle=handle)
+
+    assert response.status_code == 422
+    assert message in response.json()["errors"]["handle"]
+
+
+def test_a_nickname_of_another_person_is_refused(client: TestClient, database: Database) -> None:
+    sign_up(client, database, "first@example.com")
+    settings(client, handle="borsch")
+    logout(client)
+    sign_up(client, database, "second@example.com")
+
+    response = settings(client, handle="Borsch")
+
+    assert response.status_code == 422
+    assert response.json()["errors"]["handle"] == "Этот ник занят, выберите другой."
+
+
+def test_a_profile_shows_the_person_and_the_published_recipes(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Рисовая каша", lines(("Рис", "100")))
+    settings(client, handle="kasha_master", display_name="Мастер каш", bio="Варю кашу.")
+    logout(client)
+
+    page = client.get("/u/Kasha_Master").json()
+
+    assert page["person"]["handle"] == "kasha_master"
+    assert page["person"]["name"] == "Мастер каш"
+    assert page["bio"] == "Варю кашу."
+    assert page["recipe_count"] == 1
+    assert [card["title"] for card in page["cards"]] == ["Рисовая каша"]
+    assert page["own"] is False
+    assert client.get("/u/nobody_here").status_code == 404
+
+
+def test_the_recipe_page_shows_its_author(client: TestClient, database: Database) -> None:
+    shelf(client, database)
+    address = make(client, database, "Рисовая каша", lines(("Рис", "100")))
+    settings(client, handle="kasha_master", display_name="Мастер каш")
+    logout(client)
+
+    author = client.get(address).json()["author"]
+
+    assert author["handle"] == "kasha_master" and author["name"] == "Мастер каш"
+
+
+def test_an_avatar_is_cut_square_in_two_sizes_and_replaces_the_old_one(
+    client: TestClient, database: Database
+) -> None:
+    sign_up(client, database, "cook@example.com")
+
+    assert upload(client, jpeg((1200, 800))).status_code == 303
+    first = set(avatars(client).files)
+    assert upload(client, jpeg((300, 900))).status_code == 303
+
+    files = avatars(client).files
+    assert len(first) == 2 and not first & set(files)
+    assert sorted(key.rsplit("-", 1)[1] for key in files) == ["256.webp", "64.webp"]
+    face = client.get("/settings").json()["face"]
+    assert face["avatar"].endswith("-256.webp")
+
+
+def test_a_file_that_is_not_a_picture_is_refused(client: TestClient, database: Database) -> None:
+    sign_up(client, database, "cook@example.com")
+
+    response = upload(client, b"not a picture")
+
+    assert response.status_code == 422
+    assert avatars(client).files == {}
+
+
+def test_removing_the_avatar_brings_back_the_drawn_picture(
+    client: TestClient, database: Database
+) -> None:
+    sign_up(client, database, "cook@example.com")
+    upload(client, jpeg())
+
+    response = client.post(
+        "/settings/avatar/delete", data={"csrf_token": csrf_token(client)}, follow_redirects=False
+    )
+
+    assert response.status_code == 303
+    assert avatars(client).files == {}
+    face = client.get("/settings").json()["face"]
+    assert face["avatar"] is None and 1 <= face["default_avatar"] <= 16
+
+
+def test_people_are_found_by_the_start_of_the_nickname_or_a_part_of_the_name(
+    client: TestClient, database: Database
+) -> None:
+    sign_up(client, database, "anna@example.com")
+    settings(client, handle="anna_bakes", display_name="Анна Пекарь")
+    logout(client)
+    sign_up(client, database, "ivan@example.com")
+    settings(client, handle="ivan", display_name="Иван Суп")
+    logout(client)
+
+    def found(q: str) -> list[str]:
+        return [p["handle"] for p in client.get("/people", params={"q": q}).json()["people"]]
+
+    assert found("ann") == ["anna_bakes"]
+    assert found("@IVA") == ["ivan"]
+    assert found("пекар") == ["anna_bakes"]
+    assert found("na_b") == []
+    assert found("%") == []
+
+
+def test_deleting_the_account_removes_the_avatar_and_the_export_has_the_profile(
+    client: TestClient, database: Database
+) -> None:
+    sign_up(client, database, "cook@example.com")
+    settings(client, handle="chef_anna", display_name="Анна", bio="Пеку.")
+    upload(client, jpeg())
+
+    account = client.get("/profile/export").json()["account"]
+    assert (account["handle"], account["display_name"], account["bio"]) == (
+        "chef_anna",
+        "Анна",
+        "Пеку.",
+    )
+    data = {"csrf_token": csrf_token(client), "confirm": "on"}
+    assert client.post("/profile/delete", data=data, follow_redirects=False).status_code == 303
+    assert avatars(client).files == {}

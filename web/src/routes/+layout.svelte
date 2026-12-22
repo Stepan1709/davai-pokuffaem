@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { sendInPlace } from '#lib/send.js';
 	import favicon from '#lib/assets/favicon.svg';
 	import ArtDefs from '#lib/art/ArtDefs.svelte';
 	import Backdrop from '#lib/art/Backdrop.svelte';
@@ -9,6 +11,7 @@
 	import FeedbackPrompt from '#lib/components/FeedbackPrompt.svelte';
 
 	let { data, children } = $props();
+	onMount(sendInPlace);
 </script>
 
 <svelte:head>

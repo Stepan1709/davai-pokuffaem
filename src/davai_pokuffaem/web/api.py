@@ -1,5 +1,6 @@
 """What the frontend needs on every page: who is signed in, the token for forms, the services."""
 
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
@@ -11,6 +12,7 @@ from davai_pokuffaem.core import notifications
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import create_session, load_session
 from davai_pokuffaem.ingredients import service as products
+from davai_pokuffaem.people import service as people
 
 router = APIRouter(prefix="/api")
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -34,6 +36,7 @@ async def session(request: Request, db: Db) -> Response:
             "role": user.role,
             "confirmed": user.email_confirmed_at is not None,
             "unread": await notifications.unread(db, user.id),
+            "face": asdict(people.face(user, request.app.state.avatars)),
         },
         "providers": [
             {"name": p.name, "title": p.title} for p in request.app.state.providers.values()

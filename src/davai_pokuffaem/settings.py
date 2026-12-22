@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     app_env: Literal["dev", "test", "prod"] = "dev"
     # Defaults match the local docker compose services only.
     database_url: SecretStr = SecretStr("postgresql+asyncpg://davai:davai@127.0.0.1:55432/davai")
-    redis_url: SecretStr = SecretStr("redis://127.0.0.1:56379/0")
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:16379/0")
     # Address of the site as users see it, for links in letters.
     public_url: str = "http://localhost:8000"
     smtp_host: str = "127.0.0.1"
@@ -45,3 +45,6 @@ class Settings(BaseSettings):
     s3_path_style: bool = True
     # Create the bucket when it is missing: for the local container only.
     s3_create_bucket: bool = False
+    # Avatars live in a bucket of their own on the same service, open for reading too.
+    s3_avatar_bucket: str = "davai-avatars"
+    s3_avatar_public_url: str = "http://127.0.0.1:58333/davai-avatars"

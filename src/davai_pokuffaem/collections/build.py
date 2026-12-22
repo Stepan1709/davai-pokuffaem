@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.collections.models import Collection, CollectionItem
 from davai_pokuffaem.content.completeness import COLLECTABLE
 from davai_pokuffaem.core.clock import ZONE
+from davai_pokuffaem.people.visibility import visible_sql
 from davai_pokuffaem.recipes.models import Recipe
 
 DAILY = "daily"
@@ -46,11 +47,12 @@ _PICK = text(
         AND __COMPLETE__
         AND NOT rs.recipe_id = ANY(:taken)
         AND NOT rs.required_tags && :tags AND NOT rs.required_ingredient_ids && :products
+        AND __VISIBLE__
     ORDER BY coalesce(used.near < :window, false),
         CASE WHEN used.near < :window THEN -used.near ELSE 0 END,
         md5(rs.recipe_id || ':' || CAST(:day AS text))
     LIMIT 1
-    """.replace("__COMPLETE__", COLLECTABLE)
+    """.replace("__COMPLETE__", COLLECTABLE).replace("__VISIBLE__", visible_sql("r", ":viewer"))
 ).bindparams(
     bindparam("taken", type_=ARRAY(Integer)),
     bindparam("tags", type_=ARRAY(String)),
@@ -65,8 +67,13 @@ async def pick(
     taken: Many[int] = (),
     tags: Many[str] = (),
     products: Many[int] = (),
+    viewer: int | None = None,
 ) -> int | None:
-    """A visible recipe of this kind of dish for the date, or None if there is none."""
+    """A visible recipe of this kind of dish for the date, or None if there is none.
+
+    Shared sets have no viewer and take only public recipes; the set of one reader may take
+    recipes that their authors show to followers only.
+    """
     found: int | None = await db.scalar(
         _PICK,
         {
@@ -76,6 +83,7 @@ async def pick(
             "taken": list(taken),
             "tags": list(tags),
             "products": list(products),
+            "viewer": viewer,
         },
     )
     return found
@@ -104,7 +112,7 @@ async def week(db: AsyncSession, start: date) -> None:
         # A recipe hidden or left incomplete since the last run gives up its place.
         visible = text(
             "SELECT r.id FROM recipe r JOIN recipe_revision rr ON rr.id = r.published_revision_id"  # noqa: S608 - constants only
-            f" WHERE NOT r.hidden AND {COLLECTABLE}"
+            f" WHERE NOT r.hidden AND r.visibility = 'public' AND {COLLECTABLE}"
         ).columns(Recipe.id)
         await db.execute(
             delete(CollectionItem).where(

@@ -159,6 +159,7 @@ async def _similar(
             .join(RecipeRevision, RecipeRevision.id == Recipe.published_revision_id)
             .where(
                 Recipe.hidden.is_(False),
+                Recipe.visibility == "public",
                 Recipe.slug.is_not(None),
                 Recipe.id != recipe_id,
             )

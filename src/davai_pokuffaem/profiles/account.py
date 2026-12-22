@@ -10,6 +10,7 @@ from davai_pokuffaem.accounts.models import Consent, User
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.feedback.models import Feedback
 from davai_pokuffaem.ingredients.models import Ingredient
+from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.profiles import service
 from davai_pokuffaem.recipes import favorites, photos
 from davai_pokuffaem.recipes.models import (
@@ -96,6 +97,10 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
                 "revisions": revisions,
             }
         )
+    posts = [
+        {"text": p.text, "created_at": _when(p.created_at)}
+        for p in await db.scalars(select(Post).where(Post.author_id == user.id).order_by(Post.id))
+    ]
     notes = [
         {"text": n.text, "created_at": _when(n.created_at)}
         for n in await db.scalars(
@@ -108,6 +113,10 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
             "created_at": _when(user.created_at),
             "email_confirmed_at": _when(user.email_confirmed_at),
             "role": user.role,
+            "handle": user.handle,
+            "display_name": user.display_name,
+            "bio": user.bio,
+            "closed_profile": user.closed,
             "sign_in_methods": await identities.linked(db, user.id),
             "birthday": {"day": user.birth_day, "month": user.birth_month}
             if user.birth_day
@@ -117,6 +126,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "health_profile": profile,
         "recipes": recipes,
         "notifications": notes,
+        "posts": posts,
         "favorites": await favorites.slugs(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}

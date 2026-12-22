@@ -7,5 +7,27 @@
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
+		<script>
+			// The background layers drift slower than the page (Backdrop.svelte gives each its speed).
+			// They are moved from here, before the page comes alive, so that they never jump into place.
+			(() => {
+				if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+				let waiting = false;
+				const move = () => {
+					waiting = false;
+					for (const layer of document.querySelectorAll('[data-drift]')) {
+						const offset = -((scrollY * Number(layer.dataset.drift)) % Number(layer.dataset.tile));
+						layer.style.transform = 'translate3d(0, ' + offset + 'px, 0)';
+					}
+				};
+				addEventListener('scroll', () => {
+					if (!waiting) {
+						waiting = true;
+						requestAnimationFrame(move);
+					}
+				}, { passive: true });
+				move();
+			})();
+		</script>
 	</body>
 </html>

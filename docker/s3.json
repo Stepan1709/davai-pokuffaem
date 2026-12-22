@@ -2,7 +2,7 @@
   "identities": [
     {
       "name": "anonymous",
-      "actions": ["Read:davai-photos"]
+      "actions": ["Read:davai-photos", "Read:davai-avatars"]
     },
     {
       "name": "app",

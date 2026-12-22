@@ -6,6 +6,72 @@ export interface User {
 	role: 'user' | 'editor' | 'moderator' | 'admin';
 	confirmed: boolean;
 	unread: number;
+	face: Face;
+}
+
+/** How a person is shown next to what they made. */
+export interface Face {
+	id: number;
+	handle: string;
+	name: string;
+	avatar: string | null;
+	default_avatar: number;
+}
+
+/** A recipe in a list: the catalog, a profile, the feed. */
+export interface Card {
+	title: string;
+	slug: string;
+	minutes: number | null;
+	kcal: number;
+	cuisine: string;
+	have: string;
+	problems: string[];
+	swaps: string[];
+	views: number;
+	likes: number;
+}
+
+/** A comment with its replies, as a reader sees it. */
+export interface TalkComment {
+	id: number;
+	author: Face;
+	text: string;
+	created_at: string;
+	likes: number;
+	liked: boolean;
+	can_delete: boolean;
+	can_report: boolean;
+	replies: TalkComment[];
+}
+
+/** Likes and comments under a recipe or a post. */
+export interface Talk {
+	kind: 'recipe' | 'post';
+	likes: number;
+	views: number;
+	liked: boolean;
+	comments_enabled: boolean;
+	count: number;
+	comments: TalkComment[];
+	can_write: boolean;
+}
+
+/** A post as a reader sees it. */
+export interface Post {
+	id: number;
+	author: Face;
+	text: string;
+	created_at: string;
+	edited: boolean;
+	photos: string[];
+	recipe: { slug: string; title: string; description: string; photo: string | null } | null;
+	comments_enabled: boolean;
+	own: boolean;
+	likes: number;
+	comments: number;
+	views: number;
+	liked: boolean;
 }
 
 export interface Provider {

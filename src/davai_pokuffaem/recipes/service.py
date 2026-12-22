@@ -635,6 +635,7 @@ class Row:
     note: str | None
     published: bool
     hidden: bool
+    visibility: str = "public"
 
 
 async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
@@ -667,6 +668,7 @@ async def list_own(db: AsyncSession, author_id: int) -> list[Row]:
                 note=unfinished.note if unfinished else None,
                 published=recipe.published_revision_id is not None,
                 hidden=recipe.hidden,
+                visibility=recipe.visibility,
             )
         )
     return rows

@@ -34,6 +34,18 @@
 						<strong>{row.title || 'Без названия'}</strong>
 						<span class="chip">{state(row)}</span>
 						{#if row.open_state === 'returned' && row.note}<br /><small class="field-error">Причина: {row.note}</small>{/if}
+						<form class="visibility-form" method="post" action="?/visibility">
+							<input type="hidden" name="id" value={row.recipe_id} />
+							<label>
+								<span>Кто видит:</span>
+								<select name="visibility" onchange={(event) => event.currentTarget.form?.requestSubmit()}>
+									{#each Object.entries(data.visibilities) as [code, label] (code)}
+										<option value={code} selected={row.visibility === code}>{label}</option>
+									{/each}
+								</select>
+							</label>
+							<noscript><button class="btn btn-secondary" type="submit">Сохранить</button></noscript>
+						</form>
 					</div>
 					<div class="row">
 						{#if row.open_state === 'draft' || row.open_state === 'returned'}

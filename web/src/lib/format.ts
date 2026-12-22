@@ -5,6 +5,19 @@ export function num(value: number | null | undefined): string {
 	return number.format(value ?? 0);
 }
 
+const whole = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const tenth = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+
+/** Calories, whole: 352. */
+export function energy(value: number | null | undefined): string {
+	return whole.format(value ?? 0);
+}
+
+/** Protein, fat or carbohydrates, to one decimal: 12,3. */
+export function nutrient(value: number | null | undefined): string {
+	return tenth.format(value ?? 0);
+}
+
 const dayFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const dateTime = new Intl.DateTimeFormat('ru-RU', {
 	day: '2-digit',
