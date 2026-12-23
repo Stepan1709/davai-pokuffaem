@@ -18,8 +18,10 @@ from davai_pokuffaem.core import queue
 from davai_pokuffaem.main import create_app
 from davai_pokuffaem.settings import Settings
 
-TEST_DB = "davai_test"
-TEST_REDIS_DB = 15
+# Parts of the suite started at the same time (TEST_PART=1..4) keep to their own databases.
+TEST_PART = int(os.environ.get("TEST_PART", "0"))
+TEST_DB = f"davai_test_part{TEST_PART}" if TEST_PART else "davai_test"
+TEST_REDIS_DB = 15 - TEST_PART
 ROOT = Path(__file__).parents[2]
 
 
