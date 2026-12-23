@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { createApi } from '#lib/server/api.js';
 import { forward, loadPage } from '#lib/server/page.js';
 import { talkActions } from '#lib/server/talk.js';
-import type { Face, RecipePage, Talk, Verdict } from '#lib/types.js';
+import type { Cooked, Face, RecipePage, Talk, Verdict } from '#lib/types.js';
 
 type Data = {
 	recipe: RecipePage;
@@ -12,6 +12,7 @@ type Data = {
 	can_report?: boolean;
 	report_reasons?: Record<string, string>;
 	kept?: boolean;
+	cooked?: Cooked;
 	confirmed?: boolean;
 };
 
@@ -37,6 +38,8 @@ export const actions: Actions = {
 	commentsOn: forward((event) => `${base(event)}/comments/on`),
 	commentsOff: forward((event) => `${base(event)}/comments/off`),
 	report: forward((event) => `/recipe/${encodeURIComponent(event.params.slug ?? '')}/report`),
+	cooked: forward((event) => `/cooked/${encodeURIComponent(event.params.slug ?? '')}/add`),
+	uncooked: forward((event) => `/cooked/${encodeURIComponent(event.params.slug ?? '')}/remove`),
 	keep: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/add`),
 	drop: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/remove`)
 };
