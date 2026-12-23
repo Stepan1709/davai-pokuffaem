@@ -27,6 +27,7 @@ from davai_pokuffaem.people import visibility
 from davai_pokuffaem.profiles import service as profiles
 from davai_pokuffaem.profiles import warnings
 from davai_pokuffaem.recipes import (
+    cooked,
     dictionaries,
     favorites,
     page,
@@ -379,6 +380,7 @@ async def recipe_page(
         return await render(request, "recipes/page.html", context)
     context["confirmed"] = viewer.email_confirmed_at is not None
     context["kept"] = await favorites.is_kept(db, viewer.id, slug)
+    context["cooked"] = await cooked.state(db, viewer.id, found.recipe_id)
     context["can_report"] = (
         viewer.email_confirmed_at is not None
         and await moderation_reports.author_of(db, found.recipe_id) != viewer.id
@@ -402,6 +404,8 @@ async def cook_page(
     context: dict[str, object] = {"recipe": found, "verdict": None, "slug": slug}
     if viewer is None:
         return await render(request, "recipes/cook.html", context)
+    context["confirmed"] = viewer.email_confirmed_at is not None
+    context["cooked"] = await cooked.state(db, viewer.id, found.recipe_id)
     context["verdict"] = await _verdict(db, viewer, found)
     return await render(request, "recipes/cook.html", context, headers=_PERSONAL)
 

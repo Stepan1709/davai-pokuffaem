@@ -28,6 +28,12 @@ const dateTime = new Intl.DateTimeFormat('ru-RU', {
 	timeZone: 'Europe/Moscow'
 });
 
+/** «1 раз», «3 раза», «5 раз». */
+export function times(count: number): string {
+	const few = [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100);
+	return `${count} ${few ? 'раза' : 'раз'}`;
+}
+
 export function dayName(iso: string): string {
 	return dayFormat.format(new Date(iso + 'T00:00:00Z'));
 }

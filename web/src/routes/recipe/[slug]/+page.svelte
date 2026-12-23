@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Avatar from '#lib/components/Avatar.svelte';
+	import CookedButton from '#lib/components/CookedButton.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import LikeButton from '#lib/components/LikeButton.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -8,6 +9,7 @@
 	import TalkBlock from '#lib/components/TalkBlock.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import RecipeArticle from '#lib/components/RecipeArticle.svelte';
+	import { times } from '#lib/format.js';
 
 	let { data, form } = $props();
 	const r = $derived(data.recipe);
@@ -57,6 +59,7 @@
 			{/if}
 				<div class="row" style="margin-top: 1rem">
 					<a class="btn" href="/cook/{data.slug}?servings={r.servings}">Готовить по шагам</a>
+					<CookedButton cooked={data.cooked} confirmed={data.confirmed} next="/recipe/{data.slug}/" />
 					{#if data.talk}<LikeButton kind="recipe" target={data.slug} likes={data.talk.talk.likes} liked={data.talk.talk.liked} {signedIn} refresh />{/if}
 					<!-- Pictures in place of words; the words are in the hint and for screen readers. -->
 					{#if !signedIn}
@@ -68,8 +71,9 @@
 					{/if}
 					<button class={["icon-btn", copied && "tip-shown"]} type="button" onclick={share} aria-label="Поделиться ссылкой" data-tip={copied ? 'Ссылка скопирована' : 'Поделиться ссылкой'}><Icon name={copied ? 'done' : 'share'} /></button>
 					{#if data.confirmed}<a class="icon-btn" href="/posts/new?recipe={data.slug}" aria-label="Написать пост о рецепте" data-tip="Написать пост о рецепте"><Icon name="pen" /></a>{/if}
-					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное.</span>{/if}
+					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное и отмечать приготовленное.</span>{/if}
 				</div>
+				{#if data.cooked?.times}<p class="muted cooked-times">Вы готовили это блюдо {times(data.cooked.times)}.</p>{/if}
 			{#if form?.error && !form?.talk}<Notice>{form.error}</Notice>{/if}
 		{/snippet}
 	</RecipeArticle>

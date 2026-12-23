@@ -128,6 +128,12 @@ export interface Verdict {
 	similar: [string, string][];
 }
 
+/** How the viewer cooked a recipe: marks and posts, a day counts once. */
+export interface Cooked {
+	today: boolean;
+	times: number;
+}
+
 export interface RecipePage {
 	recipe_id: number;
 	title: string;

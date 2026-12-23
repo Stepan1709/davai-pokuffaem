@@ -1,10 +1,10 @@
 <script lang="ts">
 	/** One step at a time, several timers, marks on the ingredients; all kept in the browser. */
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { check, clock, due, empty, left, restore, start, stop, type CookState } from '#lib/cook.js';
 	import type { RecipePage } from '#lib/types.js';
 
-	let { recipe, storageKey, back }: { recipe: RecipePage; storageKey: string; back: string } = $props();
+	let { recipe, storageKey, back, finish }: { recipe: RecipePage; storageKey: string; back: string; /** Shown under the last step. */ finish?: Snippet } = $props();
 
 	let cook = $state<CookState>(empty());
 	let now = $state(Date.now());
@@ -185,6 +185,9 @@
 					{#if step.photo_large}<img src={step.photo_large} alt="Шаг {i + 1}" />{/if}
 					{#if step.minutes}
 						<p><button type="button" class="btn btn-accent" onclick={() => startTimer(i, step.minutes ?? 0)}>Запустить таймер: {step.minutes} мин</button></p>
+					{/if}
+					{#if finish && i === steps.length - 1}
+						<div class="cook-finish"><p>Готово? Приятного аппетита!</p>{@render finish()}</div>
 					{/if}
 				</section>
 			{/if}

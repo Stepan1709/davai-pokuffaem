@@ -12,7 +12,7 @@ from davai_pokuffaem.feedback.models import Feedback
 from davai_pokuffaem.ingredients.models import Ingredient
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.profiles import service
-from davai_pokuffaem.recipes import favorites, photos
+from davai_pokuffaem.recipes import cooked, favorites, photos
 from davai_pokuffaem.recipes.models import (
     OPEN,
     Recipe,
@@ -128,6 +128,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "notifications": notes,
         "posts": posts,
         "favorites": await favorites.slugs(db, user.id),
+        "cooked": await cooked.exported(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}
             for text, created in await db.execute(

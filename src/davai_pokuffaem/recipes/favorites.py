@@ -75,7 +75,7 @@ async def slugs(db: AsyncSession, user_id: int) -> list[str]:
     return [slug for slug in rows if slug]
 
 
-async def _published(db: AsyncSession, slug: str, viewer_id: int) -> int | None:
+async def published(db: AsyncSession, slug: str, viewer_id: int) -> int | None:
     if not PATTERN.fullmatch(slug):
         return None
     found = (
@@ -104,7 +104,7 @@ async def page(request: Request, db: Db, user: Annotated[User, Depends(require_u
 
 @router.post("/{slug}/add", dependencies=[Depends(verify_csrf)])
 async def add(db: Db, user: Annotated[User, Depends(require_confirmed)], slug: str) -> Response:
-    recipe_id = await _published(db, slug, user.id)
+    recipe_id = await published(db, slug, user.id)
     if recipe_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     statement = insert(Favorite).values(user_id=user.id, recipe_id=recipe_id)
