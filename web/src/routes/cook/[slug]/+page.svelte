@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CookedButton from '#lib/components/CookedButton.svelte';
+	import CookedNote from '#lib/components/CookedNote.svelte';
 	import CookMode from '#lib/components/CookMode.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 
@@ -18,6 +19,7 @@
 	back="/recipe/{data.slug}/?servings={data.recipe.servings}"
 >
 	{#snippet finish()}
-		<CookedButton page="/recipe/{data.slug}" cooked={data.cooked} confirmed={data.confirmed} next="/cook/{data.slug}?servings={data.recipe.servings}" />
+		<CookedButton slug={data.slug} cooked={data.cooked} confirmed={data.confirmed} next="/cook/{data.slug}?servings={data.recipe.servings}" />
+		<CookedNote slug={data.slug} cooked={data.cooked} />
 	{/snippet}
 </CookMode>

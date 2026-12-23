@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { energy, nutrient, times } from './format.js';
+import { energy, nutrient, perDay, soon, times } from './format.js';
 
 describe('nutrition numbers', () => {
 	it('shows calories whole', () => {
@@ -18,5 +18,17 @@ describe('how many times', () => {
 		expect([1, 2, 5, 12, 21, 24, 111, 113].map(times)).toEqual([
 			'1 раз', '2 раза', '5 раз', '12 раз', '21 раз', '24 раза', '111 раз', '113 раз'
 		]);
+	});
+});
+
+describe('cooking', () => {
+	it('says when a dish can be marked again', () => {
+		const now = new Date('2026-12-24T10:00:00Z');
+		expect(soon('2026-12-24T19:15:00Z', now)).toBe('в 22:15');
+		expect(soon('2026-12-24T21:30:00Z', now)).toBe('завтра в 00:30');
+	});
+	it('does not call a rare cook a zero', () => {
+		expect(perDay(1.5)).toBe('1,5');
+		expect(perDay(0)).toBe('меньше 0,1');
 	});
 });

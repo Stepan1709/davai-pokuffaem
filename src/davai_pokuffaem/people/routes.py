@@ -19,6 +19,7 @@ from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.moderation.routes import file_report
 from davai_pokuffaem.people import avatars, follows, service
 from davai_pokuffaem.posts import service as posts
+from davai_pokuffaem.recipes import cooked
 from davai_pokuffaem.recipes.photos import PhotoError
 from davai_pokuffaem.web.pages import render
 
@@ -67,6 +68,9 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         "counts": await follows.counts(db, person.id),
         "follow": await follows.status(db, viewer_id, person.id) if viewer_id else follows.NONE,
         "open": shown_to_viewer,
+        "cooking": await cooked.cooking(db, person.id, viewer_id)
+        if shown_to_viewer and not person.hidden
+        else None,
         "posts": await posts.shown(
             db,
             request.app.state.storage,

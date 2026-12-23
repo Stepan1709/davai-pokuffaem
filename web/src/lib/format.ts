@@ -41,3 +41,17 @@ export function dayName(iso: string): string {
 export function when(iso: string): string {
 	return dateTime.format(new Date(iso));
 }
+
+const clockTime = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Moscow' });
+const wholeDay = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short', timeZone: 'Europe/Moscow' });
+
+/** A moment within a day from now: «в 22:15» or «завтра в 08:15». */
+export function soon(iso: string, now = new Date()): string {
+	const at = new Date(iso);
+	return `${wholeDay.format(at) === wholeDay.format(now) ? '' : 'завтра '}в ${clockTime.format(at)}`;
+}
+
+/** Dishes a day: «1,5», and «меньше 0,1» for one who cooks rarely. */
+export function perDay(value: number): string {
+	return value < 0.1 ? 'меньше 0,1' : nutrient(value);
+}

@@ -1,13 +1,12 @@
 """Recipes: a permanent record, and revisions that hold the content."""
 
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     JSON,
     BigInteger,
-    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -104,7 +103,7 @@ class Favorite(Base):
 
 
 class Cooked(Base):
-    """«Я приготовил»: a person cooked the recipe that day; one row however many times."""
+    """«Я приготовил»: a person cooked the recipe at this time."""
 
     __tablename__ = "cooked"
 
@@ -114,8 +113,7 @@ class Cooked(Base):
     recipe_id: Mapped[int] = mapped_column(
         ForeignKey("recipe.id", ondelete="CASCADE"), primary_key=True, index=True
     )
-    # The day in the site's time zone.
-    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    cooked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
 
 
 class RecipeIngredient(Base):

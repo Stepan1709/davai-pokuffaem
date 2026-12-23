@@ -128,10 +128,23 @@ export interface Verdict {
 	similar: [string, string][];
 }
 
-/** How the viewer cooked a recipe: marks and posts, a day counts once. */
+/** How the viewer cooked a recipe: marks and posts; the same dish counts once in twelve hours. */
 export interface Cooked {
-	today: boolean;
+	recent: boolean;
+	/** When it can be marked again. */
+	until: string | null;
+	/** Marked by the button, so it can be taken back. */
+	undo: boolean;
 	times: number;
+}
+
+/** What a profile tells of a person's cooking. */
+export interface Cooking {
+	dishes: number;
+	different: number;
+	per_day: number;
+	cuisine: string | null;
+	favourite: { title: string; slug: string; times: number } | null;
 }
 
 export interface RecipePage {

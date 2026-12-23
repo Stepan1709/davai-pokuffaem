@@ -1,13 +1,18 @@
-"""«Я приготовил»: the days a person cooked a recipe, marked without writing a post."""
+"""«Я приготовил»: when a person cooked a recipe, and what their profile tells of it.
 
+A post with the recipe says that it was cooked as well. The same dish counts once in twelve
+hours, whichever way it was told, so that pressing again and again gains nothing.
+"""
+
+from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import delete, select, text
-from sqlalchemy.dialects.postgresql import insert
+from fastapi.responses import JSONResponse, Response
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import require_confirmed, require_user
@@ -15,52 +20,147 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes.favorites import published
-from davai_pokuffaem.recipes.models import Cooked, Recipe
+from davai_pokuffaem.recipes.models import Cooked, Cuisine, Recipe, RecipeRevision
+from davai_pokuffaem.web.plain import plain
 
 router = APIRouter(prefix="/cooked")
 Db = Annotated[AsyncSession, Depends(get_db)]
 
-# A post with the recipe says that it was cooked as well; a mark and a post of one day are one time.
-_TIMES = text("""
-SELECT count(*) FROM (
-    SELECT day FROM cooked WHERE user_id = :user AND recipe_id = :recipe
-    UNION
-    SELECT (p.created_at AT TIME ZONE CAST(:zone AS interval))::date
-      FROM post p JOIN post_recipe pr ON pr.post_id = p.id
-     WHERE p.author_id = :user AND pr.recipe_id = :recipe
-) days
-""")
+PAUSE = timedelta(hours=12)
+# The average is of the last days, so that it follows how one cooks now.
+AVERAGE_DAYS = 30
+# One time says nothing of a favourite.
+FAVOURITE_FROM = 2
+
+_EVENTS = """
+SELECT recipe_id, cooked_at AS at FROM cooked WHERE user_id = :user {marks}
+UNION ALL
+SELECT pr.recipe_id, p.created_at FROM post p JOIN post_recipe pr ON pr.post_id = p.id
+ WHERE p.author_id = :user AND NOT p.hidden {posts}
+"""
+_OF_RECIPE = text(
+    _EVENTS.format(marks="AND recipe_id = :recipe", posts="AND pr.recipe_id = :recipe")
+)
+_OF_PERSON = text(_EVENTS.format(marks="", posts=""))
 
 
 @dataclass
 class State:
-    # Marked today: the button then takes the mark back.
-    today: bool
+    # Cooked less than twelve hours ago: the button waits.
+    recent: bool
+    until: datetime | None
+    # Told by the button, so it can be taken back; a post is deleted as a post.
+    undo: bool
     times: int
 
 
-def _today() -> date:
-    return datetime.now(ZONE).date()
+@dataclass
+class Favourite:
+    title: str
+    slug: str
+    times: int
+
+
+@dataclass
+class Cooking:
+    """What a profile tells of a person's cooking."""
+
+    dishes: int
+    different: int
+    per_day: float
+    cuisine: str | None
+    favourite: Favourite | None
+
+
+def counted(times: Iterable[datetime]) -> list[datetime]:
+    """Those that count: each at least twelve hours after the one counted before it."""
+    kept: list[datetime] = []
+    for at in sorted(times):
+        if not kept or at - kept[-1] >= PAUSE:
+            kept.append(at)
+    return kept
 
 
 async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
-    marked = await db.get(Cooked, (user_id, recipe_id, _today()))
-    times = await db.scalar(
-        _TIMES,
-        {"user": user_id, "recipe": recipe_id, "zone": ZONE.utcoffset(None) or timedelta()},
+    rows = await db.execute(_OF_RECIPE, {"user": user_id, "recipe": recipe_id})
+    times = counted(row.at for row in rows)
+    now = datetime.now(UTC)
+    if not times or now - times[-1] >= PAUSE:
+        return State(False, None, False, len(times))
+    marked = await db.scalar(
+        select(Cooked.user_id).where(
+            Cooked.user_id == user_id,
+            Cooked.recipe_id == recipe_id,
+            Cooked.cooked_at > now - PAUSE,
+        )
     )
-    return State(marked is not None, times or 0)
+    return State(True, times[-1] + PAUSE, marked is not None, len(times))
+
+
+async def cooking(db: AsyncSession, person_id: int, viewer_id: int | None) -> Cooking:
+    told: dict[int, list[datetime]] = {}
+    for recipe_id, at in await db.execute(_OF_PERSON, {"user": person_id}):
+        told.setdefault(recipe_id, []).append(at)
+    times = {recipe_id: counted(moments) for recipe_id, moments in told.items()}
+    every = [at for moments in times.values() for at in moments]
+    if not every:
+        return Cooking(0, 0, 0, None, None)
+
+    today = datetime.now(ZONE).date()
+    days = min((today - min(every).astimezone(ZONE).date()).days + 1, AVERAGE_DAYS)
+    since = today - timedelta(days=days - 1)
+    lately = sum(at.astimezone(ZONE).date() >= since for at in every)
+
+    rows = (
+        await db.execute(
+            select(Recipe, RecipeRevision.title, Cuisine.name)
+            .join(RecipeRevision, RecipeRevision.id == Recipe.published_revision_id)
+            .outerjoin(Cuisine, Cuisine.id == RecipeRevision.cuisine_id)
+            .where(Recipe.id.in_(times))
+        )
+    ).all()
+    cuisines: Counter[str] = Counter()
+    for recipe, _, cuisine in rows:
+        if cuisine:
+            cuisines[cuisine] += len(times[recipe.id])
+    best = max(cuisines.items(), key=lambda item: (item[1], item[0]), default=None)
+
+    # The most cooked, of equals the one cooked last, if the reader may open it.
+    favourite = None
+    for recipe, title, _ in sorted(
+        rows, key=lambda row: (len(times[row[0].id]), times[row[0].id][-1]), reverse=True
+    ):
+        often = len(times[recipe.id])
+        if often < FAVOURITE_FROM:
+            break
+        if not recipe.hidden and await visibility.can_see(
+            db, recipe.visibility, recipe.author_id, viewer_id
+        ):
+            favourite = Favourite(title, recipe.slug or "", often)
+            break
+    return Cooking(
+        dishes=len(every),
+        different=len(times),
+        per_day=round(lately / days, 1),
+        cuisine=best[0] if best and best[1] >= FAVOURITE_FROM else None,
+        favourite=favourite,
+    )
 
 
 async def exported(db: AsyncSession, user_id: int) -> list[dict[str, str]]:
     rows = await db.execute(
-        select(Recipe.slug, Cooked.day)
+        select(Recipe.slug, Cooked.cooked_at)
         .join(Recipe, Recipe.id == Cooked.recipe_id)
         .where(Cooked.user_id == user_id)
-        .order_by(Cooked.day, Recipe.id)
+        .order_by(Cooked.cooked_at, Recipe.id)
     )
-    return [{"recipe": slug or "", "day": day.isoformat()} for slug, day in rows]
+    return [{"recipe": slug or "", "cooked_at": at.isoformat()} for slug, at in rows]
+
+
+async def _answer(db: AsyncSession, user_id: int, recipe_id: int) -> Response:
+    return JSONResponse(plain(await state(db, user_id, recipe_id)))
 
 
 @router.post("/{slug}/add", dependencies=[Depends(verify_csrf)])
@@ -68,20 +168,26 @@ async def add(db: Db, user: Annotated[User, Depends(require_confirmed)], slug: s
     recipe_id = await published(db, slug, user.id)
     if recipe_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    row = insert(Cooked).values(user_id=user.id, recipe_id=recipe_id, day=_today())
-    await db.execute(row.on_conflict_do_nothing())
+    # Two presses at the same moment: the second waits here and then sees the first.
+    await db.execute(select(func.pg_advisory_xact_lock(user.id, recipe_id)))
+    if not (await state(db, user.id, recipe_id)).recent:
+        db.add(Cooked(user_id=user.id, recipe_id=recipe_id, cooked_at=datetime.now(UTC)))
     await db.commit()
-    return RedirectResponse(f"/recipe/{slug}/", status.HTTP_303_SEE_OTHER)
+    return await _answer(db, user.id, recipe_id)
 
 
 @router.post("/{slug}/remove", dependencies=[Depends(verify_csrf)])
 async def remove(db: Db, user: Annotated[User, Depends(require_user)], slug: str) -> Response:
-    """Take back the mark of today; those of other days stay."""
-    mine = select(Recipe.id).where(Recipe.slug == slug)
+    """Take back a mark of the last twelve hours; the older ones stay."""
+    recipe_id = await db.scalar(select(Recipe.id).where(Recipe.slug == slug))
+    if recipe_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
     await db.execute(
         delete(Cooked).where(
-            Cooked.user_id == user.id, Cooked.recipe_id.in_(mine), Cooked.day == _today()
+            Cooked.user_id == user.id,
+            Cooked.recipe_id == recipe_id,
+            Cooked.cooked_at > datetime.now(UTC) - PAUSE,
         )
     )
     await db.commit()
-    return RedirectResponse(f"/recipe/{slug}/", status.HTTP_303_SEE_OTHER)
+    return await _answer(db, user.id, recipe_id)
