@@ -41,7 +41,17 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// Scripts run only from here, so that a text slipped into a page as markup does nothing.
+			// The button of Telegram is the one from outside. Pictures come from any storage.
+			csp: {
+				directives: {
+					'script-src': ['self', 'https://telegram.org'],
+					'object-src': ['none'],
+					'base-uri': ['self'],
+					'frame-ancestors': ['none']
+				}
+			}
 		}),
 		warmAfterEdits()
 	],

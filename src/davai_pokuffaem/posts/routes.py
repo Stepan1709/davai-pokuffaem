@@ -10,8 +10,10 @@ from starlette.datastructures import FormData, UploadFile
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.core.limits import Rule, enforce_set
 from davai_pokuffaem.core.storage import StorageError
 from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.moderation.routes import file_report
@@ -23,6 +25,7 @@ from davai_pokuffaem.talk import service as talk
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
+WRITING = Rule("post-user", site_settings.POSTS_PER_USER, window_seconds=60 * 60)
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User | None, Depends(current_user)]
@@ -82,6 +85,7 @@ async def new_page(request: Request, db: Db, user: Confirmed, recipe: str = "") 
 
 @router.post("/posts", dependencies=[Depends(verify_csrf)])
 async def create(request: Request, db: Db, user: Confirmed) -> Response:
+    await enforce_set(request.app.state.redis, db, WRITING, str(user.id))
     form = await request.form()
     draft = _draft(form)
     files = [f for f in form.getlist("photo") if isinstance(f, UploadFile) and f.filename]
@@ -165,6 +169,8 @@ async def delete(request: Request, db: Db, user: Confirmed, post_id: int) -> Res
 
 @router.post("/p/{post_id}/report", dependencies=[Depends(verify_csrf)])
 async def report(request: Request, db: Db, user: Confirmed, post_id: int) -> Response:
-    await _post(db, post_id)
+    post, author = await _post(db, post_id)
+    if not await service.may_see(db, post, author, user.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
     await file_report(request, db, user, reports.POST, post_id)
     return RedirectResponse(f"/p/{post_id}?reported=1", status.HTTP_303_SEE_OTHER)

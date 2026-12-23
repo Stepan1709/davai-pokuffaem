@@ -98,6 +98,9 @@ FEEDBACK_ASK_DAYS = Number(
     "feedback_ask_days", "Через сколько дней снова просить отзыв (0 — не просить)", 30, 0, 3650
 )
 RECIPES_PER_USER = Number("recipe_attempts", "Новых рецептов в час", 20, 1, 1000)
+POSTS_PER_USER = Number("post_attempts", "Новых постов в час", 20, 1, 1000)
+COMMENTS_PER_USER = Number("comment_attempts", "Комментариев в час", 60, 1, 1000)
+AVATARS_PER_USER = Number("avatar_attempts", "Загрузок аватарки в час", 20, 1, 1000)
 
 SETTINGS: tuple[Setting, ...] = (
     REPORT_THRESHOLD_RECIPE,
@@ -116,6 +119,9 @@ SETTINGS: tuple[Setting, ...] = (
     RESEND_PER_USER,
     PROPOSALS_PER_USER,
     RECIPES_PER_USER,
+    POSTS_PER_USER,
+    COMMENTS_PER_USER,
+    AVATARS_PER_USER,
     FEEDBACK_PER_ADDRESS,
     FEEDBACK_ASK_DAYS,
 )

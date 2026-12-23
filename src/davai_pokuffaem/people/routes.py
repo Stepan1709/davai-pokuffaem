@@ -10,8 +10,10 @@ from starlette.datastructures import UploadFile
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
 from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
 from davai_pokuffaem.catalog import search
+from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.core.limits import Rule, enforce_set
 from davai_pokuffaem.core.storage import StorageError
 from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.moderation.routes import file_report
@@ -21,6 +23,7 @@ from davai_pokuffaem.recipes.photos import PhotoError
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
+PICTURES = Rule("avatar-user", site_settings.AVATARS_PER_USER, window_seconds=60 * 60)
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User | None, Depends(current_user)]
@@ -201,6 +204,7 @@ async def save_settings(request: Request, db: Db, user: SignedIn) -> Response:
 
 @router.post("/settings/avatar", dependencies=[Depends(verify_csrf)])
 async def upload_avatar(request: Request, db: Db, user: SignedIn) -> Response:
+    await enforce_set(request.app.state.redis, db, PICTURES, str(user.id))
     form = await request.form()
     upload = form.get("avatar")
     if not isinstance(upload, UploadFile) or not upload.filename:

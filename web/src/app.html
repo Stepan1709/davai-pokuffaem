@@ -7,7 +7,7 @@
 	</head>
 	<body data-sveltekit-preload-data="hover">
 		<div style="display: contents">%sveltekit.body%</div>
-		<script>
+		<script nonce="%sveltekit.nonce%">
 			// The background layers drift slower than the page (Backdrop.svelte gives each its speed).
 			// They are moved from here, before the page comes alive, so that they never jump into place.
 			(() => {

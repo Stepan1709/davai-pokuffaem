@@ -1,6 +1,5 @@
 """Avatars: a square picture cut from a photo, in two sizes, in the bucket of avatars."""
 
-import asyncio
 import io
 import logging
 import secrets
@@ -8,7 +7,7 @@ import secrets
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from davai_pokuffaem.core.storage import Storage, StorageError
-from davai_pokuffaem.recipes.photos import ALLOWED, MAX_PIXELS, PhotoError, _flat
+from davai_pokuffaem.recipes.photos import ALLOWED, MAX_PIXELS, PhotoError, _flat, apart
 
 MAX_BYTES = 5 * 1024 * 1024
 SIZES = (256, 64)
@@ -55,7 +54,7 @@ def url(storage: Storage, key: str, side: int = 256) -> str:
 
 async def store(storage: Storage, data: bytes) -> str:
     """Process and store both sizes; returns the new key. Nothing stays behind on a failure."""
-    variants = await asyncio.to_thread(process, data)
+    variants = await apart(process, data)
     key = secrets.token_urlsafe(16)
     done: list[int] = []
     try:

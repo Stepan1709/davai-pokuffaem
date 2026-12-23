@@ -123,9 +123,7 @@ async def login(
 @router.post("/logout")
 async def logout(request: Request, session: CsrfSession) -> Response:
     await delete_session(request.app.state.redis, session)
-    response: Response = RedirectResponse("/", status.HTTP_303_SEE_OTHER)
-    if request.headers.get("hx-request"):
-        response = Response(headers={"HX-Redirect": "/"})
+    response = RedirectResponse("/", status.HTTP_303_SEE_OTHER)
     response.delete_cookie(COOKIE_NAME, httponly=True, secure=True, samesite="lax")
     return response
 
