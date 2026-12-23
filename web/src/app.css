@@ -1273,6 +1273,29 @@ input[type='file']::file-selector-button {
 	border-radius: var(--radius);
 	padding: 0.75rem 1rem;
 }
+/* People found or suggested: a card of its own, as wide as the search, one person a row. */
+.people-results h2 {
+	margin: 0 0 0.5rem;
+	font-size: 1.15rem;
+}
+.people-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.people-list li + li {
+	border-top: 1px solid var(--border);
+}
+.people-list .person {
+	display: flex;
+	width: 100%;
+	padding: 0.6rem 0.5rem;
+	border-radius: 8px;
+}
+.people-list .person:hover,
+.people-list .person:focus-visible {
+	background: var(--surface-2);
+}
 .avatar-row {
 	display: flex;
 	gap: 1.25rem;
