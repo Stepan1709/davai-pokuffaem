@@ -1,0 +1,89 @@
+# The stack as it runs for visitors: the built site, several API processes, nothing reloads.
+# Goes on top of compose.yaml and keeps its volumes, so the data is the same in both:
+#   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Passwords are still the local ones and every port is bound to localhost.
+x-kept-running: &kept-running
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  db:
+    restart: unless-stopped
+
+  # Sessions, limits and views not yet counted: when memory runs out, writes fail and nothing is lost.
+  redis:
+    restart: unless-stopped
+    command:
+      ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+
+  # Cached pages only: the least used ones make room for new ones, nothing goes to the disk.
+  cache:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command:
+      ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 15
+
+  s3:
+    restart: unless-stopped
+
+  mailpit:
+    restart: unless-stopped
+
+  api:
+    <<: *kept-running
+    environment:
+      APP_ENV: prod
+      CACHE_REDIS_URL: redis://cache:6379/0
+      # Each process keeps up to 15 connections to PostgreSQL, which allows 100 in all.
+      WEB_CONCURRENCY: ${API_PROCESSES:-4}
+    command: !override
+      [
+        "uvicorn", "--factory", "davai_pokuffaem.main:create_app",
+        "--host", "0.0.0.0", "--port", "8000",
+        "--proxy-headers", "--forwarded-allow-ips", "*",
+      ]
+    # Only the site talks to it: it believes the address of the visitor that the site gives.
+    ports: !reset []
+    volumes: !reset []
+    depends_on:
+      cache:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+      interval: 30s
+      timeout: 6s
+      start_period: 60s
+      start_interval: 2s
+
+  web:
+    <<: *kept-running
+    build:
+      target: prod
+    environment:
+      # Forms are accepted only from this address: open the site by it.
+      ORIGIN: ${PUBLIC_URL:-http://localhost:8000}
+    # Windows tries the IPv6 address of localhost first and loses 0.2 s when nobody answers.
+    ports: ["[::1]:8000:8000"]
+    volumes: !reset []
+    depends_on: !override
+      api:
+        condition: service_healthy
+    init: true
+    healthcheck:
+      # A plain file: a page would start a new guest session on every check.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8000/cook_sw.js"]
+      interval: 30s
+      timeout: 6s
+      start_period: 60s
+      start_interval: 2s
+
+  worker:
+    <<: *kept-running
+    environment:
+      APP_ENV: prod
+    volumes: !reset []

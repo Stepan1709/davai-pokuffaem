@@ -339,7 +339,7 @@ async def _public_recipe(
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     key = f"recipe:{front.key}:{wanted or ''}"
     found = await cache.cached(
-        request.app.state.redis,
+        request.app.state.cache,
         _PAGE,
         key,
         lambda: page.load(db, slug, request.app.state.storage, wanted),

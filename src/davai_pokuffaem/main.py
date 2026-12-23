@@ -47,7 +47,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         app.state.sessionmaker = async_sessionmaker(app.state.engine, expire_on_commit=False)
         app.state.redis = Redis.from_url(settings.redis_url.get_secret_value())
+        cache_url = settings.cache_redis_url.get_secret_value()
+        app.state.cache = Redis.from_url(cache_url) if cache_url else app.state.redis
         yield
+        await app.state.cache.aclose()
         await app.state.redis.aclose()
         await app.state.engine.dispose()
 
