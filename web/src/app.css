@@ -1917,10 +1917,10 @@ form[aria-busy='true'] button[type='submit'] {
 	background: var(--surface);
 	color: inherit;
 }
-/* The recipes of a post: one under another, or side by side where there is room. */
+/* The recipes of a post: one under another, in the author's order. */
 .recipe-blocks {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+	display: flex;
+	flex-direction: column;
 	gap: 0.6rem;
 }
 /* The recipes chosen in the post form, each with its tools under it. */
