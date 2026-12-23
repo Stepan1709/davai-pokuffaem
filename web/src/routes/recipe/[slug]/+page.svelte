@@ -7,6 +7,7 @@
 	import Notice from '#lib/components/Notice.svelte';
 	import MoreMenu from '#lib/components/MoreMenu.svelte';
 	import ReportDialog from '#lib/components/ReportDialog.svelte';
+	import ShoppingButton from '#lib/components/ShoppingButton.svelte';
 	import TalkBlock from '#lib/components/TalkBlock.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
 	import RecipeArticle from '#lib/components/RecipeArticle.svelte';
@@ -74,7 +75,10 @@
 					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное и отмечать приготовленное.</span>{/if}
 				</div>
 				<CookedNote slug={data.slug} cooked={data.cooked} />
-			{#if form?.error && !form?.talk}<Notice>{form.error}</Notice>{/if}
+			{#if form?.error && !form?.talk && !form?.shopping}<Notice>{form.error}</Notice>{/if}
+		{/snippet}
+		{#snippet underIngredients()}
+			<ShoppingButton slug={data.slug} servings={r.servings} listed={data.shopping} {signedIn} confirmed={data.confirmed} error={form?.shopping ? String(form.error ?? '') : ''} />
 		{/snippet}
 	</RecipeArticle>
 

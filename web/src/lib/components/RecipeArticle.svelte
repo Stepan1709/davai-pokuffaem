@@ -10,8 +10,9 @@
 		recipe: r,
 		servings = true,
 		actions,
-		menu
-	}: { recipe: RecipePage; servings?: boolean; actions?: Snippet; menu?: Snippet } = $props();
+		menu,
+		underIngredients
+	}: { recipe: RecipePage; servings?: boolean; actions?: Snippet; menu?: Snippet; underIngredients?: Snippet } = $props();
 </script>
 
 <article>
@@ -59,6 +60,7 @@
 				</li>
 			{/each}
 		</ul>
+		{@render underIngredients?.()}
 	</div>
 
 	<div class="card" style="margin-bottom: 1.5rem">

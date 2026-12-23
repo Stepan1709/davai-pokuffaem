@@ -13,6 +13,8 @@ type Data = {
 	report_reasons?: Record<string, string>;
 	kept?: boolean;
 	cooked?: Cooked;
+	/** For how many servings its products wait in the shopping list. */
+	shopping?: number | null;
 	confirmed?: boolean;
 };
 
@@ -38,6 +40,8 @@ export const actions: Actions = {
 	commentsOn: forward((event) => `${base(event)}/comments/on`),
 	commentsOff: forward((event) => `${base(event)}/comments/off`),
 	report: forward((event) => `/recipe/${encodeURIComponent(event.params.slug ?? '')}/report`),
+	buy: forward((event) => `/my/shopping/recipe/${encodeURIComponent(event.params.slug ?? '')}/add`),
+	notBuy: forward((event) => `/my/shopping/recipe/${encodeURIComponent(event.params.slug ?? '')}/remove`),
 	keep: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/add`),
 	drop: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/remove`)
 };

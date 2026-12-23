@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** Small line pictures for buttons that show no words. */
-	let { name }: { name: 'share' | 'pen' | 'bookmark' | 'bookmarked' | 'done' } = $props();
+	let { name }: { name: 'share' | 'pen' | 'bookmark' | 'bookmarked' | 'done' | 'basket' | 'cross' } = $props();
 </script>
 
 <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -9,6 +9,10 @@
 		<path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" />
 	{:else if name === 'done'}
 		<path d="M5 12.5l4.5 4.5L19 7.5" />
+	{:else if name === 'basket'}
+		<path d="M3 10h18l-1.8 9.2a1 1 0 0 1-1 .8H5.800a1 1 0 0 1-1-.8Z" /><path d="M8 10l3-6M16 10l-3-6M9.500 13.500v3M14.500 13.500v3" />
+	{:else if name === 'cross'}
+		<path d="M7 7l10 10M17 7L7 17" />
 	{:else if name === 'pen'}
 		<path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
 	{:else}

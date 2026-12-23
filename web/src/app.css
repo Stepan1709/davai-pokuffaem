@@ -2240,3 +2240,95 @@ form[aria-busy='true'] button[type='submit'] {
 .comment-head .more-menu {
 	margin-left: auto;
 }
+/* The shopping list: large targets, it is used with one hand in a shop. */
+.with-icon {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+.to-shopping {
+	align-items: center;
+	margin-top: 1rem;
+}
+.in-shopping > svg {
+	color: var(--ok);
+}
+.shopping-page {
+	max-width: 46rem;
+}
+.shopping-own {
+	flex-wrap: nowrap;
+}
+.shopping-own input {
+	flex: 1;
+	min-width: 0;
+}
+.shopping-head {
+	justify-content: space-between;
+	align-items: center;
+}
+.shopping-page h2,
+.shopping-all {
+	margin: 0;
+}
+.shopping {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.shopping li {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	border-bottom: 1px dashed var(--border);
+}
+.shopping li:last-child {
+	border-bottom: 0;
+}
+.shopping label {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	padding: 0.7rem 0;
+	cursor: pointer;
+}
+.shopping input[type='checkbox'] {
+	flex: none;
+	width: 1.4rem;
+	height: 1.4rem;
+	margin: 0;
+	accent-color: var(--ok);
+}
+.shopping-words {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 0 0.7rem;
+	padding: 0.3rem 0;
+	overflow-wrap: anywhere;
+}
+.shopping-amount {
+	font-weight: 700;
+}
+.shopping-words small {
+	flex-basis: 100%;
+}
+.shopping input:checked + .shopping-words {
+	color: var(--muted);
+	text-decoration: line-through;
+}
+.shopping-drop {
+	display: flex;
+	padding: 0.7rem;
+	border: 0;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+}
+.shopping-drop:hover {
+	color: var(--danger);
+}

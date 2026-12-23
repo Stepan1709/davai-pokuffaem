@@ -179,3 +179,18 @@ export interface RecipePage {
 	sporty: boolean;
 	variants: { name: string; changes: string[]; per_serving: Facts; missing: string[] }[];
 }
+
+/** A product to buy: all the recipes of the list need of it, or a line written by hand. */
+export interface ShoppingRow {
+	key: string;
+	name: string;
+	amount: string;
+	recipes: string[];
+}
+
+export interface Shopping {
+	to_buy: ShoppingRow[];
+	bought: ShoppingRow[];
+	/** No title: the recipe is no longer shown to this person. */
+	recipes: { slug: string; title: string | null; servings: number }[];
+}
