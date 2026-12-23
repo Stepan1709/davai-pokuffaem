@@ -5,6 +5,8 @@ import io
 import logging
 import re
 import secrets
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -23,6 +25,10 @@ QUALITY = 82
 CONTENT_TYPE = "image/webp"
 # What a key looks like: random, url-safe, made by us.
 KEY = re.compile(r"[A-Za-z0-9_-]{22}")
+
+# One large photo takes a core and hundreds of megabytes: the rest of a crowd waits its turn.
+AT_ONCE = 2
+_workers = ThreadPoolExecutor(AT_ONCE, "photo")
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +101,15 @@ def url(storage: Storage, key: str, size: str) -> str:
     return storage.url(object_key(key, size))
 
 
+async def apart[T](work: Callable[[bytes], T], data: bytes) -> T:
+    """Run the work on a picture in its own few threads, away from everything else."""
+    return await asyncio.get_running_loop().run_in_executor(_workers, work, data)
+
+
 async def store(storage: Storage, data: bytes) -> Stored:
     """Process and store every variant; nothing stays behind if one of them fails."""
     try:
-        processed = await asyncio.to_thread(process, data)
+        processed = await apart(process, data)
     except RecursionError:
         raise PhotoError("Файл не похож на фотографию или повреждён.") from None
     key = secrets.token_urlsafe(16)

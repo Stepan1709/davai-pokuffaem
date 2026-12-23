@@ -119,7 +119,7 @@ async def _cached_listing(
         f"{hashlib.sha256(asked.encode()).hexdigest()}"
     )
     return await cache.cached(
-        request.app.state.redis, _LISTING, key, lambda: _listing(db, query, None)
+        request.app.state.cache, _LISTING, key, lambda: _listing(db, query, None)
     )
 
 

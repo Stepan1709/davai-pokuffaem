@@ -9,8 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.core.limits import Rule, enforce_set
 from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.moderation.routes import file_report
 from davai_pokuffaem.talk import service
@@ -18,6 +20,7 @@ from davai_pokuffaem.talk.models import Comment
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
+WRITING = Rule("comment-user", site_settings.COMMENTS_PER_USER, window_seconds=60 * 60)
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 Viewer = Annotated[User | None, Depends(current_user)]
@@ -78,6 +81,7 @@ async def recipe_talk(request: Request, db: Db, viewer: Viewer, slug: str) -> Re
 async def _write(
     request: Request, db: AsyncSession, user: User, target: service.Target
 ) -> Response:
+    await enforce_set(request.app.state.redis, db, WRITING, str(user.id))
     form = await request.form()
     reply = str(form.get("reply_to", ""))
     try:

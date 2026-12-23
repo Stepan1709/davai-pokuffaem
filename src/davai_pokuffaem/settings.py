@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     # Defaults match the local docker compose services only.
     database_url: SecretStr = SecretStr("postgresql+asyncpg://davai:davai@127.0.0.1:55432/davai")
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:16379/0")
+    # Pages kept for a while. A Redis of their own may drop them when its memory runs out, which
+    # must not happen to sessions. Empty means the same Redis.
+    cache_redis_url: SecretStr = SecretStr("")
     # Address of the site as users see it, for links in letters.
     public_url: str = "http://localhost:8000"
     smtp_host: str = "127.0.0.1"

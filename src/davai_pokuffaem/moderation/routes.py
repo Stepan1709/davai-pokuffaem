@@ -12,6 +12,7 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.moderation import reports
+from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes.models import Recipe
 from davai_pokuffaem.web.pages import render
 
@@ -72,10 +73,17 @@ public = APIRouter()
 async def report(
     request: Request, db: Db, user: Annotated[User, Depends(require_confirmed)], slug: str
 ) -> Response:
-    recipe_id = await db.scalar(select(Recipe.id).where(Recipe.slug == slug))
-    if recipe_id is None:
+    found = (
+        await db.execute(
+            select(Recipe.id, Recipe.visibility, Recipe.author_id).where(Recipe.slug == slug)
+        )
+    ).first()
+    # Enough complaints hide a recipe: those who do not see it have no say.
+    if found is None or not await visibility.can_see(
+        db, found.visibility, found.author_id, user.id
+    ):
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    await file_report(request, db, user, reports.RECIPE, recipe_id)
+    await file_report(request, db, user, reports.RECIPE, found.id)
     return RedirectResponse(f"/recipe/{slug}/?reported=1", status.HTTP_303_SEE_OTHER)
 
 

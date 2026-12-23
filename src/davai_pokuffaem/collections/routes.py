@@ -47,7 +47,7 @@ async def _stamp(db: AsyncSession) -> str:
 async def _week(request: Request, db: AsyncSession, today: date) -> list[service.View]:
     """The week's sets as a guest sees them, shared between visitors."""
     return await cache.cached(
-        request.app.state.redis,
+        request.app.state.cache,
         _VIEWS,
         f"collections:week:{await _stamp(db)}:{today}",
         lambda: service.week(db, today),
@@ -89,7 +89,7 @@ async def _show(
 async def home(request: Request, db: Db, viewer: Viewer) -> Response:
     today = build.today()
     shared = await cache.cached(
-        request.app.state.redis,
+        request.app.state.cache,
         _HOME,
         f"collections:home:{await _stamp(db)}:{today}",
         lambda: _home(db, today),

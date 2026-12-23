@@ -81,6 +81,8 @@ def test_seen_on_screen_counts_a_view_of_a_post(client: TestClient, database: Da
 
 
 def test_pages_follow_a_cursor_without_repeats(client: TestClient, database: Database) -> None:
+    # More posts at once than a person may write in an hour.
+    database.fetch("INSERT INTO site_setting (key, value) VALUES ('post_attempts', '100')")
     made = author(client, database, "anna", [f"Пост {n}" for n in range(23)])
     sign_up(client, database, "reader@example.com")
     follow(client, "anna")
