@@ -1841,19 +1841,150 @@ form[aria-busy='true'] button[type='submit'] {
 	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
 	gap: 0.75rem;
 }
-/* «Я приготовил»: a word with a tick; filled once the dish is marked today. */
+/* «Я приготовил»: at a press the button fills, the tick is drawn, sparks fly out of it. */
+.cooked-wrap {
+	position: relative;
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
 .cooked-btn {
 	display: inline-flex;
 	align-items: center;
 	gap: 0.4rem;
+	transition:
+		background-color 0.25s,
+		color 0.25s,
+		transform 0.12s;
 }
-.cooked-btn.on {
-	background: var(--accent-soft);
-	color: var(--heading-2);
-	box-shadow: inset 0 0 0 1px var(--accent);
+.cooked-btn:active:not(.on) {
+	transform: scale(0.94);
 }
-.cooked-times {
-	margin: 0.6rem 0 0;
+.cooked-btn.on,
+.cooked-btn.on:hover {
+	/* Green in both themes: in the dark one the accent is the colour of the button itself. */
+	background: var(--ok);
+	color: var(--surface);
+	cursor: default;
+}
+.cooked-tick path {
+	stroke-dasharray: 1;
+}
+.cooked-btn.party {
+	animation: cooked-pop 0.5s ease-out;
+}
+.cooked-btn.party .cooked-tick path {
+	animation: cooked-draw 0.45s 0.1s ease-out backwards;
+}
+.cooked-sparks {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+.cooked-sparks i {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 0.55rem;
+	height: 0.55rem;
+	margin: -0.275rem;
+	border-radius: 50%;
+	background: var(--accent);
+	animation: cooked-spark 0.8s ease-out both;
+}
+.cooked-sparks i:nth-child(even) {
+	background: var(--ok);
+	animation-duration: 0.7s;
+}
+.cooked-failed {
+	color: var(--danger);
+	font-size: 0.9rem;
+}
+.cooked-note {
+	margin-top: 0.6rem;
+}
+.cooked-note:empty {
+	display: none;
+}
+.link-btn {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.link-btn:hover {
+	color: var(--accent);
+}
+.cooked-count {
+	display: inline-block;
+	animation: cooked-count 0.4s ease-out;
+}
+@keyframes cooked-pop {
+	35% {
+		transform: scale(1.1);
+	}
+	65% {
+		transform: scale(0.97);
+	}
+}
+@keyframes cooked-draw {
+	from {
+		stroke-dashoffset: 1;
+	}
+}
+@keyframes cooked-spark {
+	from {
+		transform: rotate(var(--turn)) translateX(1.5rem) scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: rotate(var(--turn)) translateX(6.5rem) scale(0.3);
+	}
+}
+@keyframes cooked-count {
+	from {
+		opacity: 0;
+		transform: translateY(0.3rem);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.cooked-btn.party,
+	.cooked-btn.party .cooked-tick path,
+	.cooked-count {
+		animation: none;
+	}
+	.cooked-sparks {
+		display: none;
+	}
+}
+/* What a person cooks, on their profile. */
+.cooking h2 {
+	margin-top: 0;
+}
+.cooking dl {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+	gap: 1rem;
+	margin: 0;
+}
+.cooking dt {
+	color: var(--muted);
+	font-size: 0.9rem;
+}
+.cooking dd {
+	margin: 0.15rem 0 0;
+	font-size: 1.5rem;
+	font-weight: 700;
+}
+.cooking dd.words {
+	font-size: 1.1rem;
+}
+.cooking dd small {
+	font-weight: 400;
 }
 .cook-finish {
 	margin-top: 1.5rem;

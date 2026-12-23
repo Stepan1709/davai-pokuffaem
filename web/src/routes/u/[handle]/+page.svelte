@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Avatar from '#lib/components/Avatar.svelte';
+	import CookingStats from '#lib/components/CookingStats.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 
 	import Notice from '#lib/components/Notice.svelte';
@@ -61,6 +62,8 @@
 			</div>
 		</div>
 	</section>
+
+	{#if data.cooking && (data.cooking.dishes || data.own)}<CookingStats cooking={data.cooking} own={data.own} />{/if}
 
 	<div class="row profile-section-head">
 		<h2>Посты</h2>

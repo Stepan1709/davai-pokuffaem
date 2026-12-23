@@ -38,8 +38,6 @@ export const actions: Actions = {
 	commentsOn: forward((event) => `${base(event)}/comments/on`),
 	commentsOff: forward((event) => `${base(event)}/comments/off`),
 	report: forward((event) => `/recipe/${encodeURIComponent(event.params.slug ?? '')}/report`),
-	cooked: forward((event) => `/cooked/${encodeURIComponent(event.params.slug ?? '')}/add`),
-	uncooked: forward((event) => `/cooked/${encodeURIComponent(event.params.slug ?? '')}/remove`),
 	keep: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/add`),
 	drop: forward((event) => `/favorites/${encodeURIComponent(event.params.slug ?? '')}/remove`)
 };

@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Card, Face, Post } from '#lib/types.js';
+import type { Card, Cooking, Face, Post } from '#lib/types.js';
 
 type Data = {
 	person: Face;
@@ -15,6 +15,8 @@ type Data = {
 	open: boolean;
 	hidden: boolean;
 	posts: Post[];
+	/** Nothing for those to whom the profile is closed. */
+	cooking: Cooking | null;
 	can_report: boolean;
 	report_reasons: Record<string, string>;
 	post_reasons: Record<string, string>;
