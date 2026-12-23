@@ -1672,6 +1672,58 @@ a.recipe-block:hover {
 .like-chip:hover {
 	border-color: var(--accent);
 }
+/* A round button with a picture; its words come up as a hint on hover and on focus. */
+.icon-btn {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2.6rem;
+	height: 2.6rem;
+	padding: 0;
+	border: 1px solid var(--border);
+	border-radius: 50%;
+	background: var(--surface);
+	color: var(--text);
+	cursor: pointer;
+	text-decoration: none;
+}
+.icon-btn:hover {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+.icon-btn.on {
+	color: var(--accent);
+	border-color: var(--accent);
+}
+.icon-btn[data-tip]::after {
+	content: attr(data-tip);
+	position: absolute;
+	bottom: calc(100% + 0.45rem);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 30;
+	padding: 0.3rem 0.6rem;
+	border-radius: 8px;
+	background: var(--heading);
+	color: var(--surface);
+	font-size: 0.85rem;
+	font-weight: 500;
+	white-space: nowrap;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 0.15s;
+}
+/* Only where there is a pointer to hover with: on a touch screen a hint would stay stuck. */
+@media (hover: hover) {
+	.icon-btn:hover::after,
+	.icon-btn.tip-shown::after {
+		opacity: 1;
+	}
+}
+.icon-btn:focus-visible::after {
+	opacity: 1;
+}
 /* Given: the soft red ground with the strong red text of the theme, readable in both. */
 .like-chip.liked {
 	color: var(--danger);
