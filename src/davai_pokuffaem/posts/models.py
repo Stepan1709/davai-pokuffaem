@@ -2,7 +2,17 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, SmallInteger, String, false, func, true
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    false,
+    func,
+    true,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from davai_pokuffaem.core.db import Base
@@ -15,10 +25,6 @@ class Post(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     author_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"))
     text: Mapped[str] = mapped_column(String(3000))
-    # The recipe the post is about, shown as a block under the text.
-    recipe_id: Mapped[int | None] = mapped_column(
-        ForeignKey("recipe.id", ondelete="SET NULL"), index=True
-    )
     comments_enabled: Mapped[bool] = mapped_column(server_default=true())
     # Kept by triggers on likes and comments.
     like_count: Mapped[int] = mapped_column(server_default="0")
@@ -43,3 +49,16 @@ class PostPhoto(Base):
     key: Mapped[str] = mapped_column(String(32))
     width: Mapped[int]
     height: Mapped[int]
+
+
+class PostRecipe(Base):
+    """A recipe the post is about, shown as a block under the text; up to three, in order."""
+
+    __tablename__ = "post_recipe"
+    __table_args__ = (UniqueConstraint("post_id", "recipe_id"),)
+
+    post_id: Mapped[int] = mapped_column(
+        ForeignKey("post.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    recipe_id: Mapped[int] = mapped_column(ForeignKey("recipe.id", ondelete="CASCADE"), index=True)

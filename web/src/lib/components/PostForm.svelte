@@ -10,17 +10,34 @@
 	const errors = $derived(form?.errors ?? data.errors);
 	const editing = $derived(data.post_id !== null);
 
-	// The recipe of the post: what the server knows, until one is chosen or removed here.
-	type Block = PostForm['recipe'];
-	let picked = $state<{ address: string; block: Block } | null>(null);
-	const address = $derived(picked ? picked.address : values.recipe);
-	const recipe = $derived(picked ? picked.block : form?.recipe !== undefined ? form.recipe : data.recipe);
-	// With scripts the recipe is chosen in a window; without them it is typed in a field.
+	// The recipes of the post, in order: what the server knows, until changed here.
+	type Block = PostForm['recipes'][number];
+	type Chosen = { address: string; block: Block | null };
+	function known(): Chosen[] {
+		const blocks = form?.recipes ?? data.recipes;
+		return values.recipes.map((address) => ({
+			address,
+			block: blocks.find((b) => b.slug === address.trim().replace(/\/+$/, '').split('/').pop()) ?? null
+		}));
+	}
+	let edited = $state<Chosen[] | null>(null);
+	const chosen = $derived(edited ?? known());
+	const full = $derived(chosen.length >= data.max_recipes);
+	// With scripts the recipes are chosen in a window; without them they are typed in fields.
 	let live = $state(false);
 	onMount(() => (live = true));
 	let picking = $state(false);
-	function chosen(found: FoundRecipe) {
-		picked = { address: found.slug, block: found };
+	function add(found: FoundRecipe) {
+		if (chosen.some((c) => c.block?.slug === found.slug) || full) return;
+		edited = [...chosen, { address: found.slug, block: found }];
+	}
+	function drop(index: number) {
+		edited = chosen.filter((_, i) => i !== index);
+	}
+	function up(index: number) {
+		const next = [...chosen];
+		[next[index - 1], next[index]] = [next[index], next[index - 1]];
+		edited = next;
 	}
 </script>
 
@@ -33,36 +50,45 @@
 		<Field label="Текст" name="text" as="textarea" rows={6} maxlength={3000} value={values.text} error={errors.text}
 			hint="До 3000 символов. Ссылка на рецепт с нашего сайта станет карточкой рецепта под текстом." />
 		{#if live}
-			<input type="hidden" name="recipe" value={address} />
+			{#each chosen as item (item.address)}<input type="hidden" name="recipe" value={item.address} />{/each}
 			<div class="field">
-				<span class="label">Рецепт, о котором пост</span>
-				{#if recipe}
-					<div class="recipe-block">
-						{#if recipe.photo}<img src={recipe.photo} alt="" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
-						<span><strong>{recipe.title}</strong>{#if recipe.description}<span class="muted">{recipe.description}</span>{/if}</span>
-					</div>
-				{:else if address}
-					<p class="muted">Рецепт по адресу «{address}»</p>
+				<span class="label">Рецепты, о которых пост{#if chosen.length}{` (${chosen.length} из ${data.max_recipes})`}{/if}</span>
+				{#if chosen.length}
+					<ol class="chosen-recipes">
+						{#each chosen as item, i (item.address)}
+							<li>
+								{#if item.block}
+									<div class="recipe-block">
+										{#if item.block.photo}<img src={item.block.photo} alt="" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
+										<span><strong>{item.block.title}</strong>{#if item.block.description}<span class="muted">{item.block.description}</span>{/if}</span>
+									</div>
+								{:else}
+									<p class="muted">Рецепт по адресу «{item.address}»</p>
+								{/if}
+								<div class="chosen-tools">
+									{#if i > 0}<button class="btn btn-secondary" type="button" onclick={() => up(i)} aria-label="Поднять выше «{item.block?.title ?? item.address}»">↑ Выше</button>{/if}
+									<button class="btn btn-secondary" type="button" onclick={() => drop(i)} aria-label="Убрать «{item.block?.title ?? item.address}»">Убрать</button>
+								</div>
+							</li>
+						{/each}
+					</ol>
 				{/if}
-				{#if errors.recipe && !picked}<p class="field-error">{errors.recipe}</p>{/if}
-				<div class="row">
-					<button class="btn btn-secondary" type="button" onclick={() => (picking = true)}>
-						{address ? 'Заменить рецепт' : '＋ Прикрепить рецепт'}
-					</button>
-					{#if address}
-						<button class="btn btn-secondary" type="button" onclick={() => (picked = { address: '', block: null })}>Убрать</button>
-					{/if}
-				</div>
+				{#if errors.recipe && !edited}<p class="field-error">{errors.recipe}</p>{/if}
+				{#if full}
+					<p class="muted">Прикреплено {data.max_recipes} рецепта — больше к одному посту нельзя.</p>
+				{:else}
+					<div><button class="btn btn-secondary" type="button" onclick={() => (picking = true)}>＋ Прикрепить рецепт</button></div>
+				{/if}
 			</div>
-			<RecipePicker bind:open={picking} {chosen} />
+			<RecipePicker bind:open={picking} chosen={add} taken={chosen.map((c) => c.block?.slug ?? c.address)} />
 		{:else}
-			<Field label="Рецепт, о котором пост (ссылка или адрес)" name="recipe" value={values.recipe} error={errors.recipe} maxlength={200} />
-			{#if recipe}
-				<div class="recipe-block">
-					{#if recipe.photo}<img src={recipe.photo} alt="" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
-					<span><strong>{recipe.title}</strong>{#if recipe.description}<span class="muted">{recipe.description}</span>{/if}</span>
-				</div>
-			{/if}
+			<fieldset class="field plain-recipes">
+				<legend class="label">Рецепты, о которых пост: ссылка или адрес, до {data.max_recipes}</legend>
+				{#each Array.from({ length: data.max_recipes }, (_, i) => i) as i (i)}
+					<input id="post-recipe-{i}" name="recipe" value={values.recipes[i] ?? ''} maxlength={200} aria-label="Рецепт {i + 1}" />
+				{/each}
+				{#if errors.recipe}<p class="field-error">{errors.recipe}</p>{/if}
+			</fieldset>
 		{/if}
 		{#if !editing}
 			<div class="field">

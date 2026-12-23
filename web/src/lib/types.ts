@@ -65,7 +65,8 @@ export interface Post {
 	created_at: string;
 	edited: boolean;
 	photos: string[];
-	recipe: { slug: string; title: string; description: string; photo: string | null } | null;
+	// Up to three, in the order the author chose.
+	recipes: { slug: string; title: string; description: string; photo: string | null }[];
 	comments_enabled: boolean;
 	own: boolean;
 	likes: number;

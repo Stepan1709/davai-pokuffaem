@@ -2,7 +2,11 @@
 	/** A window to attach a recipe to a post: found by its title, a link or its address. */
 	import type { FoundRecipe } from '#lib/server/posts.js';
 
-	let { open = $bindable(false), chosen }: { open?: boolean; chosen: (recipe: FoundRecipe) => void } = $props();
+	let {
+		open = $bindable(false),
+		chosen,
+		taken = []
+	}: { open?: boolean; chosen: (recipe: FoundRecipe) => void; taken?: string[] } = $props();
 
 	let query = $state('');
 	let found: FoundRecipe[] = $state([]);
@@ -79,10 +83,10 @@
 					<ul class="found-list">
 						{#each found as recipe (recipe.slug)}
 							<li>
-								<button type="button" class="recipe-block found-item" onclick={() => pick(recipe)}>
+								<button type="button" class="recipe-block found-item" onclick={() => pick(recipe)} disabled={taken.includes(recipe.slug)}>
 									{#if recipe.photo}<img src={recipe.photo} alt="" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
 									<span>
-										<strong>{recipe.title}</strong>
+										<strong>{recipe.title}{#if taken.includes(recipe.slug)}{' '}<span class="chip">уже в посте</span>{/if}</strong>
 										<span class="muted">@{recipe.author}{#if recipe.description}{' · '}{recipe.description}{/if}</span>
 									</span>
 								</button>
