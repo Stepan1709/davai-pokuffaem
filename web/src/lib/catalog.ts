@@ -12,6 +12,7 @@ type Query = {
 	cuisine: string;
 	dish_type: string;
 	difficulty: string;
+	sporty: boolean;
 	diet: string;
 	without: string;
 	max_minutes: number | null;
@@ -25,6 +26,7 @@ export function active(query: Query): number {
 	const plain = [query.cuisine, query.dish_type, query.difficulty, query.diet, query.without];
 	return (
 		plain.filter(Boolean).length +
+		(query.sporty ? 1 : 0) +
 		(query.max_minutes !== null ? 1 : 0) +
 		Object.values(query.ranges).filter((value) => value !== null).length +
 		(query.have ? 1 : 0) +

@@ -1841,6 +1841,14 @@ form[aria-busy='true'] button[type='submit'] {
 	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
 	gap: 0.75rem;
 }
+/* The sporty switch of the catalog sits in the grid of filters, its hint under it. */
+.sporty-filter {
+	align-self: end;
+}
+.sporty-filter p {
+	margin: 0.2rem 0 0;
+	font-size: 0.85rem;
+}
 /* An invisible mark near the end of the feed: reaching it loads the next posts. */
 .feed-mark {
 	height: 1px;

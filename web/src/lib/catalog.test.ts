@@ -19,12 +19,16 @@ describe('catalog address', () => {
 
 describe('active filters', () => {
 	const none = {
-		cuisine: '', dish_type: '', difficulty: '', diet: '', without: '', max_minutes: null,
+		cuisine: '', dish_type: '', difficulty: '', sporty: false, diet: '', without: '', max_minutes: null,
 		ranges: { kcal_min: null, kcal_max: null }, have: '', exclude: ''
 	};
 
 	it('counts nothing for an empty search', () => {
 		expect(active(none)).toBe(0);
+	});
+
+	it('counts the sporty filter', () => {
+		expect(active({ ...none, sporty: true })).toBe(1);
 	});
 
 	it('counts every filter that is set', () => {

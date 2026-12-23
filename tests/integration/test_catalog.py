@@ -109,6 +109,16 @@ def test_search_survives_one_typo_from_four_letters(client: TestClient, database
     assert titles(search(client, q="квантовый")) == []
 
 
+def test_sporty_filter_keeps_only_sporty_recipes(client: TestClient, database: Database) -> None:
+    seeded(client, database)
+    # 200 kcal, 20 g of protein and no carbohydrates in 100 g: within the default limits.
+    make(client, database, "Курица на пару", lines(("Курица", "300")), dish_type="dinner")
+
+    assert titles(search(client, sporty="1")) == ["Курица на пару"]
+    assert "Курица на пару" in titles(search(client, sporty="1", q="курица"))
+    assert len(titles(search(client))) == 4
+
+
 def test_filters_by_cuisine_dish_type_time_and_difficulty(
     client: TestClient, database: Database
 ) -> None:

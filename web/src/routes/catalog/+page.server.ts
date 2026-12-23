@@ -4,7 +4,7 @@ import { loadPage } from '#lib/server/page.js';
 import type { Card } from '#lib/types.js';
 
 type Query = {
-	q: string; cuisine: string; dish_type: string; difficulty: string; max_minutes: number | null;
+	q: string; cuisine: string; dish_type: string; difficulty: string; sporty: boolean; max_minutes: number | null;
 	ranges: Record<string, number | null>; exclude: string; diet: string; without: string;
 	have: string; sort: string;
 };

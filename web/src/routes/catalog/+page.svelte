@@ -2,6 +2,7 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
+	import Check from '#lib/components/Check.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import ProductPicker from '#lib/components/ProductPicker.svelte';
 	import { add, parse, remove, type Lists, type Which } from '#lib/products.js';
@@ -96,7 +97,8 @@
 		if (field.name && field.type !== 'hidden') search(400);
 	}
 	function chose(event: Event) {
-		if ((event.target as HTMLElement).tagName === 'SELECT') search(0);
+		const field = event.target as HTMLInputElement;
+		if (field.tagName === 'SELECT' || field.type === 'checkbox') search(0);
 	}
 
 	// The filters fold away to leave room for the results; the choice is remembered.
@@ -143,6 +145,10 @@
 			<Field label="Тип питания" name="diet" as="select" value={q.diet} options={choices(data.diets, 'любой')} />
 			<Field label="Есть вариант" name="without" as="select" value={q.without} options={choices(data.kinds, 'любой')} />
 			<Field label="Готовить не дольше, минут" name="max_minutes" inputmode="numeric" value={q.max_minutes ?? ''} />
+			<div class="sporty-filter">
+				<Check name="sporty" value="1" checked={q.sporty}>Спортивные рецепты</Check>
+				<p class="muted">Мало калорий и углеводов, много белка.</p>
+			</div>
 		</div>
 		<details>
 			<summary class="label">КБЖУ на порцию</summary>

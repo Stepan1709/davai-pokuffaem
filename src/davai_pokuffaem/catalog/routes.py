@@ -50,6 +50,7 @@ def _read(request: Request) -> search.Query:
         cuisine=_code(text("cuisine")),
         dish_type=_code(text("dish_type")),
         difficulty=_code(text("difficulty")),
+        sporty=get("sporty") == "1",
         max_minutes=_number(text("max_minutes", 6)),
         ranges={
             f"{key}_{edge}": _number(text(f"{key}_{edge}", 6))

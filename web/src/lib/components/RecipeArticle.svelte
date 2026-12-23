@@ -19,7 +19,7 @@
 		{#if menu}<div class="card-corner">{@render menu()}</div>{/if}
 		<div>
 			<h1>{r.title}</h1>
-			{#if r.sporty}<p><span class="chip">Спортивный</span> мало калорий и углеводов, много белка.</p>{/if}
+			{#if r.sporty}<p><a class="chip chip-link" href="/catalog?sporty=1" title="Другие спортивные рецепты">Спортивный</a> мало калорий и углеводов, много белка.</p>{/if}
 			<div class="tags">
 				{#each r.tags as tag (tag.link)}<a class="chip chip-link" href={tag.link} title="Похожие рецепты в каталоге">{tag.label}</a>{/each}
 			</div>
