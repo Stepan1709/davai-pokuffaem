@@ -1841,6 +1841,10 @@ form[aria-busy='true'] button[type='submit'] {
 	grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
 	gap: 0.75rem;
 }
+/* An invisible mark near the end of the feed: reaching it loads the next posts. */
+.feed-mark {
+	height: 1px;
+}
 .feed-more,
 .feed-end {
 	margin: 1.5rem 0;

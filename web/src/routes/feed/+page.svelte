@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { when } from '#lib/format.js';
 	import LikeButton from '#lib/components/LikeButton.svelte';
@@ -9,7 +9,7 @@
 
 	let { data } = $props();
 
-	// Further pages are added below the first one; a new sort or a reload starts over.
+	// Further pages are added below the first one; another sort starts over.
 	let extra = $state<FeedItem[]>([]);
 	let cursor = $state('');
 	let loading = $state(false);
@@ -21,6 +21,7 @@
 	const items = $derived([...data.feed.items, ...extra]);
 
 	async function more() {
+		if (loading || !cursor) return;
 		loading = true;
 		failed = false;
 		try {
@@ -35,6 +36,33 @@
 			loading = false;
 		}
 	}
+
+	// The next posts are fetched while the reader is still about two screens from the end,
+	// so that scrolling never stops at a button. A mark is made anew for each page: a new mark
+	// is checked at once, so a short page that leaves it in view asks for the next one too.
+	function nearEnd(node: HTMLElement) {
+		const looking = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((entry) => entry.isIntersecting)) void more();
+			},
+			{ rootMargin: '0px 0px 200% 0px' }
+		);
+		looking.observe(node);
+		return () => looking.disconnect();
+	}
+
+	// Back from a post, the feed is as long as it was, so the place in it is found again.
+	// The browser puts the page back before those posts are drawn, while it is still short,
+	// so the place is kept here as well and set again once they are on the page.
+	export const snapshot = {
+		capture: () => ({ extra: $state.snapshot(extra), cursor, y: scrollY }),
+		restore: async (value: { extra: FeedItem[]; cursor: string; y: number }) => {
+			extra = value.extra;
+			cursor = value.cursor;
+			await tick();
+			scrollTo({ top: value.y, behavior: 'instant' });
+		}
+	};
 
 	// What stayed on screen for a moment counts as seen; it is sent in small batches.
 	let pending = new Set<string>();
@@ -140,10 +168,15 @@
 			{/each}
 		</div>
 		{#if cursor}
-			<div class="feed-more">
-				<button class="btn btn-secondary" type="button" onclick={more} disabled={loading}>{loading ? 'Загружаем…' : 'Показать ещё'}</button>
-				{#if failed}<p class="field-error">Не удалось загрузить. Попробуйте ещё раз.</p>{/if}
-			</div>
+			{#if failed}
+				<div class="feed-more">
+					<p class="field-error">Не удалось загрузить продолжение.</p>
+					<button class="btn btn-secondary" type="button" onclick={more} disabled={loading}>Попробовать ещё раз</button>
+				</div>
+			{:else}
+				{#key cursor}<div class="feed-mark" aria-hidden="true" {@attach nearEnd}></div>{/key}
+				{#if loading}<p class="muted feed-end" role="status">Загружаем…</p>{/if}
+			{/if}
 		{:else}
 			<p class="muted feed-end">Это всё на сейчас.</p>
 		{/if}
