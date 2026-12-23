@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Avatar from '#lib/components/Avatar.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import LikeButton from '#lib/components/LikeButton.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import MoreMenu from '#lib/components/MoreMenu.svelte';
@@ -57,17 +58,17 @@
 				<div class="row" style="margin-top: 1rem">
 					<a class="btn" href="/cook/{data.slug}?servings={r.servings}">Готовить по шагам</a>
 					{#if data.talk}<LikeButton kind="recipe" target={data.slug} likes={data.talk.talk.likes} liked={data.talk.talk.liked} {signedIn} refresh />{/if}
-					<button class="btn btn-secondary" type="button" onclick={share}>{copied ? 'Ссылка скопирована' : 'Поделиться'}</button>
-					{#if data.confirmed}<a class="btn btn-secondary" href="/posts/new?recipe={data.slug}">Написать о рецепте</a>{/if}
+					<!-- Pictures in place of words; the words are in the hint and for screen readers. -->
 					{#if !signedIn}
-						<a class="btn btn-secondary" href="/auth/login?next=/recipe/{data.slug}/">Войдите, чтобы добавить в избранное</a>
+						<a class="icon-btn" href="/auth/login?next=/recipe/{data.slug}/" aria-label="Войдите, чтобы добавить в избранное" data-tip="Войдите, чтобы добавить в избранное"><Icon name="bookmark" /></a>
 					{:else if data.kept}
-						<form method="post" action="?/drop"><input type="hidden" name="back" value="recipe" /><button class="btn btn-secondary" type="submit">Убрать из избранного</button></form>
+						<form method="post" action="?/drop"><input type="hidden" name="back" value="recipe" /><button class="icon-btn on" type="submit" aria-label="Убрать из избранного" data-tip="Убрать из избранного"><Icon name="bookmarked" /></button></form>
 					{:else if data.confirmed}
-						<form method="post" action="?/keep"><button class="btn btn-secondary" type="submit">В избранное</button></form>
-					{:else}
-						<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное.</span>
+						<form method="post" action="?/keep"><button class="icon-btn" type="submit" aria-label="В избранное" data-tip="В избранное"><Icon name="bookmark" /></button></form>
 					{/if}
+					<button class={["icon-btn", copied && "tip-shown"]} type="button" onclick={share} aria-label="Поделиться ссылкой" data-tip={copied ? 'Ссылка скопирована' : 'Поделиться ссылкой'}><Icon name={copied ? 'done' : 'share'} /></button>
+					{#if data.confirmed}<a class="icon-btn" href="/posts/new?recipe={data.slug}" aria-label="Написать пост о рецепте" data-tip="Написать пост о рецепте"><Icon name="pen" /></a>{/if}
+					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное.</span>{/if}
 				</div>
 			{#if form?.error && !form?.talk}<Notice>{form.error}</Notice>{/if}
 		{/snippet}

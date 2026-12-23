@@ -142,6 +142,25 @@ def test_ingredients_and_steps_come_before_the_description(
     assert recipe["lines"] and recipe["steps"] and recipe["description"] == "Простой суп."
 
 
+def test_each_tag_of_a_recipe_leads_to_the_catalog_with_its_filter(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    _, page = publish(client, database)
+
+    tags = client.get(page).json()["recipe"]["tags"]
+
+    assert [tag["label"] for tag in tags] == ["обед", "русская кухня", "легко"]
+    assert [tag["link"] for tag in tags] == [
+        "/catalog?dish_type=lunch",
+        "/catalog?cuisine=russian",
+        "/catalog?difficulty=easy",
+    ]
+    for tag in tags:
+        cards = client.get(tag["link"]).json()["found"]["cards"]
+        assert [card["title"] for card in cards] == ["Суп"]
+
+
 def test_quantity_in_a_spoon_is_converted_with_density(
     client: TestClient, database: Database
 ) -> None:

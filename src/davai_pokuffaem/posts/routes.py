@@ -1,9 +1,10 @@
 """Pages of posts: one post, the form of a new one, its editing and removal, reports."""
 
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
 
@@ -32,7 +33,7 @@ PRIVATE = {"Cache-Control": "private, no-store"}
 def _draft(form: FormData) -> service.Draft:
     return service.Draft(
         text=str(form.get("text", "")),
-        recipe=str(form.get("recipe", "")),
+        recipes=[str(value) for value in form.getlist("recipe") if str(value).strip()],
         comments_enabled="comments_enabled" in form,
     )
 
@@ -46,26 +47,37 @@ async def _form_page(
     post_id: int | None = None,
     status_code: int = 200,
 ) -> Response:
-    slug = draft.recipe.strip().strip("/").rpartition("/")[2]
-    recipe = None
-    if slug:
+    # The blocks of the chosen recipes that are there to show, in the order chosen.
+    recipes = []
+    for slug in service.slugs_of(draft)[: service.MAX_RECIPES]:
         found = await service.recipe_by_slug(db, slug, user.id)
         if found is not None:
             blocks = await service.attached(db, request.app.state.storage, {found.id}, user.id)
-            recipe = blocks.get(found.id)
+            if found.id in blocks:
+                recipes.append(blocks[found.id])
     context: dict[str, object] = {
         "values": draft,
         "errors": errors,
-        "recipe": recipe,
+        "recipes": recipes,
+        "max_recipes": service.MAX_RECIPES,
         "post_id": post_id,
         "max_photos": service.MAX_PHOTOS,
     }
     return await render(request, "posts/form.html", context, status_code, PRIVATE)
 
 
+@router.get("/posts/recipes")
+async def find_recipes(request: Request, db: Db, user: Confirmed, q: str = "") -> Response:
+    """Recipes to attach to a post, found by title, for the window of the post form."""
+    found = await service.find_recipes(db, request.app.state.storage, q, user.id)
+    recipes = [asdict(item.recipe) | {"author": item.author} for item in found]
+    return JSONResponse({"recipes": recipes}, headers=PRIVATE)
+
+
 @router.get("/posts/new")
 async def new_page(request: Request, db: Db, user: Confirmed, recipe: str = "") -> Response:
-    return await _form_page(request, db, user, service.Draft(recipe=recipe), {})
+    draft = service.Draft(recipes=[recipe] if recipe else [])
+    return await _form_page(request, db, user, draft, {})
 
 
 @router.post("/posts", dependencies=[Depends(verify_csrf)])
@@ -126,11 +138,10 @@ async def page(request: Request, db: Db, viewer: Viewer, post_id: int) -> Respon
 @router.get("/p/{post_id}/edit")
 async def edit_page(request: Request, db: Db, user: Confirmed, post_id: int) -> Response:
     post = await _own(db, post_id, user)
-    slug = None
-    if post.recipe_id:
-        blocks = await service.attached(db, request.app.state.storage, {post.recipe_id}, user.id)
-        slug = blocks[post.recipe_id].slug if post.recipe_id in blocks else None
-    draft = service.Draft(post.text, slug or "", post.comments_enabled)
+    chosen = (await service.recipes_of(db, [post.id])).get(post.id, [])
+    blocks = await service.attached(db, request.app.state.storage, set(chosen), user.id)
+    slugs = [blocks[i].slug for i in chosen if i in blocks]
+    draft = service.Draft(post.text, slugs, post.comments_enabled)
     return await _form_page(request, db, user, draft, {}, post.id)
 
 

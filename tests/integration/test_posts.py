@@ -71,8 +71,9 @@ def test_a_link_to_a_recipe_becomes_its_block_and_tells_the_author(
 
     shown = client.get(f"/p/{created}").json()["post"]
     assert shown["text"] == "Готовлю по — вкусно!"
-    assert shown["recipe"]["title"] == "Рисовая каша"
-    assert shown["recipe"]["slug"] == address.split("/")[2]
+    [block] = shown["recipes"]
+    assert block["title"] == "Рисовая каша"
+    assert block["slug"] == address.split("/")[2]
     assert notices(database, "cook")[-1:] == ["recipe_in_post"]
     [told] = database.fetch("SELECT text FROM notification WHERE kind = 'recipe_in_post'")
     assert told["text"].endswith("пишет о вашем рецепте «Рисовая каша».")
@@ -88,8 +89,8 @@ def test_writing_about_a_recipe_by_its_button(client: TestClient, database: Data
     form = client.get("/posts/new", params={"recipe": slug}).json()
     created = post_id(write(client, "", recipe=slug))
 
-    assert form["recipe"]["title"] == "Рисовая каша"
-    assert client.get(f"/p/{created}").json()["post"]["recipe"]["slug"] == slug
+    assert [r["title"] for r in form["recipes"]] == ["Рисовая каша"]
+    assert [r["slug"] for r in client.get(f"/p/{created}").json()["post"]["recipes"]] == [slug]
 
 
 def test_a_recipe_the_writer_may_not_see_cannot_be_attached(
@@ -225,3 +226,76 @@ def test_one_cannot_report_oneself(client: TestClient, database: Database) -> No
     assert report(client, "/u/anna/report").status_code == 403
     assert client.get("/u/anna").json()["can_report"] is False
     assert client.get("/u/boris").json()["can_report"] is True
+
+
+def test_a_recipe_for_a_post_is_found_by_its_title_among_those_one_may_see(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Запечённая курица", lines(("Курица", "300")))
+    make(client, database, "Курица с рисом", lines(("Курица", "200"), ("Рис", "100")))
+    make(client, database, "Тайная курица", lines(("Курица", "300")))
+    database.fetch("UPDATE recipe SET like_count = 5 WHERE slug LIKE 'kuritsa-s-risom%'")
+    database.fetch(
+        "UPDATE recipe SET visibility = 'followers' WHERE id = (SELECT recipe_id FROM"
+        " recipe_revision WHERE title = 'Тайная курица' LIMIT 1)"
+    )
+    logout(client)
+    sign_up(client, database, "anna@example.com")
+
+    def found(q: str) -> list[str]:
+        return [r["title"] for r in client.get("/posts/recipes", params={"q": q}).json()["recipes"]]
+
+    # The most liked first; a recipe only for followers is not offered to anyone else.
+    assert found("КУРИЦ") == ["Курица с рисом", "Запечённая курица"]
+    assert found("запеченная") == ["Запечённая курица"]
+    assert found("") == []
+    [one] = client.get("/posts/recipes", params={"q": "рис"}).json()["recipes"]
+    assert one["slug"].startswith("kuritsa-s-risom") and one["author"] == "cook"
+    # A link or the address of a recipe finds it too, whatever its title.
+    assert found(one["slug"]) == ["Курица с рисом"]
+    assert found(f"https://kuf.example/recipe/{one['slug']}/") == ["Курица с рисом"]
+
+
+def test_a_post_holds_up_to_three_recipes_in_the_order_chosen(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    slugs = [
+        make(client, database, title, lines(("Рис", "100"))).split("/")[2]
+        for title in ("Завтрак", "Обед", "Ужин", "Перекус")
+    ]
+    logout(client)
+    sign_up(client, database, "anna@example.com")
+
+    def recipes(created: int) -> list[str]:
+        return [r["title"] for r in client.get(f"/p/{created}").json()["post"]["recipes"]]
+
+    # A day of meals: the order is the author's, a recipe named twice counts once.
+    created = post_id(
+        write(client, "Мой день", recipe=[slugs[2], slugs[0], f"/recipe/{slugs[2]}/", slugs[1]])  # type: ignore[arg-type]
+    )
+    assert recipes(created) == ["Ужин", "Завтрак", "Обед"]
+    # The author of all three hears of them once.
+    [told] = database.fetch("SELECT text FROM notification WHERE kind = 'recipe_in_post'")
+    assert told["text"].endswith("пишет о ваших рецептах «Ужин», «Завтрак» и «Обед».")
+
+    four = write(client, "Много", recipe=slugs)  # type: ignore[arg-type]
+    assert four.status_code == 422 and "recipe" in four.json()["errors"]
+
+    # A link in the text joins the chosen ones, within the same three.
+    linked = post_id(
+        write(client, f"Сравниваю https://kuf.example/recipe/{slugs[3]}/", recipe=slugs[0])
+    )
+    assert recipes(linked) == ["Завтрак", "Перекус"]
+
+    # Editing keeps the order given; only a newly attached recipe tells its author.
+    database.fetch("UPDATE notification SET read_at = now()")
+    before = notices(database, "cook").count("recipe_in_post")
+    post(client, f"/p/{created}/edit", text="Мой день", recipe=[slugs[1], slugs[3]])  # type: ignore[arg-type]
+    assert recipes(created) == ["Обед", "Перекус"]
+    assert notices(database, "cook").count("recipe_in_post") == before + 1
+    told = database.fetch("SELECT text FROM notification WHERE read_at IS NULL")
+    assert [t["text"].rsplit("пишет", 1)[1] for t in told] == [" о вашем рецепте «Перекус»."]
+    form = client.get(f"/p/{created}/edit").json()
+    assert form["values"]["recipes"] == [slugs[1], slugs[3]]

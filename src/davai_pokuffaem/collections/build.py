@@ -14,7 +14,8 @@ from davai_pokuffaem.people.visibility import visible_sql
 from davai_pokuffaem.recipes.models import Recipe
 
 DAILY = "daily"
-SLOTS = {"breakfast": "Завтрак", "lunch": "Обед", "dinner": "Ужин"}
+# A snack is salads, starters and the like: a light fourth dish of the day.
+SLOTS = {"breakfast": "Завтрак", "lunch": "Обед", "dinner": "Ужин", "snack": "Перекус"}
 DAYS_AHEAD = 7
 NO_REPEAT_DAYS = 30
 

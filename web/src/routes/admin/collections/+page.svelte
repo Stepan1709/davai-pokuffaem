@@ -29,7 +29,7 @@
 					{#each Object.entries(data.slots) as [code, name] (code)}
 						<div class="field">
 							<label for={code}>{name} (для подборки дня)</label>
-							<input id={code} name={code} list="recipes" value={String(draft[code as 'breakfast' | 'lunch' | 'dinner'] ?? '')} />
+							<input id={code} name={code} list="recipes" value={String(draft[code as 'breakfast' | 'lunch' | 'dinner' | 'snack'] ?? '')} />
 						</div>
 					{/each}
 				</div>

@@ -54,14 +54,18 @@
 			{/each}
 		</div>
 	{/if}
-	{#if post.recipe}
-		<a class="recipe-block" href="/recipe/{post.recipe.slug}/">
-			{#if post.recipe.photo}<img src={post.recipe.photo} alt="" loading="lazy" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
-			<span>
-				<strong>{post.recipe.title}</strong>
-				{#if post.recipe.description}<span class="muted">{post.recipe.description}</span>{/if}
-			</span>
-		</a>
+	{#if post.recipes.length}
+		<div class="recipe-blocks">
+			{#each post.recipes as recipe (recipe.slug)}
+				<a class="recipe-block" href="/recipe/{recipe.slug}/">
+					{#if recipe.photo}<img src={recipe.photo} alt="" loading="lazy" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
+					<span>
+						<strong>{recipe.title}</strong>
+						{#if recipe.description}<span class="muted">{recipe.description}</span>{/if}
+					</span>
+				</a>
+			{/each}
+		</div>
 	{/if}
 	{#if link}
 		<div class="post-counts">

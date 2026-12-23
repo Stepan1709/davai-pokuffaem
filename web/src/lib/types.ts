@@ -65,7 +65,8 @@ export interface Post {
 	created_at: string;
 	edited: boolean;
 	photos: string[];
-	recipe: { slug: string; title: string; description: string; photo: string | null } | null;
+	// Up to three, in the order the author chose.
+	recipes: { slug: string; title: string; description: string; photo: string | null }[];
 	comments_enabled: boolean;
 	own: boolean;
 	likes: number;
@@ -134,6 +135,8 @@ export interface RecipePage {
 	cuisine: string;
 	dish_type: string;
 	difficulty: string;
+	/** The words about the dish, each opening the catalog filtered by it. */
+	tags: { label: string; link: string }[];
 	servings: number;
 	active_minutes: number | null;
 	total_minutes: number | null;

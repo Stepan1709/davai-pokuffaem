@@ -2,11 +2,12 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis
 
 from davai_pokuffaem.core.storage import MemoryStorage
 
 from .conftest import Database
-from .forms import csrf_token, logout
+from .forms import csrf_token, logout, register
 from .test_catalog import make, shelf
 from .test_external import start, state_of
 from .test_ingredients import sign_up
@@ -254,3 +255,21 @@ def test_before_a_search_people_suggests_authors_one_does_not_follow_yet(
     database.fetch("DELETE FROM follow")
     database.fetch("UPDATE \"user\" SET hidden = true WHERE email = 'cook@example.com'")
     assert suggested() == []
+
+
+def test_a_new_account_gets_one_of_the_default_pictures_at_random(
+    client: TestClient, database: Database, redis: Redis
+) -> None:
+    for number in range(12):
+        redis.flushdb()  # the limit on sign-ups from one address
+        register(client, f"new{number}@example.com")
+        logout(client)
+
+    pictures = [
+        row["default_avatar"]
+        for row in database.fetch("SELECT default_avatar FROM \"user\" WHERE email LIKE 'new%'")
+    ]
+    assert len(pictures) == 12
+    assert all(1 <= picture <= 16 for picture in pictures)
+    # Twelve accounts with the same picture out of sixteen would happen about once in 10^13.
+    assert len(set(pictures)) > 1

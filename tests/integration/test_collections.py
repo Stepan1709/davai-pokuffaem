@@ -18,7 +18,7 @@ from .test_substitutions import lines
 
 pytestmark = pytest.mark.integration
 
-SLOTS = ("breakfast", "lunch", "dinner")
+SLOTS = ("breakfast", "lunch", "dinner", "snack")
 
 
 def seed(database: Database, slot: str, count: int, prefix: str = "") -> None:
@@ -75,7 +75,7 @@ def plan(client: TestClient, **data: str):  # type: ignore[no-untyped-def]
     return client.post("/admin/collections", data=data, follow_redirects=False)
 
 
-def three_slots(database: Database, count: int = 3) -> None:
+def every_slot(database: Database, count: int = 3) -> None:
     for slot in SLOTS:
         seed(database, slot, count)
 
@@ -83,7 +83,7 @@ def three_slots(database: Database, count: int = 3) -> None:
 def test_a_week_is_assembled_by_slots_and_a_second_run_adds_nothing(
     client: TestClient, database: Database
 ) -> None:
-    three_slots(database)
+    every_slot(database)
 
     assemble(database)
     first = daily(database)
@@ -91,14 +91,14 @@ def test_a_week_is_assembled_by_slots_and_a_second_run_adds_nothing(
 
     today = build.today()
     assert {day for day, _ in first} == {today + timedelta(days=n) for n in range(7)}
-    assert len(first) == 21
+    assert len(first) == 28
     assert all(slug.startswith(slot) for (_, slot), slug in first.items())
     assert daily(database) == first
     assert len(database.fetch("SELECT 1 FROM collection")) == 7
 
 
 def test_the_worker_assembles_the_collections(client: TestClient, database: Database) -> None:
-    three_slots(database)
+    every_slot(database)
 
     async def schedule() -> None:
         engine = create_async_engine(database.settings.database_url.get_secret_value())
@@ -113,7 +113,7 @@ def test_the_worker_assembles_the_collections(client: TestClient, database: Data
     assert len(database.fetch("SELECT 1 FROM job WHERE kind = 'collections'")) == 1
     database.run_jobs()
 
-    assert len(daily(database)) == 21
+    assert len(daily(database)) == 28
 
 
 def test_a_dish_does_not_repeat_within_thirty_days_while_there_are_enough(
@@ -141,13 +141,18 @@ def test_with_too_few_recipes_they_repeat_instead_of_leaving_the_slot_empty(
 
 
 def test_editor_plans_a_date_and_assembly_keeps_it(client: TestClient, database: Database) -> None:
-    three_slots(database)
+    every_slot(database)
     editor(client, database)
     tomorrow = build.today() + timedelta(days=1)
     assemble(database)
 
     response = plan(
-        client, kind="daily", day=tomorrow.isoformat(), breakfast="breakfast-2", lunch="lunch-3"
+        client,
+        kind="daily",
+        day=tomorrow.isoformat(),
+        breakfast="breakfast-2",
+        lunch="lunch-3",
+        snack="snack-1",
     )
     assert response.status_code == 303, response.text
     assemble(database)
@@ -155,6 +160,7 @@ def test_editor_plans_a_date_and_assembly_keeps_it(client: TestClient, database:
     chosen = daily(database)
     assert chosen[tomorrow, "breakfast"] == "breakfast-2"
     assert chosen[tomorrow, "lunch"] == "lunch-3"
+    assert chosen[tomorrow, "snack"] == "snack-1"
     assert (tomorrow, "dinner") not in chosen
     [row] = database.fetch(f"SELECT id FROM collection WHERE day = '{tomorrow}'")
     preview = client.get(f"/admin/collections/{row['id']}/preview")
@@ -163,7 +169,7 @@ def test_editor_plans_a_date_and_assembly_keeps_it(client: TestClient, database:
 
 
 def test_unknown_recipe_or_date_is_refused(client: TestClient, database: Database) -> None:
-    three_slots(database)
+    every_slot(database)
     editor(client, database)
 
     assert plan(client, kind="daily", day="soon", lunch="lunch-1").status_code == 422
@@ -183,7 +189,7 @@ def test_only_editors_and_administrators_manage_collections(
 def test_home_shows_today_and_the_week_shows_what_comes(
     client: TestClient, database: Database
 ) -> None:
-    three_slots(database, 10)
+    every_slot(database, 10)
     assemble(database)
     chosen = daily(database)
     today = build.today()
@@ -192,7 +198,7 @@ def test_home_shows_today_and_the_week_shows_what_comes(
     week = client.get("/collections/week")
 
     assert shown(home) == [chosen[today, slot] for slot in SLOTS]
-    assert len(shown(week)) == 21
+    assert len(shown(week)) == 28
     assert chosen[today + timedelta(days=1), "lunch"] in shown(week)
 
 
@@ -322,7 +328,7 @@ def test_the_leap_day_is_kept_on_the_last_day_of_february() -> None:
 
 
 def test_guest_home_is_cached_and_an_edit_resets_it(client: TestClient, database: Database) -> None:
-    three_slots(database)
+    every_slot(database)
     assemble(database)
     client.get("/api/home")
 

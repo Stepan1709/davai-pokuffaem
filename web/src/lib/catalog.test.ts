@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { active, address, folding } from './catalog.js';
+import { active, address, folding, joined, moreAddress } from './catalog.js';
 
 describe('catalog address', () => {
 	it('keeps only the filled fields', () => {
@@ -19,12 +19,16 @@ describe('catalog address', () => {
 
 describe('active filters', () => {
 	const none = {
-		cuisine: '', dish_type: '', difficulty: '', diet: '', without: '', max_minutes: null,
+		cuisine: '', dish_type: '', difficulty: '', sporty: false, diet: '', without: '', max_minutes: null,
 		ranges: { kcal_min: null, kcal_max: null }, have: '', exclude: ''
 	};
 
 	it('counts nothing for an empty search', () => {
 		expect(active(none)).toBe(0);
+	});
+
+	it('counts the sporty filter', () => {
+		expect(active({ ...none, sporty: true })).toBe(1);
 	});
 
 	it('counts every filter that is set', () => {
@@ -38,5 +42,18 @@ describe('folded filters', () => {
 		expect(folding('open')).toBe('open');
 		expect(folding(undefined)).toBeNull();
 		expect(folding('anything')).toBeNull();
+	});
+});
+
+describe('show more', () => {
+	const card = (slug: string) => ({ slug });
+	it('adds the next cards after those already shown', () => {
+		expect(joined([card('a'), card('b')], [card('c')]).map((c) => c.slug)).toEqual(['a', 'b', 'c']);
+	});
+	it('does not show twice a recipe that moved to the next page meanwhile', () => {
+		expect(joined([card('a'), card('b')], [card('b'), card('c')]).map((c) => c.slug)).toEqual(['a', 'b', 'c']);
+	});
+	it('asks the site for the next cards with the same filters', () => {
+		expect(moreAddress('/catalog?q=%D1%81%D1%83%D0%BF&page=2')).toBe('/catalog/more?q=%D1%81%D1%83%D0%BF&page=2');
 	});
 });

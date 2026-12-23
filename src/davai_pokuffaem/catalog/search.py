@@ -40,6 +40,8 @@ class Query:
     cuisine: str = ""
     dish_type: str = ""
     difficulty: str = ""
+    # Only dishes with little energy and carbohydrate and much protein, as the settings say.
+    sporty: bool = False
     max_minutes: int | None = None
     ranges: dict[str, int | None] = field(default_factory=dict)
     exclude: str = ""
@@ -182,6 +184,8 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         conditions.append(f"rs.dish_type_id = (SELECT id FROM dish_type WHERE code = {code})")
     if query.difficulty:
         conditions.append(f"rs.difficulty = {bind('difficulty', query.difficulty)}")
+    if query.sporty:
+        conditions.append("rs.revision_id IN (SELECT id FROM recipe_revision WHERE sporty)")
     if query.max_minutes is not None:
         conditions.append(f"rs.total_minutes <= {bind('max_minutes', query.max_minutes)}")
     for key in ("kcal", "protein", "fat", "carbs"):

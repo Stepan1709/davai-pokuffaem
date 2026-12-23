@@ -1,5 +1,6 @@
 """Accounts, their sign-in identities and recorded consents."""
 
+import secrets
 from datetime import datetime
 
 from sqlalchemy import (
@@ -14,6 +15,14 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 
 from davai_pokuffaem.core.db import Base
+
+# The drawn pictures a person may have instead of an uploaded one.
+DEFAULT_AVATARS = 16
+
+
+def any_avatar() -> int:
+    """One of the drawn pictures at random, so that new people do not all look alike."""
+    return secrets.randbelow(DEFAULT_AVATARS) + 1
 
 
 class User(Base):
@@ -36,7 +45,9 @@ class User(Base):
     bio: Mapped[str | None] = mapped_column(String(300))
     # An uploaded picture, or one of the drawn ones (1-16) when there is none.
     avatar_key: Mapped[str | None] = mapped_column(String(32))
-    default_avatar: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+    default_avatar: Mapped[int] = mapped_column(
+        SmallInteger, default=any_avatar, server_default="1"
+    )
     # A closed profile shows its posts and lists to approved followers only.
     closed: Mapped[bool] = mapped_column(server_default=false())
     # Hidden after reports: only the nickname is shown until a moderator decides.

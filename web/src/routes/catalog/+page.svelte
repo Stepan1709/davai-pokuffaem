@@ -2,13 +2,46 @@
 	import { onMount, tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { navigating, page } from '$app/state';
+	import Check from '#lib/components/Check.svelte';
 	import Field from '#lib/components/Field.svelte';
 	import ProductPicker from '#lib/components/ProductPicker.svelte';
 	import { add, parse, remove, type Lists, type Which } from '#lib/products.js';
 	import { num } from '#lib/format.js';
-	import { FOLD_COOKIE, active, address } from '#lib/catalog.js';
+	import { FOLD_COOKIE, active, address, joined, moreAddress } from '#lib/catalog.js';
+	import type { Card } from '#lib/types.js';
 
 	let { data } = $props();
+
+	// «Показать ещё» adds the next cards under those shown. They belong to one search: another
+	// search starts from its first cards again. A way back to the page brings them back.
+	let more = $state<{ search: string; cards: Card[]; next: string } | null>(null);
+	const mine = $derived(more !== null && more.search === page.url.search ? more : null);
+	const cards = $derived(mine ? joined(data.found.cards, mine.cards) : data.found.cards);
+	const nextUrl = $derived(mine ? mine.next : data.next_url);
+	let adding = $state(false);
+	async function showMore(event: MouseEvent) {
+		event.preventDefault();
+		if (adding) return;
+		adding = true;
+		const search = page.url.search;
+		try {
+			const reply = await fetch(moreAddress(nextUrl));
+			if (!reply.ok) throw new Error(String(reply.status));
+			const next: { cards: Card[]; next_url: string } = await reply.json();
+			if (search === page.url.search) {
+				more = { search, cards: [...(mine?.cards ?? []), ...next.cards], next: next.next_url };
+			}
+		} catch {
+			// The link still leads to the next page the old way.
+			location.assign(nextUrl);
+		} finally {
+			adding = false;
+		}
+	}
+	export const snapshot = {
+		capture: () => $state.snapshot(more),
+		restore: (value: typeof more) => (more = value)
+	};
 	const q = $derived(data.query);
 	const choices = (map: Record<string, string>, any: string): [string, string][] => [['', any], ...Object.entries(map)];
 	const range = (key: string) => q.ranges[key] ?? '';
@@ -64,7 +97,8 @@
 		if (field.name && field.type !== 'hidden') search(400);
 	}
 	function chose(event: Event) {
-		if ((event.target as HTMLElement).tagName === 'SELECT') search(0);
+		const field = event.target as HTMLInputElement;
+		if (field.tagName === 'SELECT' || field.type === 'checkbox') search(0);
 	}
 
 	// The filters fold away to leave room for the results; the choice is remembered.
@@ -111,6 +145,10 @@
 			<Field label="Тип питания" name="diet" as="select" value={q.diet} options={choices(data.diets, 'любой')} />
 			<Field label="Есть вариант" name="without" as="select" value={q.without} options={choices(data.kinds, 'любой')} />
 			<Field label="Готовить не дольше, минут" name="max_minutes" inputmode="numeric" value={q.max_minutes ?? ''} />
+			<div class="sporty-filter">
+				<Check name="sporty" value="1" checked={q.sporty}>Спортивные рецепты</Check>
+				<p class="muted">Мало калорий и углеводов, много белка.</p>
+			</div>
 		</div>
 		<details>
 			<summary class="label">КБЖУ на порцию</summary>
@@ -146,9 +184,9 @@
 		</p>
 	{/if}
 
-	<p class="muted catalog-status" role="status" aria-live="polite">{busy ? 'Ищем…' : `Найдено: ${data.found.cards.length}${data.next_url ? '+' : ''}`}</p>
+	<p class="muted catalog-status" role="status" aria-live="polite">{busy ? 'Ищем…' : `Найдено: ${cards.length}${nextUrl ? '+' : ''}`}</p>
 	<div class={['grid', 'catalog-results', { loading: busy }]} style="margin-top: 0.75rem">
-		{#each data.found.cards as card (card.slug)}
+		{#each cards as card (card.slug)}
 			<a class="dish" href="/recipe/{card.slug}/">
 				<h3>{card.title}</h3>
 				<div class="meta">
@@ -166,5 +204,9 @@
 			<p class="muted">Ничего не нашлось.</p>
 		{/each}
 	</div>
-	{#if data.next_url}<p style="margin-top: 1.5rem"><a class="btn btn-secondary" href={data.next_url}>Показать ещё</a></p>{/if}
+	{#if nextUrl}
+		<p style="margin-top: 1.5rem">
+			<a class="btn btn-secondary" href={nextUrl} onclick={showMore} aria-busy={adding}>{adding ? 'Загружаем…' : 'Показать ещё'}</a>
+		</p>
+	{/if}
 </main>
