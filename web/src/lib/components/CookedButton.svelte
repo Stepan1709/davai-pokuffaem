@@ -2,6 +2,7 @@
 	/**
 	 * «Я приготовил»: at a press the button fills, its tick is drawn and small sparks fly out.
 	 * Then it waits: the same dish counts once in twelve hours. CookedNote says until when.
+	 * Pointed at again with a mouse, it offers to take the mark back.
 	 */
 	import { invalidateAll } from '$app/navigation';
 	import { tellCooked } from '#lib/cooked.js';
@@ -21,25 +22,30 @@
 	} = $props();
 
 	const SPARKS = 10;
-	let busy = $state(false);
+	/** What is on its way to the server: shown at once, put back if the server says no. */
+	let sending = $state<'mark' | 'undo' | null>(null);
 	let failed = $state(false);
 	let party = $state(false);
-	const done = $derived(busy || !!cooked?.recent);
+	/** The mouse came to a button already marked: not right after the press, when it is still there. */
+	let pointed = $state(false);
+	const done = $derived(sending ? sending === 'mark' : !!cooked?.recent);
+	const undoing = $derived(pointed && done && !sending && !!cooked?.undo);
 
 	async function press() {
-		if (done) return;
-		// Shown at once; put back if the server says no.
-		busy = true;
+		if (sending || (done && !undoing)) return;
+		const on = !done;
+		sending = on ? 'mark' : 'undo';
+		pointed = false;
 		failed = false;
-		party = true;
+		party = on;
 		try {
-			await tellCooked(slug, true);
+			await tellCooked(slug, on);
 			await invalidateAll();
 		} catch {
 			failed = true;
 			party = false;
 		} finally {
-			busy = false;
+			sending = null;
 		}
 	}
 </script>
@@ -53,9 +59,24 @@
 {:else if done || confirmed}
 	<span class="cooked-wrap">
 		<!-- Not "disabled": the focus must stay on it after a press from the keyboard. -->
-		<button type="button" class={['btn btn-secondary cooked-btn', done && 'on', party && 'party']} aria-disabled={done} onclick={press}>
-			{@render tick()}
-			{done ? 'Приготовлено!' : 'Я приготовил'}
+		<button
+			type="button"
+			class={['btn btn-secondary cooked-btn', done && 'on', undoing && 'undoing', party && 'party']}
+			aria-disabled={done && !undoing}
+			onclick={press}
+			onpointerenter={(event) => (pointed = done && event.pointerType === 'mouse')}
+			onpointerleave={() => (pointed = false)}
+		>
+			{#if undoing}
+				<svg class="cooked-tick" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 7l10 10M17 7L7 17" /></svg>
+			{:else}
+				{@render tick()}
+			{/if}
+			<!-- The longer words keep their place, so that the button does not shrink under the mouse. -->
+			<span class="cooked-words">
+				{#if undoing}<span class="cooked-keep" aria-hidden="true">Приготовлено!</span>{/if}
+				<span>{undoing ? 'Отменить' : done ? 'Приготовлено!' : 'Я приготовил'}</span>
+			</span>
 		</button>
 		{#if party}
 			<span class="cooked-sparks" aria-hidden="true" onanimationend={() => (party = false)}>

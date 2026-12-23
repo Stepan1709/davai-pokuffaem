@@ -1868,7 +1868,22 @@ form[aria-busy='true'] button[type='submit'] {
 	color: var(--surface);
 	cursor: default;
 }
-.cooked-tick path {
+.cooked-btn.undoing,
+.cooked-btn.undoing:hover {
+	background: var(--danger);
+	color: var(--surface);
+	cursor: pointer;
+}
+.cooked-words {
+	display: grid;
+}
+.cooked-words > * {
+	grid-area: 1 / 1;
+}
+.cooked-keep {
+	visibility: hidden;
+}
+.cooked-tick path[pathLength] {
 	stroke-dasharray: 1;
 }
 .cooked-btn.party {
