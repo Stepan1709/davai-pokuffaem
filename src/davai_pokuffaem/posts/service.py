@@ -4,8 +4,9 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import notifications
@@ -189,6 +190,55 @@ async def may_see(db: AsyncSession, post: Post, author: User, viewer_id: int | N
     if post.hidden or author.hidden:
         return False
     return await follows.may_see_closed(db, author, viewer_id)
+
+
+FOUND_LIMIT = 15
+
+
+@dataclass(frozen=True)
+class Found:
+    """A recipe offered to attach to a post: its block and whose it is."""
+
+    recipe: Attached
+    author: str
+
+
+def _plain(column: ColumnElement[str] | InstrumentedAttribute[str]) -> ColumnElement[str]:
+    """Lower case with ё read as е, so that «запеченная» finds «Запечённая»."""
+    return func.replace(func.lower(column), "ё", "е")
+
+
+async def find_recipes(
+    db: AsyncSession, storage: Storage, query: str, viewer_id: int
+) -> list[Found]:
+    """Published recipes the viewer may see whose title holds the query, most liked first."""
+    query = " ".join(query.split())[:100]
+    if not query:
+        return []
+    # A link or an address names one recipe: the same as in the field of the form.
+    slug = query.strip("/").rpartition("/")[2]
+    if re.fullmatch(r"[a-z0-9-]+", slug) and (by_slug := await recipe_by_slug(db, slug, viewer_id)):
+        author = await db.scalar(select(User.handle).where(User.id == by_slug.author_id))
+        block = (await attached(db, storage, {by_slug.id}, viewer_id)).get(by_slug.id)
+        if block is not None and author is not None:
+            return [Found(block, author)]
+    escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    rows = await db.execute(
+        select(Recipe.id, User.handle)
+        .join(RecipeRevision, RecipeRevision.id == Recipe.published_revision_id)
+        .join(User, User.id == Recipe.author_id)
+        .where(
+            Recipe.hidden.is_(False),
+            Recipe.slug.is_not(None),
+            _plain(RecipeRevision.title).like("%" + escaped.lower().replace("ё", "е") + "%"),
+            text(visibility.visible_sql("recipe", ":viewer")).bindparams(viewer=viewer_id),
+        )
+        .order_by(Recipe.like_count.desc(), Recipe.view_count.desc(), Recipe.id.desc())
+        .limit(FOUND_LIMIT)
+    )
+    authors = {recipe_id: handle for recipe_id, handle in rows}
+    blocks = await attached(db, storage, set(authors), viewer_id)
+    return [Found(blocks[i], authors[i]) for i in authors if i in blocks]
 
 
 async def attached(

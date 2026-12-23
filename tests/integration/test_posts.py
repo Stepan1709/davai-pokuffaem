@@ -225,3 +225,32 @@ def test_one_cannot_report_oneself(client: TestClient, database: Database) -> No
     assert report(client, "/u/anna/report").status_code == 403
     assert client.get("/u/anna").json()["can_report"] is False
     assert client.get("/u/boris").json()["can_report"] is True
+
+
+def test_a_recipe_for_a_post_is_found_by_its_title_among_those_one_may_see(
+    client: TestClient, database: Database
+) -> None:
+    shelf(client, database)
+    make(client, database, "Запечённая курица", lines(("Курица", "300")))
+    make(client, database, "Курица с рисом", lines(("Курица", "200"), ("Рис", "100")))
+    make(client, database, "Тайная курица", lines(("Курица", "300")))
+    database.fetch("UPDATE recipe SET like_count = 5 WHERE slug LIKE 'kuritsa-s-risom%'")
+    database.fetch(
+        "UPDATE recipe SET visibility = 'followers' WHERE id = (SELECT recipe_id FROM"
+        " recipe_revision WHERE title = 'Тайная курица' LIMIT 1)"
+    )
+    logout(client)
+    sign_up(client, database, "anna@example.com")
+
+    def found(q: str) -> list[str]:
+        return [r["title"] for r in client.get("/posts/recipes", params={"q": q}).json()["recipes"]]
+
+    # The most liked first; a recipe only for followers is not offered to anyone else.
+    assert found("КУРИЦ") == ["Курица с рисом", "Запечённая курица"]
+    assert found("запеченная") == ["Запечённая курица"]
+    assert found("") == []
+    [one] = client.get("/posts/recipes", params={"q": "рис"}).json()["recipes"]
+    assert one["slug"].startswith("kuritsa-s-risom") and one["author"] == "cook"
+    # A link or the address of a recipe finds it too, whatever its title.
+    assert found(one["slug"]) == ["Курица с рисом"]
+    assert found(f"https://kuf.example/recipe/{one['slug']}/") == ["Курица с рисом"]

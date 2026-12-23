@@ -1865,6 +1865,46 @@ form[aria-busy='true'] button[type='submit'] {
 	background: var(--surface);
 	color: inherit;
 }
+/* The window that attaches a recipe to a post: a search and a list to choose from. */
+.picker-dialog {
+	width: min(36rem, calc(100vw - 2rem));
+}
+.picker-results {
+	/* In the column of the window a scrolled box would shrink to nothing. */
+	flex: none;
+	max-height: min(24rem, 55vh);
+	overflow-y: auto;
+}
+.found-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+.found-item {
+	width: 100%;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+.found-item img,
+.found-item .recipe-block-empty {
+	width: 4rem;
+	height: 4rem;
+}
+.found-item:hover,
+.found-item:focus-visible {
+	border-color: var(--accent);
+}
+.found-item .muted {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	max-width: 24rem;
+}
 .report-dialog::backdrop {
 	background: rgb(0 0 0 / 0.45);
 }

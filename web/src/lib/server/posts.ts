@@ -6,3 +6,6 @@ export type PostForm = {
 	post_id: number | null;
 	max_photos: number;
 };
+
+/** A recipe offered in the window that attaches one to a post. */
+export type FoundRecipe = { slug: string; title: string; description: string; photo: string | null; author: string };

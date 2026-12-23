@@ -1,9 +1,10 @@
 """Pages of posts: one post, the form of a new one, its editing and removal, reports."""
 
+from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import FormData, UploadFile
 
@@ -61,6 +62,14 @@ async def _form_page(
         "max_photos": service.MAX_PHOTOS,
     }
     return await render(request, "posts/form.html", context, status_code, PRIVATE)
+
+
+@router.get("/posts/recipes")
+async def find_recipes(request: Request, db: Db, user: Confirmed, q: str = "") -> Response:
+    """Recipes to attach to a post, found by title, for the window of the post form."""
+    found = await service.find_recipes(db, request.app.state.storage, q, user.id)
+    recipes = [asdict(item.recipe) | {"author": item.author} for item in found]
+    return JSONResponse({"recipes": recipes}, headers=PRIVATE)
 
 
 @router.get("/posts/new")
