@@ -1,5 +1,9 @@
 # Давай покуфаем
 
+[![CI](https://github.com/Stepan1709/davai-pokuffaem/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Stepan1709/davai-pokuffaem/actions/workflows/ci.yml)
+[![Site](https://github.com/Stepan1709/davai-pokuffaem/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/Stepan1709/davai-pokuffaem/actions/workflows/web.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FStepan1709%2Fdavai-pokuffaem%2Fbadges%2Fcoverage.json)](https://github.com/Stepan1709/davai-pokuffaem/actions/workflows/ci.yml)
+
 Сайт с рецептами: ежедневные подборки и предупреждения о блюдах, которые вам не подходят.
 Проект в разработке: пока есть каркас приложения, регистрация, вход и выход, подтверждение почты
 и восстановление пароля, настройки сайта и роли в админке, справочник продуктов.
@@ -218,9 +222,15 @@ uv run ruff format --check . && uv run ruff check . && uv run mypy src
 
 Только быстрые тесты без внешних сервисов: `uv run pytest -m "not integration"`.
 
+Покрытие: `uv run pytest --cov`. В CI общий процент не должен опускаться ниже 90.
+
+Полный набор можно разбить на части и запустить одновременно: у процессов с разными `TEST_PART` (от 1 до 4) свои тестовые базы, например `TEST_PART=1 uv run pytest tests/integration/test_recipes.py`.
+
+Проверки в GitHub Actions разделены: правка сайта (`web/`) запускает только `web.yml`, правка остального кода — только `ci.yml`.
+
 Настройки читаются из переменных окружения, пример в `.env.example`.
 
-Сайт (`web/`, нужен Node.js 24): `npm run dev` (адрес Python-сервиса в `API_URL`), `npm run check`, `npx vitest run`. В compose он идёт в режиме разработки с автоперезагрузкой. Для боевой сборки есть этап `prod` в `web/Dockerfile`; там обязательно задать `ORIGIN` (публичный адрес сайта), иначе формы будут отклоняться как чужие.
+Сайт (`web/`, нужен Node.js 24): `npm run dev` (адрес Python-сервиса в `API_URL`), `npm run check`, `npm test`. В compose он идёт в режиме разработки с автоперезагрузкой. Для боевой сборки есть этап `prod` в `web/Dockerfile`; там обязательно задать `ORIGIN` (публичный адрес сайта), иначе формы будут отклоняться как чужие.
 
 ## Архитектура
 

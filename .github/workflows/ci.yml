@@ -1,12 +1,13 @@
 name: CI
 
+# The site in web/ has its own checks in web.yml: a change there does not run these.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ["**.md", "LICENSE"]
+    paths-ignore: ["**.md", "LICENSE", "web/**", ".github/workflows/web.yml", ".github/dependabot.yml"]
   push:
     branches: [main]
-    paths-ignore: ["**.md", "LICENSE"]
+    paths-ignore: ["**.md", "LICENSE", "web/**", ".github/workflows/web.yml", ".github/dependabot.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -21,6 +22,8 @@ jobs:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      coverage: ${{ steps.coverage.outputs.total }}
     services:
       db:
         image: postgres:18-alpine
@@ -45,4 +48,25 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy src
-      - run: uv run pytest
+      - run: uv run pytest --cov --cov-report= --cov-fail-under=90
+      - name: Coverage summary
+        id: coverage
+        run: |
+          uv run coverage report --skip-covered --sort=cover --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          echo "total=$(uv run coverage report --format=total)" >> "$GITHUB_OUTPUT"
+
+  # The number for the README badge lives in a branch of its own, away from the code.
+  # Apart from the tests, because only this job may write to the repository.
+  badge:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update the coverage badge
+        env:
+          TOTAL: ${{ needs.check.outputs.coverage }}
+        run: bash .github/coverage-badge.sh "$TOTAL"
