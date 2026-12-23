@@ -5,14 +5,13 @@ from dataclasses import dataclass
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.people import avatars, handles
 from davai_pokuffaem.people.models import ACTIVE, PENDING, Follow
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.recipes.models import Recipe
 
-DEFAULT_AVATARS = 16
 NAME_LIMIT = 50
 BIO_LIMIT = 300
 SEARCH_LIMIT = 30

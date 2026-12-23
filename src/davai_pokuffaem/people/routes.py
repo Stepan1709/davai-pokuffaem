@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
-from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
@@ -170,7 +170,7 @@ async def _settings_page(
         "values": values,
         "errors": errors,
         "face": service.face(user, request.app.state.avatars),
-        "pictures": service.DEFAULT_AVATARS,
+        "pictures": DEFAULT_AVATARS,
         "saved": "saved" in request.query_params,
     }
     return await render(request, "settings.html", context, status_code, PRIVATE)
