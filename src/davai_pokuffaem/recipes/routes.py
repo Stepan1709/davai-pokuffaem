@@ -38,6 +38,7 @@ from davai_pokuffaem.recipes import (
 )
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
 from davai_pokuffaem.recipes.slug import PATTERN
+from davai_pokuffaem.shopping import service as shopping
 from davai_pokuffaem.web.pages import render
 
 CREATIONS = Rule("recipe-user", site_settings.RECIPES_PER_USER, window_seconds=60 * 60)
@@ -381,6 +382,7 @@ async def recipe_page(
     context["confirmed"] = viewer.email_confirmed_at is not None
     context["kept"] = await favorites.is_kept(db, viewer.id, slug)
     context["cooked"] = await cooked.state(db, viewer.id, found.recipe_id)
+    context["shopping"] = await shopping.servings_of(db, viewer.id, found.recipe_id)
     context["can_report"] = (
         viewer.email_confirmed_at is not None
         and await moderation_reports.author_of(db, found.recipe_id) != viewer.id

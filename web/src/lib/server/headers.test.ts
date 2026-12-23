@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { secure } from './headers.js';
+import { secure, TOKEN_PAGE } from './headers.js';
 
 describe('headers of every page', () => {
 	it('forbids frames and guessing of types', () => {
@@ -9,8 +9,8 @@ describe('headers of every page', () => {
 		expect(headers.get('x-content-type-options')).toBe('nosniff');
 	});
 	it('keeps the stricter rule of a page with a token', () => {
-		const headers = new Headers({ 'referrer-policy': 'no-referrer' });
+		const headers = new Headers(TOKEN_PAGE);
 		secure(headers);
-		expect(headers.get('referrer-policy')).toBe('no-referrer');
+		expect(headers.get('referrer-policy')).toBe('strict-origin');
 	});
 });

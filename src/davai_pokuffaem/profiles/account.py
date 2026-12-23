@@ -20,6 +20,7 @@ from davai_pokuffaem.recipes.models import (
     RecipeRevision,
     RecipeStep,
 )
+from davai_pokuffaem.shopping import service as shopping
 
 
 def _when(value: datetime | None) -> str | None:
@@ -129,6 +130,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "posts": posts,
         "favorites": await favorites.slugs(db, user.id),
         "cooked": await cooked.exported(db, user.id),
+        "shopping": await shopping.exported(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}
             for text, created in await db.execute(

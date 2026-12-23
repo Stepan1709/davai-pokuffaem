@@ -2,10 +2,11 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { createApi } from '#lib/server/api.js';
 import { localPath } from '#lib/server/page.js';
+import { TOKEN_PAGE } from '#lib/server/headers.js';
 
 /** The person comes back from another service: the API decides, we pass the result on. */
 export const load: PageServerLoad = async (event) => {
-	event.setHeaders({ 'referrer-policy': 'no-referrer' });
+	event.setHeaders(TOKEN_PAGE);
 	const reply = await createApi(event).get<{ message?: string }>(
 		`/auth/external/${encodeURIComponent(event.params.provider)}/callback${event.url.search}`
 	);
