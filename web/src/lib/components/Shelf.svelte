@@ -24,7 +24,7 @@
 		{#if view.kind === 'birthday'}<span class="chip">подборка ко дню рождения</span>{/if}
 	</div>
 	{#if view.dishes.length}
-		<div class="grid">
+		<div class={['grid', { 'day-grid': view.kind === 'daily' }]}>
 			{#each view.dishes as dish (dish.recipe_id)}<Dish {dish} {slots} />{/each}
 		</div>
 	{:else}

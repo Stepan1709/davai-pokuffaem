@@ -231,6 +231,7 @@ class Draft:
     breakfast: str = ""
     lunch: str = ""
     dinner: str = ""
+    snack: str = ""
     # For the others, one recipe per line.
     recipes: str = ""
     id: int | None = None

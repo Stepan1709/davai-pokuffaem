@@ -39,7 +39,7 @@ class CollectionItem(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     collection_id: Mapped[int] = mapped_column(ForeignKey("collection.id", ondelete="CASCADE"))
-    # breakfast, lunch, dinner; empty outside the set of a day
+    # breakfast, lunch, dinner, snack; empty outside the set of a day
     slot: Mapped[str] = mapped_column(String(16), server_default="")
     position: Mapped[int]
     recipe_id: Mapped[int] = mapped_column(ForeignKey("recipe.id", ondelete="CASCADE"), index=True)
