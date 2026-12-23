@@ -39,3 +39,14 @@ export const FOLD_COOKIE = 'catalog_filters';
 export function folding(value: string | undefined): 'open' | 'closed' | null {
 	return value === 'open' || value === 'closed' ? value : null;
 }
+
+/** The cards shown so far and the next ones; a recipe that moved to the next page is shown once. */
+export function joined<T extends { slug: string }>(shown: T[], next: T[]): T[] {
+	const seen = new Set(shown.map((card) => card.slug));
+	return [...shown, ...next.filter((card) => !seen.has(card.slug))];
+}
+
+/** Where the page asks for the next cards of the catalog address it was given. */
+export function moreAddress(next: string): string {
+	return '/catalog/more' + next.slice(next.indexOf('?'));
+}
