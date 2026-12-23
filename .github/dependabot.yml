@@ -11,6 +11,11 @@ updates:
       python:
         patterns: ["*"]
         update-types: [minor, patch]
+    # A new major version is taken by hand, once the packages around it support it.
+    # Security fixes come regardless of this.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: npm
     directory: /web
     schedule:
@@ -22,6 +27,11 @@ updates:
       site:
         patterns: ["*"]
         update-types: [minor, patch]
+    # A new major version is taken by hand, once the packages around it support it.
+    # Security fixes come regardless of this.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
