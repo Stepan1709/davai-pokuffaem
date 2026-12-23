@@ -135,6 +135,8 @@ export interface RecipePage {
 	cuisine: string;
 	dish_type: string;
 	difficulty: string;
+	/** The words about the dish, each opening the catalog filtered by it. */
+	tags: { label: string; link: string }[];
 	servings: number;
 	active_minutes: number | null;
 	total_minutes: number | null;

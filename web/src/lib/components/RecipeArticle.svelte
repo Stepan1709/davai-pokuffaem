@@ -21,9 +21,7 @@
 			<h1>{r.title}</h1>
 			{#if r.sporty}<p><span class="chip">Спортивный</span> мало калорий и углеводов, много белка.</p>{/if}
 			<div class="tags">
-				{#if r.dish_type}<span class="chip">{r.dish_type}</span>{/if}
-				{#if r.cuisine}<span class="chip">{r.cuisine} кухня</span>{/if}
-				{#if r.difficulty}<span class="chip">{r.difficulty}</span>{/if}
+				{#each r.tags as tag (tag.link)}<a class="chip chip-link" href={tag.link} title="Похожие рецепты в каталоге">{tag.label}</a>{/each}
 			</div>
 			<div class="meta">
 				{#if r.active_minutes}<span>активно {r.active_minutes} мин</span>{/if}

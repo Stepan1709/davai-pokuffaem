@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -62,6 +63,29 @@ class VariantView:
 
 
 @dataclass
+class Tag:
+    """A word about the dish that opens the catalog filtered by it."""
+
+    label: str
+    link: str
+
+
+def _tags(
+    dish_type: tuple[str, str], cuisine: tuple[str, str], difficulty: tuple[str, str]
+) -> list[Tag]:
+    """Each pair is (code, name); a tag the recipe does not have is left out."""
+    tags = []
+    for key, (code, name), label in (
+        ("dish_type", dish_type, dish_type[1]),
+        ("cuisine", cuisine, f"{cuisine[1]} кухня"),
+        ("difficulty", difficulty, difficulty[1]),
+    ):
+        if code and name:
+            tags.append(Tag(label, "/catalog?" + urlencode({key: code})))
+    return tags
+
+
+@dataclass
 class Page:
     recipe_id: int
     revision_id: int
@@ -86,6 +110,7 @@ class Page:
     missing: tuple[str, ...]
     markup: str
     sporty: bool
+    tags: list[Tag]
     variants: list[VariantView]
 
 
@@ -323,5 +348,13 @@ async def build(
         missing=stored.missing,
         markup=_markup(revision, plain, stored, cuisine, dish_type, [p.large for p in gallery]),
         sporty=revision.sporty,
+        tags=_tags(
+            (options.code_of("dish_type", revision.dish_type_id), dish_type),
+            (options.code_of("cuisine", revision.cuisine_id), cuisine),
+            (
+                revision.difficulty or "",
+                service.DIFFICULTIES.get(revision.difficulty or "", ""),
+            ),
+        ),
         variants=await _variants(db, revision, names),
     )
