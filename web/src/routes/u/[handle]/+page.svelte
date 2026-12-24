@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Avatar from '#lib/components/Avatar.svelte';
 	import CookingStats from '#lib/components/CookingStats.svelte';
+	import Medal from '#lib/components/Medal.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 
 	import Notice from '#lib/components/Notice.svelte';
@@ -63,6 +64,14 @@
 		</div>
 	</section>
 
+	{#if data.badges.length}
+		<section class="card" aria-labelledby="badges-title">
+			<h2 id="badges-title">Награды</h2>
+			<ul class="badges">
+				{#each data.badges as item (item.id)}<li><a href="/challenges/{item.id}"><Medal badge={item.badge} size={60} /><span>{item.title}</span></a></li>{/each}
+			</ul>
+		</section>
+	{/if}
 	{#if data.cooking && (data.cooking.dishes || data.own)}<CookingStats cooking={data.cooking} own={data.own} />{/if}
 
 	<div class="row profile-section-head">

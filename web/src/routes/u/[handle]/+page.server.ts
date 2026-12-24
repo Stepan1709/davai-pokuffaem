@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Card, Cooking, Face, Post } from '#lib/types.js';
+import type { Badge, Card, Cooking, Face, Post } from '#lib/types.js';
 
 type Data = {
 	person: Face;
@@ -13,6 +13,8 @@ type Data = {
 	counts: { followers: number; following: number };
 	follow: 'none' | 'pending' | 'active';
 	open: boolean;
+	/** Seen by everyone, even in a closed profile. */
+	badges: Badge[];
 	hidden: boolean;
 	posts: Post[];
 	/** Nothing for those to whom the profile is closed. */

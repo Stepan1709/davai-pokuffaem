@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { energy, nutrient, perDay, soon, times } from './format.js';
+import { dishes, energy, nutrient, perDay, soon, times } from './format.js';
 
 describe('nutrition numbers', () => {
 	it('shows calories whole', () => {
@@ -30,5 +30,11 @@ describe('cooking', () => {
 	it('does not call a rare cook a zero', () => {
 		expect(perDay(1.5)).toBe('1,5');
 		expect(perDay(0)).toBe('меньше 0,1');
+	});
+});
+
+describe('words after a number', () => {
+	it('agree with it', () => {
+		expect([1, 2, 5, 11, 12, 21, 104].map(dishes)).toEqual(['1 блюдо', '2 блюда', '5 блюд', '11 блюд', '12 блюд', '21 блюдо', '104 блюда']);
 	});
 });

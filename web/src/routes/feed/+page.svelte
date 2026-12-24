@@ -3,6 +3,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import { when } from '#lib/format.js';
 	import LikeButton from '#lib/components/LikeButton.svelte';
+	import ChallengeCard from '#lib/components/ChallengeCard.svelte';
 	import PostCard from '#lib/components/PostCard.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 	import type { Feed, FeedItem } from '#lib/server/feed.js';
@@ -125,6 +126,10 @@
 			</nav>
 		{/if}
 	</div>
+
+	{#if data.challenges.length}
+		<div class="challenges">{#each data.challenges as challenge (challenge.id)}<ChallengeCard {challenge} />{/each}</div>
+	{/if}
 
 	{#if data.feed.mode === 'popular'}
 		<p class="muted">

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from davai_pokuffaem.accounts import models  # noqa: F401 - registers the tables
 from davai_pokuffaem.ai import ledger as ai_ledger  # noqa: F401
 from davai_pokuffaem.catalog import models as catalog_models  # noqa: F401
+from davai_pokuffaem.challenges import models as challenge_models  # noqa: F401
 from davai_pokuffaem.collections import models as collection_models  # noqa: F401
 
 # Importing the modules registers their tables.

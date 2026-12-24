@@ -314,6 +314,15 @@ main.container {
 		padding: 0.35rem;
 	}
 }
+/* Five sections do not fit in one line of the header on a tablet: they go into the menu. */
+@media (max-width: 1099px) {
+	.nav .nav-links {
+		display: none;
+	}
+	.sections-menu {
+		display: block;
+	}
+}
 @media (max-width: 360px) {
 	/* The apple alone stands for the name on the narrowest screens. */
 	.logo {
@@ -2331,4 +2340,167 @@ form[aria-busy='true'] button[type='submit'] {
 }
 .shopping-drop:hover {
 	color: var(--danger);
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+/* Challenges: the medal, how far one is, the first ones. */
+.medal {
+	flex: none;
+	filter: grayscale(1);
+	opacity: 0.55;
+}
+.medal.won {
+	filter: none;
+	opacity: 1;
+}
+.medal-ribbon {
+	fill: var(--danger);
+}
+.medal-rim {
+	fill: #e0a832;
+}
+.medal-face {
+	fill: #fff6dc;
+	stroke: #b9821f;
+	stroke-width: 2;
+}
+.challenges {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+	gap: 1rem;
+}
+.feed .challenges {
+	margin-bottom: 1.5rem;
+}
+.challenge {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	color: inherit;
+	text-decoration: none;
+}
+.challenge:hover {
+	border-color: var(--accent);
+}
+.challenge-words {
+	flex: 1;
+	min-width: 0;
+	display: grid;
+	gap: 0.3rem;
+}
+.challenge-words strong {
+	overflow-wrap: anywhere;
+}
+.challenge-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 1.5rem;
+}
+.challenge-head > .stack {
+	flex: 1 1 16rem;
+	min-width: 0;
+}
+.challenge-page p,
+.challenge-page h1,
+.challenge-how {
+	margin: 0;
+}
+.challenge-done {
+	color: var(--ok);
+	font-weight: 700;
+}
+.progress {
+	display: grid;
+	gap: 0.3rem;
+	font-size: 0.95rem;
+}
+.progress-line {
+	height: 0.6rem;
+	border-radius: 999px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 1px var(--border);
+	overflow: hidden;
+}
+.progress-line > span {
+	display: block;
+	height: 100%;
+	border-radius: 999px;
+	background: var(--ok);
+	transition: width 0.4s;
+}
+.leaders {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.leaders li {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+	padding: 0.5rem;
+	border-bottom: 1px dashed var(--border);
+}
+.leaders li:last-child {
+	border-bottom: 0;
+}
+.leaders li.me {
+	background: var(--accent-soft);
+	border-radius: 10px;
+}
+.leaders .person {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.leader-place {
+	min-width: 1.6rem;
+	text-align: right;
+	font-weight: 700;
+}
+.leader-dishes {
+	white-space: nowrap;
+}
+.badges {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 1rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.badges a {
+	display: grid;
+	justify-items: center;
+	gap: 0.4rem;
+	width: 7.5rem;
+	color: inherit;
+	font-size: 0.9rem;
+	text-align: center;
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+.badges a:hover {
+	color: var(--accent);
+}
+.boxes {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem 1.2rem;
+	margin: 0;
+	padding: 0.6rem 1rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+}
+.medals label {
+	display: grid;
+	justify-items: center;
+	gap: 0.3rem;
+	cursor: pointer;
 }
