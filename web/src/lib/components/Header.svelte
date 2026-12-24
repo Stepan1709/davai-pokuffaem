@@ -65,6 +65,7 @@
 				<a href="/feed">Лента</a>
 				<a href="/catalog">Каталог</a>
 				<a href="/collections">Подборки</a>
+				<a href="/challenges">Челленджи</a>
 				<a href="/people">Люди</a>
 			{/snippet}
 			<span class="nav-links">{@render links()}</span>

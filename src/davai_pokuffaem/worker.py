@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import emails
+from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.collections import jobs as collection_jobs
 from davai_pokuffaem.content import drafts
 from davai_pokuffaem.core import queue
@@ -23,6 +24,7 @@ IDLE_SECONDS = 1.0
 # Views gathered in Redis go to the database this often; the trend is recounted more rarely.
 VIEWS_SECONDS = 60.0
 TREND_SECONDS = 600.0
+CHALLENGES_SECONDS = 300.0
 
 logger = logging.getLogger("davai_pokuffaem.worker")
 
@@ -76,6 +78,7 @@ async def run(settings: Settings) -> None:
     popularity = Popularity(Redis.from_url(settings.redis_url.get_secret_value()), sessions)
     logger.info("worker started")
     scheduled = ""
+    challenges_at = -CHALLENGES_SECONDS
     while True:
         try:
             if scheduled != _period():
@@ -91,6 +94,13 @@ async def run(settings: Settings) -> None:
         except Exception as error:
             # Views wait in Redis until the next try.
             logger.error("popularity not updated: %s", type(error).__name__)
+        try:
+            if time.monotonic() - challenges_at >= CHALLENGES_SECONDS:
+                challenges_at = time.monotonic()
+                async with sessions() as db:
+                    await challenges.recount_all(db)
+        except Exception as error:
+            logger.error("challenges not counted: %s", type(error).__name__)
         if not busy:
             await asyncio.sleep(IDLE_SECONDS)
 

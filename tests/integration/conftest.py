@@ -126,7 +126,7 @@ def database(settings: Settings, alembic_config: Config) -> Database:
     database = Database(settings)
     database.fetch(
         'TRUNCATE "user", job, site_setting, audit_log, search_lexeme, collection, ai_call,'
-        " view_hour RESTART IDENTITY CASCADE"
+        " challenge, view_hour RESTART IDENTITY CASCADE"
     )
     # Rows the migration seeds stay; rows that tests added do not.
     database.fetch("DELETE FROM cuisine WHERE id > 16")

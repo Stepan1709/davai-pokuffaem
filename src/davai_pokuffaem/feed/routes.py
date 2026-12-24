@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import current_user
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import Session
@@ -37,6 +38,7 @@ async def feed(
     context: dict[str, object] = {
         "feed": found,
         "signed_in": viewer is not None,
+        "challenges": await challenges.current(db, viewer.id if viewer else None),
         "post_reasons": reports.reasons_for(reports.POST),
     }
     return await render(request, "feed.html", context, headers=PRIVATE)

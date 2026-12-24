@@ -10,6 +10,7 @@ from starlette.datastructures import FormData, UploadFile
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
@@ -98,6 +99,7 @@ async def create(request: Request, db: Db, user: Confirmed) -> Response:
     except StorageError:
         problem = {"photos": "Не удалось сохранить фото, попробуйте позже."}
         return await _form_page(request, db, user, draft, problem, None, 503)
+    await challenges.refresh(db, user.id)
     return RedirectResponse(f"/p/{post_id}", status.HTTP_303_SEE_OTHER)
 
 
@@ -157,6 +159,7 @@ async def edit(request: Request, db: Db, user: Confirmed, post_id: int) -> Respo
         await service.edit(db, user, post, draft)
     except service.PostError as error:
         return await _form_page(request, db, user, draft, error.errors, post_id, 422)
+    await challenges.refresh(db, user.id)
     return RedirectResponse(f"/p/{post_id}", status.HTTP_303_SEE_OTHER)
 
 
@@ -164,6 +167,7 @@ async def edit(request: Request, db: Db, user: Confirmed, post_id: int) -> Respo
 async def delete(request: Request, db: Db, user: Confirmed, post_id: int) -> Response:
     post = await _own(db, post_id, user)
     await service.remove(db, request.app.state.storage, post)
+    await challenges.refresh(db, user.id)
     return RedirectResponse(f"/u/{user.handle}", status.HTTP_303_SEE_OTHER)
 
 

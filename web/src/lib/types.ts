@@ -194,3 +194,29 @@ export interface Shopping {
 	/** No title: the recipe is no longer shown to this person. */
 	recipes: { slug: string; title: string | null; servings: number }[];
 }
+
+/** A challenge of the site as lists and its page show it. */
+export interface Challenge {
+	id: number;
+	title: string;
+	description: string;
+	badge: string;
+	/** One goal for everyone together. */
+	shared: boolean;
+	target: number;
+	starts: string;
+	ends: string;
+	/** Today included; nothing before the start and after the end. */
+	days_left: number | null;
+	total: number;
+	people: number;
+	mine: number;
+	done: boolean;
+}
+
+/** A badge won in a challenge. */
+export interface Badge {
+	id: number;
+	title: string;
+	badge: string;
+}

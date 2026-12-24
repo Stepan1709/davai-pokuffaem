@@ -55,3 +55,12 @@ export function soon(iso: string, now = new Date()): string {
 export function perDay(value: number): string {
 	return value < 0.1 ? 'меньше 0,1' : nutrient(value);
 }
+
+/** The word after a number: plural(5, 'блюдо', 'блюда', 'блюд') is «5 блюд». */
+export function plural(count: number, one: string, few: string, many: string): string {
+	const [last, tens] = [count % 10, count % 100];
+	const word = tens > 10 && tens < 20 ? many : last === 1 ? one : last > 1 && last < 5 ? few : many;
+	return `${whole.format(count)} ${word}`;
+}
+
+export const dishes = (count: number) => plural(count, 'блюдо', 'блюда', 'блюд');

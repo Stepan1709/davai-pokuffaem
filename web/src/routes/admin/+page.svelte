@@ -1,6 +1,6 @@
 <script lang="ts">
 	const groups: [string, [string, string][]][] = [
-		['Содержимое', [['/admin/moderation', 'Очередь модерации'], ['/admin/content', 'Наполнение: загрузка рецептов и отчёт'], ['/admin/collections', 'Подборки'], ['/admin/drafts', 'Черновик карточки от ИИ']]],
+		['Содержимое', [['/admin/moderation', 'Очередь модерации'], ['/admin/content', 'Наполнение: загрузка рецептов и отчёт'], ['/admin/collections', 'Подборки'], ['/admin/challenges', 'Челленджи'], ['/admin/drafts', 'Черновик карточки от ИИ']]],
 		['Справочники', [['/admin/ingredients', 'Продукты'], ['/admin/ingredients?pending=1', 'Продукты на проверку'], ['/admin/dictionaries', 'Кухни и типы блюд']]],
 		['Сайт', [['/admin/settings', 'Настройки сайта'], ['/admin/users', 'Роли'], ['/admin/feedback', 'Обратная связь'], ['/admin/audit', 'Журнал изменений']]]
 	];
