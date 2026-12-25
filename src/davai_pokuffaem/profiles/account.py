@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import identities
 from davai_pokuffaem.accounts.models import Consent, User
+from davai_pokuffaem.awards import service as awards
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.feedback.models import Feedback
@@ -133,6 +134,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "cooked": await cooked.exported(db, user.id),
         "shopping": await shopping.exported(db, user.id),
         "challenges": await challenges.exported(db, user.id),
+        "awards": await awards.exported(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}
             for text, created in await db.execute(

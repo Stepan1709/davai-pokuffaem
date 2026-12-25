@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from davai_pokuffaem.accounts import emails
+from davai_pokuffaem.awards import service as awards
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.collections import jobs as collection_jobs
 from davai_pokuffaem.content import drafts
@@ -99,8 +100,9 @@ async def run(settings: Settings) -> None:
                 challenges_at = time.monotonic()
                 async with sessions() as db:
                     await challenges.recount_all(db)
+                    await awards.give_all(db)
         except Exception as error:
-            logger.error("challenges not counted: %s", type(error).__name__)
+            logger.error("challenges and awards not counted: %s", type(error).__name__)
         if not busy:
             await asyncio.sleep(IDLE_SECONDS)
 

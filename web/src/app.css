@@ -2475,9 +2475,11 @@ form[aria-busy='true'] button[type='submit'] {
 	padding: 0;
 	list-style: none;
 }
+.badges li,
 .badges a {
 	display: grid;
 	justify-items: center;
+	align-content: start;
 	gap: 0.4rem;
 	width: 7.5rem;
 	color: inherit;
@@ -2503,4 +2505,64 @@ form[aria-busy='true'] button[type='submit'] {
 	justify-items: center;
 	gap: 0.3rem;
 	cursor: pointer;
+}
+/* Awards: the metal of the level and a sign of what it is for. */
+.level-1 {
+	--metal: #b87340;
+	--metal-dark: #7d4a22;
+}
+.level-2 {
+	--metal: #a3adb8;
+	--metal-dark: #5d6873;
+}
+.level-3 {
+	--metal: #e0a832;
+	--metal-dark: #8f6210;
+}
+.medal[class*='level-'] .medal-rim,
+.medal[class*='level-'] .medal-ribbon {
+	fill: var(--metal);
+}
+.medal[class*='level-'] .medal-face {
+	stroke: var(--metal-dark);
+}
+.medal-sign {
+	fill: none;
+	stroke: var(--metal-dark, #6a5846);
+	stroke-width: 1.7;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.medal-dot {
+	fill: var(--metal-dark);
+}
+.awards h2 {
+	margin-top: 0;
+}
+.award-progress {
+	margin-top: 1.2rem;
+}
+.award-progress summary {
+	cursor: pointer;
+	font-weight: 700;
+}
+.award-progress ul {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+	gap: 1.2rem 2rem;
+	margin: 1rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+.award-progress li {
+	display: flex;
+	align-items: center;
+	gap: 0.9rem;
+}
+.award-progress li > span {
+	flex: 1;
+	min-width: 0;
+}
+.award-progress li > span > .muted {
+	display: block;
 }

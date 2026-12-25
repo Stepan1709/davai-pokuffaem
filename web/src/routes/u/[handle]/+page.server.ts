@@ -1,6 +1,6 @@
 import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Badge, Card, Cooking, Face, Post } from '#lib/types.js';
+import type { Award, AwardProgress, Badge, Card, Cooking, Face, Post } from '#lib/types.js';
 
 type Data = {
 	person: Face;
@@ -15,6 +15,9 @@ type Data = {
 	open: boolean;
 	/** Seen by everyone, even in a closed profile. */
 	badges: Badge[];
+	awards: Award[];
+	/** For the owner of the page alone. */
+	progress: AwardProgress[];
 	hidden: boolean;
 	posts: Post[];
 	/** Nothing for those to whom the profile is closed. */

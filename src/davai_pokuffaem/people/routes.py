@@ -9,6 +9,7 @@ from starlette.datastructures import UploadFile
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
 from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
+from davai_pokuffaem.awards import service as awards
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core import site_settings
@@ -50,6 +51,8 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
     can_report = not person.hidden and await reports.may_report(
         db, viewer, reports.PROFILE, person.id, person.id
     )
+    # First: it gives what the owner has reached by now.
+    progress = await awards.progress(db, person.id) if viewer_id == person.id else []
     result = await search.run(
         db,
         search.Query(
@@ -69,6 +72,8 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         "counts": await follows.counts(db, person.id),
         "follow": await follows.status(db, viewer_id, person.id) if viewer_id else follows.NONE,
         "open": shown_to_viewer,
+        "awards": [] if person.hidden else await awards.earned(db, person.id),
+        "progress": progress,
         "badges": [] if person.hidden else await challenges.badges(db, person.id),
         "cooking": await cooked.cooking(db, person.id, viewer_id)
         if shown_to_viewer and not person.hidden
