@@ -86,6 +86,8 @@ class Recipe(Base):
     view_count: Mapped[int] = mapped_column(server_default="0")
     # How quickly it gains attention now; the worker recounts it.
     trend_score: Mapped[float] = mapped_column(server_default="0")
+    # What it is popular over: "hour", "day" or "week".
+    trend_label: Mapped[str | None] = mapped_column(String(4))
 
 
 class Favorite(Base):

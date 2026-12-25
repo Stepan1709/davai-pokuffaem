@@ -30,10 +30,17 @@ MAX_SEEN = 50
 
 @router.get("/feed")
 async def feed(
-    request: Request, db: Db, viewer: Viewer, sort: str = "new", cursor: str = ""
+    request: Request, db: Db, viewer: Viewer, tab: str = "all", sort: str = "new", cursor: str = ""
 ) -> Response:
     found = await service.page(
-        db, request.app.state.storage, request.app.state.avatars, viewer, sort, cursor
+        db,
+        request.app.state.storage,
+        request.app.state.avatars,
+        request.app.state.cache,
+        viewer,
+        tab,
+        sort,
+        cursor,
     )
     context: dict[str, object] = {
         "feed": found,
