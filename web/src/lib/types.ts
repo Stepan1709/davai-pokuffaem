@@ -220,3 +220,23 @@ export interface Badge {
 	title: string;
 	badge: string;
 }
+
+/** An award for what a person does on the site: 1 bronze, 2 silver, 3 gold. */
+export interface Award {
+	code: string;
+	title: string;
+	level: number;
+	level_name: string;
+}
+
+/** How far the owner of the page is in one award. */
+export interface AwardProgress {
+	code: string;
+	title: string;
+	what: string;
+	value: number;
+	/** 0: not won yet. */
+	level: number;
+	/** What the next level asks for; nothing after gold. */
+	next: number | null;
+}
