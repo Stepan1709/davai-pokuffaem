@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import notifications
 from davai_pokuffaem.core.db import get_db
-from davai_pokuffaem.core.sessions import create_session, load_session
+from davai_pokuffaem.core.sessions import create_session, load_session, renew_session
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.people import service as people
 
@@ -26,6 +26,8 @@ async def session(request: Request, db: Db) -> Response:
     if current is None:
         current = await create_session(request.app.state.redis, cookie)
     user = await db.get(User, current.user_id) if current.user_id is not None else None
+    if user is not None:
+        await renew_session(request.app.state.redis, cookie, current)
     body = {
         "csrf_token": current.csrf_token,
         "user": None
