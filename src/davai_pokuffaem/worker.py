@@ -26,7 +26,7 @@ from davai_pokuffaem.together import service as together
 IDLE_SECONDS = 1.0
 # Views gathered in Redis go to the database this often; the trend is recounted more rarely.
 VIEWS_SECONDS = 60.0
-TREND_SECONDS = 600.0
+TREND_SECONDS = 300.0
 CHALLENGES_SECONDS = 300.0
 
 logger = logging.getLogger("davai_pokuffaem.worker")

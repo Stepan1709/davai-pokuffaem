@@ -33,6 +33,8 @@ class Post(Base):
     view_count: Mapped[int] = mapped_column(server_default="0")
     # How quickly it gains attention now; the worker recounts it.
     trend_score: Mapped[float] = mapped_column(server_default="0")
+    # What it is popular over: "hour", "day" or "week".
+    trend_label: Mapped[str | None] = mapped_column(String(4))
     # Hidden after reports until a moderator decides.
     hidden: Mapped[bool] = mapped_column(server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

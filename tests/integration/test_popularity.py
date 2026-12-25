@@ -110,28 +110,98 @@ def test_a_recipe_one_may_not_see_gets_no_view(client: TestClient, database: Dat
     assert recipe(database)["view_count"] == 0
 
 
-def test_fresh_attention_raises_the_trend_and_old_fades(
+def trends(database: Database) -> dict[str, tuple[float, str | None]]:
+    """Text of a post -> its score and what it is popular over."""
+    rows = database.fetch("SELECT text, trend_score, trend_label FROM post")
+    return {r["text"]: (r["trend_score"], r["trend_label"]) for r in rows}
+
+
+def attention(database: Database, text: str, *views: tuple[int, int]) -> None:
+    """Views of a post: so many, so many hours ago."""
+    for count, hours in views:
+        database.fetch(
+            "INSERT INTO view_hour (target_type, target_id, hour, views)"
+            f" SELECT 'post', id, date_trunc('hour', now()) - interval '{hours} hours', {count}"
+            f" FROM post WHERE text = '{text}'"
+        )
+
+
+def three_posts(client: TestClient, database: Database) -> None:
+    sign_up(client, database, "anna@example.com")
+    for text in ("Старый", "Ровный", "Новый"):
+        post_id(write(client, text))
+    logout(client)
+    database.fetch("UPDATE post SET created_at = now() - interval '60 days' WHERE text <> 'Новый'")
+
+
+def test_what_grows_now_is_above_the_old_and_famous(client: TestClient, database: Database) -> None:
+    three_posts(client, database)
+    database.fetch("UPDATE post SET view_count = 90000, like_count = 5000 WHERE text = 'Старый'")
+    # The same few views every day against a post that takes off.
+    attention(database, "Ровный", *[(20, 24 * day + 3) for day in range(7)])
+    attention(database, "Новый", (4, 0), (12, 5))
+
+    worker(database, recount=True)
+
+    found = trends(database)
+    assert found["Старый"] == (0, None)
+    assert found["Новый"][0] > found["Ровный"][0] > 0
+
+
+def test_an_old_dish_may_become_popular_again(client: TestClient, database: Database) -> None:
+    three_posts(client, database)
+    attention(database, "Старый", (1, 100), (30, 1))
+    attention(database, "Ровный", *[(20, 24 * day + 3) for day in range(7)])
+
+    worker(database, recount=True)
+
+    found = trends(database)
+    assert found["Старый"][0] > found["Ровный"][0]
+
+
+def test_it_is_said_whether_it_is_the_hour_the_day_or_the_week(
+    client: TestClient, database: Database
+) -> None:
+    three_posts(client, database)
+    attention(database, "Новый", (12, 0))
+    attention(database, "Ровный", (25, 10))
+    attention(database, "Старый", (45, 90))
+
+    worker(database, recount=True)
+
+    assert {text: label for text, (_, label) in trends(database).items()} == {
+        "Новый": "hour", "Ровный": "day", "Старый": "week",
+    }  # fmt: skip
+    database.fetch("UPDATE view_hour SET hour = hour - interval '8 days'")
+    worker(database, recount=True)
+    assert set(trends(database).values()) == {(0, None)}
+    assert database.fetch("SELECT * FROM view_hour") == []
+
+
+def test_the_author_and_one_talkative_reader_do_not_make_a_trend(
     client: TestClient, database: Database
 ) -> None:
     slug = a_recipe(client, database)
-    sign_up(client, database, "anna@example.com")
-    seen(client, f"/views/recipe/{slug}")
+    login(client, "cook@example.com")
     post(client, f"/recipe/{slug}/like")
+    post(client, f"/recipe/{slug}/comments", text="Моё лучшее")
     worker(database, recount=True)
-    fresh = recipe(database)["trend_score"]
-
-    database.fetch("UPDATE recipe_like SET created_at = now() - interval '24 hours'")
-    database.fetch("UPDATE view_hour SET hour = now() - interval '24 hours'")
-    worker(database, recount=True)
-    faded = recipe(database)["trend_score"]
-    database.fetch("UPDATE recipe_like SET created_at = now() - interval '3 days'")
-    database.fetch("UPDATE view_hour SET hour = now() - interval '3 days'")
-    worker(database, recount=True)
-
-    assert fresh == pytest.approx(4.0, abs=0.1)
-    assert faded == pytest.approx(1.0, rel=0.01)
     assert recipe(database)["trend_score"] == 0
-    assert database.fetch("SELECT * FROM view_hour") == []
+    logout(client)
+
+    sign_up(client, database, "anna@example.com")
+    post(client, f"/recipe/{slug}/comments", text="Вкусно")
+    worker(database, recount=True)
+    once = recipe(database)["trend_score"]
+    for n in range(4):
+        post(client, f"/recipe/{slug}/comments", text=f"И ещё {n}")
+    worker(database, recount=True)
+    assert recipe(database)["trend_score"] == pytest.approx(once, rel=0.01) and once > 0
+
+    # To cook it says more than to like it.
+    post(client, f"/cooked/{slug}/add")
+    worker(database, recount=True)
+    assert recipe(database)["trend_score"] > 2 * once
 
 
 def test_the_catalog_sorts_by_views_and_by_likes(client: TestClient, database: Database) -> None:

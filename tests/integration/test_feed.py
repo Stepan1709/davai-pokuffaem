@@ -14,8 +14,8 @@ from .test_substitutions import lines
 pytestmark = pytest.mark.integration
 
 
-def feed(client: TestClient, **params: str) -> dict:  # type: ignore[type-arg]
-    reply = client.get("/feed", params=params)
+def feed(client: TestClient, tab: str = "follows", **params: str) -> dict:  # type: ignore[type-arg]
+    reply = client.get("/feed", params={"tab": tab, **params})
     assert reply.status_code == 200, reply.text
     return reply.json()["feed"]  # type: ignore[no-any-return]
 
@@ -50,7 +50,7 @@ def test_the_feed_holds_posts_and_recipes_of_followed_people_newest_first(
 
     found = feed(client)
 
-    assert found["mode"] == "follows"
+    assert found["follows"] is True
     assert keys(found)[:2] == [f"post:{second}", f"post:{first}"]
     recipe = found["items"][2]
     assert recipe["kind"] == "recipe" and recipe["recipe"]["slug"] == address.split("/")[2]
@@ -105,18 +105,60 @@ def test_the_feed_sorts_by_likes(client: TestClient, database: Database) -> None
     assert keys(feed(client, sort="liked")) == [f"post:{first}", f"post:{second}"]
 
 
-def test_without_follows_the_feed_shows_what_gains_attention_and_authors(
+def test_the_whole_feed_is_everything_one_may_see_newest_first(
     client: TestClient, database: Database
 ) -> None:
-    _quiet, loud = author(client, database, "anna", ["Тихий", "Громкий"])
-    database.fetch(f"UPDATE post SET trend_score = 5 WHERE id = {loud}")
+    shelf(client, database)
+    make(client, database, "Рисовая каша", lines(("Рис", "100")))
+    logout(client)
+    first, second = author(client, database, "anna", ["Первый", "Второй"])
+    [hidden] = author(client, database, "closed", ["Для своих"])
+    database.fetch("UPDATE \"user\" SET closed = true WHERE handle = 'closed'")
+    recipe = f"recipe:{database.fetch('SELECT id FROM recipe')[0]['id']}"
+    everyone = [f"post:{second}", f"post:{first}", recipe]
+
+    # It is what opens by itself, for guests too.
+    found = client.get("/feed").json()["feed"]
+    assert found["tab"] == "all" and keys(found) == everyone
+    sign_up(client, database, "reader@example.com")
+    post(client, "/feed/seen", items=f"post:{second}")
+    database.fetch("UPDATE feed_seen SET seen_at = now() - interval '1 hour'")
+    # Strictly by time: what was seen keeps its place, one's own is there as well.
+    own = post_id(write(client, "Мой"))
+    assert keys(feed(client, "all")) == [f"post:{own}", *everyone]
+
+    follow(client, "closed")
+    database.fetch("UPDATE follow SET status = 'active'")
+    assert keys(feed(client, "all")) == [f"post:{own}", f"post:{hidden}", *everyone]
+    database.fetch("UPDATE recipe SET visibility = 'followers'")
+    assert recipe not in keys(feed(client, "all"))
+
+
+def test_popular_now_goes_by_the_trend_and_says_since_when(
+    client: TestClient, database: Database
+) -> None:
+    quiet, loud, louder = author(client, database, "anna", ["Тихий", "Громкий", "Громче"])
+    database.fetch(f"UPDATE post SET like_count = 900, view_count = 9000 WHERE id = {quiet}")
+    database.fetch(f"UPDATE post SET trend_score = 5, trend_label = 'week' WHERE id = {loud}")
+    database.fetch(f"UPDATE post SET trend_score = 9, trend_label = 'hour' WHERE id = {louder}")
+    sign_up(client, database, "reader@example.com")
+
+    found = feed(client, "popular")
+
+    # Likes of long ago do not count: only what goes on now.
+    assert keys(found) == [f"post:{louder}", f"post:{loud}"]
+    assert "час" in found["items"][0]["reason"] and "недел" in found["items"][1]["reason"]
+
+
+def test_without_follows_their_tab_offers_authors(client: TestClient, database: Database) -> None:
+    author(client, database, "anna", ["Пост"])
     sign_up(client, database, "reader@example.com")
 
     found = feed(client)
 
-    assert found["mode"] == "popular"
-    assert keys(found) == [f"post:{loud}"]
+    assert found["items"] == [] and found["follows"] is False
     assert [face["handle"] for face in found["suggestions"]] == ["anna"]
+    assert feed(client, "nonsense")["tab"] == "all"
 
 
 def test_a_closed_profile_stays_out_of_the_popular_feed(
@@ -129,7 +171,7 @@ def test_a_closed_profile_stays_out_of_the_popular_feed(
     database.fetch("UPDATE post SET trend_score = 5")
     sign_up(client, database, "reader@example.com")
 
-    assert keys(feed(client)) == []
+    assert keys(feed(client, "popular")) == []
     assert only
 
 
@@ -147,7 +189,7 @@ def test_a_closed_profile_shows_in_the_feed_of_approved_followers_only(
     assert keys(feed(client)) == []
     database.fetch("UPDATE follow SET status = 'active'")
     found = feed(client)
-    assert found["mode"] == "follows" and keys(found) == [f"post:{only}"]
+    assert found["follows"] is True and keys(found) == [f"post:{only}"]
 
 
 def test_old_seen_marks_are_forgotten(client: TestClient, database: Database) -> None:

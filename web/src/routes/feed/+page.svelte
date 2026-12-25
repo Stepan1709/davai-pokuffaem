@@ -6,6 +6,7 @@
 	import ChallengeCard from '#lib/components/ChallengeCard.svelte';
 	import PostCard from '#lib/components/PostCard.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
+	import { unique } from '#lib/unique.js';
 	import type { Feed, FeedItem } from '#lib/server/feed.js';
 
 	let { data } = $props();
@@ -19,14 +20,15 @@
 		cursor = data.feed.next_cursor;
 		extra = [];
 	});
-	const items = $derived([...data.feed.items, ...extra]);
+	// After a reload the first page is new, and the ones loaded before it are put back: they overlap.
+	const items = $derived(unique([...data.feed.items, ...extra], (item) => item.kind + item.id));
 
 	async function more() {
 		if (loading || !cursor) return;
 		loading = true;
 		failed = false;
 		try {
-			const reply = await fetch(`/feed/more?sort=${encodeURIComponent(data.feed.sort)}&cursor=${encodeURIComponent(cursor)}`);
+			const reply = await fetch(`/feed/more?tab=${data.feed.tab}&sort=${encodeURIComponent(data.feed.sort)}&cursor=${encodeURIComponent(cursor)}`);
 			if (!reply.ok) throw new Error(String(reply.status));
 			const next: Feed = await reply.json();
 			extra = [...extra, ...next.items];
@@ -111,6 +113,18 @@
 		['popular', 'по просмотрам'],
 		['liked', 'по лайкам']
 	];
+	const TABS = [
+		['all', 'Вся лента'],
+		['for_you', 'Для вас'],
+		['popular', 'Популярное сейчас'],
+		['follows', 'Подписки']
+	];
+	const EMPTY = {
+		all: 'Пока здесь пусто.',
+		for_you: 'Вы уже знаете всё, что мы могли бы посоветовать. Загляните позже.',
+		popular: 'Сейчас ничего не набирает популярность.',
+		follows: 'Те, на кого вы подписаны, пока ничего не публиковали.'
+	};
 </script>
 
 <svelte:head><title>Лента — Давай покуфаем</title></svelte:head>
@@ -118,40 +132,47 @@
 <main class="container feed">
 	<div class="feed-head">
 		<h1>Лента</h1>
-		{#if data.feed.mode === 'follows'}
+		{#if data.feed.tab === 'follows' && data.feed.follows}
 			<nav class="feed-sorts" aria-label="Порядок">
 				{#each SORTS as [value, label] (value)}
-					<a href="?sort={value}" aria-current={data.feed.sort === value ? 'page' : undefined}>{label}</a>
+					<a href="?tab=follows&sort={value}" aria-current={data.feed.sort === value ? 'page' : undefined}>{label}</a>
 				{/each}
 			</nav>
 		{/if}
 	</div>
+	<nav class="feed-tabs" aria-label="Что показывать">
+		{#each TABS as [value, label] (value)}
+			{#if value !== 'follows' || data.signed_in}<a href={value === 'all' ? '/feed' : `/feed?tab=${value}`} aria-current={data.feed.tab === value ? 'page' : undefined}>{label}</a>{/if}
+		{/each}
+	</nav>
 
 	{#if data.challenges.length}
 		<div class="challenges">{#each data.challenges as challenge (challenge.id)}<ChallengeCard {challenge} />{/each}</div>
 	{/if}
 
-	{#if data.feed.mode === 'popular'}
-		<p class="muted">
-			{data.signed_in ? 'Вы ещё ни на кого не подписаны.' : 'Войдите, чтобы видеть посты тех, на кого вы подписаны.'}
-			Пока здесь то, что сейчас набирает популярность.
-		</p>
-		{#if data.feed.suggestions.length}
-			<section class="card suggestions">
-				<h2>Кого почитать</h2>
-				<ul>
-					{#each data.feed.suggestions as face (face.id)}
-						<li><a class="person" href="/u/{face.handle}"><Avatar {face} size={48} /><span><strong>{face.name}</strong><span class="muted">@{face.handle}</span></span></a></li>
-					{/each}
-				</ul>
-			</section>
-		{/if}
+	{#if data.feed.tab === 'for_you' && !data.signed_in}
+		<p class="muted"><a href="/auth/login?next=/feed?tab=for_you">Войдите</a>, и лента подстроится под ваш вкус. Пока здесь популярное и свежее.</p>
+	{:else if data.feed.tab === 'for_you' && data.feed.cold}
+		<p class="muted">Мы ещё не знаем ваш вкус, поэтому пока здесь популярное и свежее. Отмечайте «Я приготовил», ставьте лайки и добавляйте рецепты в избранное, и лента подстроится.</p>
+	{:else if data.feed.tab === 'follows' && !data.feed.follows}
+		<p class="muted">Вы ещё ни на кого не подписаны. Подпишитесь на авторов, и здесь будут их посты и рецепты.</p>
+	{/if}
+	{#if data.feed.suggestions.length && data.feed.tab !== 'all'}
+		<section class="card suggestions">
+			<h2>Кого почитать</h2>
+			<ul>
+				{#each data.feed.suggestions as face (face.id)}
+					<li><a class="person" href="/u/{face.handle}"><Avatar {face} size={48} /><span><strong>{face.name}</strong><span class="muted">@{face.handle}</span></span></a></li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 
 	{#if items.length}
 		<div class="stack feed-items">
 			{#each items as item (item.kind + item.id)}
 				<div {@attach watch} data-item="{item.kind}:{item.id}">
+					{#if item.reason}<p class="feed-reason">{item.reason}</p>{/if}
 					{#if item.post}
 						<PostCard post={item.post} signedIn={data.signed_in} reasons={data.post_reasons} />
 					{:else if item.recipe}
@@ -187,7 +208,7 @@
 		{/if}
 	{:else}
 		<p class="muted">
-			{data.feed.mode === 'follows' ? 'Те, на кого вы подписаны, пока ничего не публиковали.' : 'Пока здесь пусто.'}
+			{EMPTY[data.feed.tab]}
 			<a href="/people">Найти людей</a>
 		</p>
 	{/if}

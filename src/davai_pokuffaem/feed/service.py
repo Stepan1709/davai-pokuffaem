@@ -1,9 +1,10 @@
-"""The feed.
+"""The feed and its tabs.
 
-With follows it holds the posts and recipes of the people one follows; without them, what
-gains attention now, and authors worth following. What one has already seen goes after what
-is new, and "already" means before this scrolling started, so that the order stays put while
-one scrolls. Pages are cut by a cursor.
+"all": everything one may see, strictly the newest first. "for_you": see feed.taste.
+"popular": what gains attention now, see popularity.trend. "follows": the posts and recipes of
+the people one follows; what one has already seen goes after what is new there, and "already"
+means before this scrolling started, so that the order stays put while one scrolls. Pages are
+cut by a cursor.
 """
 
 import re
@@ -12,6 +13,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
+from redis.asyncio import Redis
 from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.storage import Storage
+from davai_pokuffaem.feed import taste
 from davai_pokuffaem.feed.models import FeedSeen
 from davai_pokuffaem.people import follows
 from davai_pokuffaem.people import service as people
@@ -29,9 +32,17 @@ from davai_pokuffaem.talk.models import RecipeLike
 
 PAGE = 20
 SEEN_DAYS = 14
+TABS = ("all", "for_you", "popular", "follows")
+# Of the tab of follows.
 SORTS = ("new", "popular", "liked")
+POPULAR_OVER = {
+    "hour": "Набирает популярность в последний час",
+    "day": "Популярно за сутки",
+    "week": "Популярно на этой неделе",
+}
 SUGGESTED = 6
 KINDS = ("post", "recipe")
+_ALONG = re.compile(r"^fy_(\d{1,12})_(\d{1,4})$")
 _CURSOR = re.compile(r"^(\d{1,12})_([01])_(\d{1,20}(?:\.\d{1,6})?)_(post|recipe)_(\d{1,12})$")
 
 
@@ -45,14 +56,19 @@ class Item:
     # For a recipe: the reader's own like and when it was published (a post carries its own).
     liked: bool = False
     at: datetime | None = None
+    # Why it is shown, in the tabs that choose.
+    reason: str = ""
 
 
 @dataclass
 class Feed:
     items: list[Item]
-    # "follows" for the people one follows, "popular" without follows.
-    mode: str
+    tab: str
     sort: str
+    # Whether one follows anyone at all.
+    follows: bool
+    # Nothing is known of the taste yet: "for you" goes by what is popular and fresh.
+    cold: bool = False
     next_cursor: str = ""
     suggestions: list[people.Face] = field(default_factory=list)
 
@@ -81,12 +97,13 @@ def parse(cursor: str) -> Cursor | None:
 # The posts and recipes one may see in the feed, with what they are ordered by.
 _ITEMS = """
 SELECT 'post' AS kind, p.id, p.author_id, p.created_at AS at, p.view_count AS views,
-       p.like_count AS likes, p.trend_score AS trend
+       p.like_count AS likes, p.trend_score AS trend,
+       p.trend_label AS label
   FROM post p JOIN "user" u ON u.id = p.author_id
  WHERE NOT p.hidden AND NOT u.hidden AND {post_authors}
 UNION ALL
 SELECT 'recipe', r.id, r.author_id, coalesce(v.submitted_at, r.created_at), r.view_count,
-       r.like_count, r.trend_score
+       r.like_count, r.trend_score, r.trend_label
   FROM recipe r JOIN recipe_revision v ON v.id = r.published_revision_id
   JOIN "user" u ON u.id = r.author_id
  WHERE NOT r.hidden AND r.slug IS NOT NULL AND NOT u.hidden AND {recipe_authors}
@@ -96,7 +113,14 @@ _FOLLOWED = (
     "{alias}.author_id IN (SELECT followee_id FROM follow"
     " WHERE follower_id = :viewer AND status = 'active')"
 )
-# Without follows: open profiles only, and recipes shown to everyone.
+# Everything one may see: open profiles, those one follows, and one's own.
+_ALL_POSTS = "(NOT u.closed OR p.author_id = :viewer OR " + _FOLLOWED.format(alias="p") + ")"
+_ALL_RECIPES = (
+    "(r.visibility = 'public' OR (r.visibility = 'followers' AND (r.author_id = :viewer OR "
+    + _FOLLOWED.format(alias="r")
+    + ")))"
+)
+# Popular now: open profiles only, and recipes shown to everyone.
 _POPULAR_POSTS = "NOT u.closed AND p.trend_score > 0 AND p.author_id <> :viewer"
 _POPULAR_RECIPES = "r.visibility = 'public' AND r.trend_score > 0 AND r.author_id <> :viewer"
 
@@ -116,16 +140,69 @@ async def page(
     db: AsyncSession,
     storage: Storage,
     avatars: Storage,
+    cache: Redis,
     viewer: User | None,
+    tab: str = "all",
     sort: str = "new",
     cursor: str = "",
 ) -> Feed:
+    tab = tab if tab in TABS else "all"
     viewer_id = viewer.id if viewer else 0
     following = viewer is not None and await follows_anyone(db, viewer_id)
-    mode = "follows" if following else "popular"
-    if mode == "popular":
+    if tab == "for_you":
+        feed = await _for_you(db, storage, avatars, cache, viewer, cursor)
+    else:
+        feed = await _ordered(db, storage, avatars, viewer, tab, sort, cursor)
+    feed.follows = following
+    if not following and not cursor:
+        feed.suggestions = await suggestions(db, avatars, viewer_id)
+    return feed
+
+
+async def _for_you(
+    db: AsyncSession,
+    storage: Storage,
+    avatars: Storage,
+    cache: Redis,
+    viewer: User | None,
+    cursor: str,
+) -> Feed:
+    along = _ALONG.fullmatch(cursor)
+    now = int(await db.scalar(text("SELECT extract(epoch FROM now())")) or 0)
+    started, offset = (int(along[1]), int(along[2])) if along else (now, 0)
+    picks, cold = await taste.listed(
+        db, cache, viewer.id if viewer else 0, started, again=along is not None
+    )
+    shown = picks[offset : offset + PAGE]
+    items = await _filled(db, storage, avatars, [(p.kind, p.id) for p in shown], viewer)
+    reasons = {(p.kind, p.id): p.reason for p in shown}
+    for item in items:
+        item.reason = reasons[item.kind, item.id]
+    feed = Feed(items, "for_you", "", follows=False, cold=cold)
+    if offset + PAGE < len(picks):
+        feed.next_cursor = f"fy_{started}_{offset + PAGE}"
+    return feed
+
+
+async def _ordered(
+    db: AsyncSession,
+    storage: Storage,
+    avatars: Storage,
+    viewer: User | None,
+    tab: str,
+    sort: str,
+    cursor: str,
+) -> Feed:
+    """The tabs that go by one number: the time, the trend, the views or the likes."""
+    viewer_id = viewer.id if viewer else 0
+    # Only among those one follows does the seen go below: the others are what they say.
+    lowers_seen = tab == "follows"
+    if tab == "popular":
         sort = "trend"
         items_sql = _ITEMS.format(post_authors=_POPULAR_POSTS, recipe_authors=_POPULAR_RECIPES)
+    elif tab == "all":
+        sort = "new"
+        items_sql = _ITEMS.format(post_authors=_ALL_POSTS, recipe_authors=_ALL_RECIPES)
     else:
         sort = sort if sort in SORTS else "new"
         items_sql = _ITEMS.format(
@@ -142,15 +219,21 @@ async def page(
     ordered = f"""
 SELECT * FROM (
     SELECT i.kind, i.id, i.author_id,
-           (s.seen_at IS NOT NULL AND s.seen_at < to_timestamp(:started))::int AS seen,
-           round(({key})::numeric, 6) AS key
+           (:lowers AND s.seen_at IS NOT NULL AND s.seen_at < to_timestamp(:started))::int
+             AS seen,
+           round(({key})::numeric, 6) AS key, i.label
       FROM ({items_sql}) i
       LEFT JOIN feed_seen s
         ON s.user_id = :viewer AND s.target_type = i.kind AND s.target_id = i.id
 ) o
 """  # noqa: S608 (fixed pieces)
     where = ""
-    params: dict[str, object] = {"viewer": viewer_id, "started": started, "limit": PAGE + 1}
+    params: dict[str, object] = {
+        "viewer": viewer_id,
+        "started": started,
+        "lowers": lowers_seen,
+        "limit": PAGE + 1,
+    }
     if after is not None:
         where = (
             " WHERE (o.seen, -o.key, o.kind, -o.id) > (CAST(:c_seen AS int),"
@@ -170,12 +253,14 @@ SELECT * FROM (
     ]
     more = len(rows) > PAGE
     rows = rows[:PAGE]
-    feed = Feed(await _filled(db, storage, avatars, rows, viewer), mode, sort)
+    feed = Feed(await _filled(db, storage, avatars, rows, viewer), tab, sort, follows=False)
+    if tab == "popular":
+        labels = {(row[0], row[1]): row[5] for row in rows}
+        for item in feed.items:
+            item.reason = POPULAR_OVER.get(labels[item.kind, item.id] or "", "")
     if more and rows:
-        kind, id_, _, seen, key_value = rows[-1]
+        kind, id_, _, seen, key_value, _ = rows[-1]
         feed.next_cursor = str(Cursor(started, seen, key_value, kind, id_))
-    if mode == "popular" and after is None:
-        feed.suggestions = await suggestions(db, avatars, viewer_id)
     return feed
 
 

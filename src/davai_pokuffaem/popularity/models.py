@@ -1,4 +1,4 @@
-"""Views by the hour, for the trend of the last two days."""
+"""Views by the hour, for the trend of the last week."""
 
 from datetime import datetime
 
@@ -11,7 +11,7 @@ from davai_pokuffaem.core.db import Base
 class ViewHour(Base):
     __tablename__ = "view_hour"
 
-    # "recipe" or "post"; no foreign key: the rows live two days and serve one sum.
+    # "recipe" or "post"; no foreign key: the rows live a week and serve one sum.
     target_type: Mapped[str] = mapped_column(String(8), primary_key=True)
     target_id: Mapped[int] = mapped_column(primary_key=True)
     hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True, index=True)
