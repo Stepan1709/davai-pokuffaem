@@ -65,3 +65,4 @@ export function plural(count: number, one: string, few: string, many: string): s
 
 export const dishes = (count: number) => plural(count, 'блюдо', 'блюда', 'блюд');
 export const inWeeks = (count: number) => plural(count, 'неделя', 'недели', 'недель');
+export const inDays = (count: number) => plural(count, 'день', 'дня', 'дней');

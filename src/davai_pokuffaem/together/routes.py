@@ -10,6 +10,7 @@ from davai_pokuffaem.accounts.dependencies import require_confirmed, require_use
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.streaks.weeks import ROUND
 from davai_pokuffaem.together import service
 from davai_pokuffaem.web.pages import render
 
@@ -28,7 +29,7 @@ async def page(request: Request, db: Db, user: Annotated[User, Depends(require_u
         "incoming": incoming,
         "outgoing": outgoing,
         "friends": await service.friends(db, avatars, user.id),
-        "round": service.ROUND,
+        "round": ROUND,
         "confirmed": user.email_confirmed_at is not None,
     }
     return await render(

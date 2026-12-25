@@ -10,6 +10,8 @@
 	import MoreMenu from '#lib/components/MoreMenu.svelte';
 	import ReportDialog from '#lib/components/ReportDialog.svelte';
 
+	import { inDays, num } from '#lib/format.js';
+
 	let { data, form } = $props();
 	let reporting = $state(false);
 	const person = $derived(data.person);
@@ -19,7 +21,7 @@
 <svelte:head><title>{person.name} (@{person.handle}) — Давай покуфаем</title></svelte:head>
 
 <main class="container stack">
-	{#if form?.ok}<Notice kind="ok">Приглашение отправлено. Ответ появится в разделе <a href="/my/together">«Готовим вместе»</a>.</Notice>{/if}
+	{#if form?.invited}<Notice kind="ok">Приглашение отправлено. Ответ появится в разделе <a href="/my/together">«Готовим вместе»</a>.</Notice>{/if}
 	{#if data.reported}<Notice kind="ok">Жалоба отправлена. Спасибо!</Notice>{/if}
 	{#if data.hidden}<Notice kind="info">Профиль скрыт после жалоб и ждёт решения модератора: пока видно только ник.</Notice>{/if}
 	<section class="card profile-head">
@@ -43,6 +45,9 @@
 					<span>Подписок: {data.counts.following}</span>
 				{/if}
 			</div>
+			{#if data.visits && data.visits.best > 1}
+				<p class="muted visits">Вы с нами {inDays(data.visits.length)} подряд{#if data.visits.best > data.visits.length}, рекорд {num(data.visits.best)}{/if}. <small>Это видите только вы.</small></p>
+			{/if}
 			{#if form?.error}<Notice>{form.error}</Notice>{/if}
 			<div class="row">
 				{#if data.own}
@@ -67,9 +72,9 @@
 		</div>
 	</section>
 
-	<Awards awards={data.awards} badges={data.badges} streaks={data.streak_badges} progress={data.progress} />
+	<Awards awards={data.awards} badges={data.badges} streaks={data.streak_badges} weeks={data.cooking_streak?.badge ?? null} progress={data.progress} />
 	<Together streaks={data.streaks} own={data.own} />
-	{#if data.cooking && (data.cooking.dishes || data.own)}<CookingStats cooking={data.cooking} own={data.own} />{/if}
+	{#if data.cooking_streak || data.cooking?.dishes || data.own}<CookingStats cooking={data.cooking} streak={data.cooking_streak} own={data.own} />{/if}
 
 	<div class="row profile-section-head">
 		<h2>Посты</h2>

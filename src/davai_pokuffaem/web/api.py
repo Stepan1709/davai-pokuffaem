@@ -13,6 +13,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.sessions import create_session, load_session, renew_session
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.people import service as people
+from davai_pokuffaem.streaks import service as streaks
 
 router = APIRouter(prefix="/api")
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -28,6 +29,7 @@ async def session(request: Request, db: Db) -> Response:
     user = await db.get(User, current.user_id) if current.user_id is not None else None
     if user is not None:
         await renew_session(request.app.state.redis, cookie, current)
+        await streaks.visited(request.app.state.redis, db, user.id)
     body = {
         "csrf_token": current.csrf_token,
         "user": None
