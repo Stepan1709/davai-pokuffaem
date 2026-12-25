@@ -23,6 +23,7 @@ from davai_pokuffaem.people import avatars, follows, service
 from davai_pokuffaem.posts import service as posts
 from davai_pokuffaem.recipes import cooked
 from davai_pokuffaem.recipes.photos import PhotoError
+from davai_pokuffaem.together import service as together
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
@@ -74,6 +75,16 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         "open": shown_to_viewer,
         "awards": [] if person.hidden else await awards.earned(db, person.id),
         "progress": progress,
+        "streaks": []
+        if person.hidden
+        else await together.flames(db, storage, person.id, viewer_id),
+        "streak_badges": []
+        if person.hidden
+        else await together.badges(db, storage, person.id, viewer_id),
+        "may_invite": viewer is not None
+        and viewer.email_confirmed_at is not None
+        and viewer.id != person.id
+        and await together.may_invite(db, storage, viewer.id, person.id),
         "badges": [] if person.hidden else await challenges.badges(db, person.id),
         "cooking": await cooked.cooking(db, person.id, viewer_id)
         if shown_to_viewer and not person.hidden

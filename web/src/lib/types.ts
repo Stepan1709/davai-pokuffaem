@@ -240,3 +240,34 @@ export interface AwardProgress {
 	/** What the next level asks for; nothing after gold. */
 	next: number | null;
 }
+
+/** A shared streak as its two people see it. */
+export interface Streak {
+	id: number;
+	partner: Face;
+	/** Weeks in a row, the current one included once both have cooked. */
+	length: number;
+	best: number;
+	me_done: boolean;
+	partner_done: boolean;
+	/** Which week is let off: "this", "next" or "". */
+	frozen: string;
+	can_freeze: boolean;
+	can_freeze_next: boolean;
+	freeze_from: string | null;
+	at_risk: boolean;
+	can_cheer: boolean;
+}
+
+/** A shared streak on a profile, as anyone sees it. */
+export interface Flame {
+	partner: Face;
+	length: number;
+	best: number;
+}
+
+/** A badge for weeks of cooking together; the partner may have left the site. */
+export interface StreakBadge {
+	weeks: number;
+	partner: Face | null;
+}

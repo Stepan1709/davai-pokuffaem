@@ -1,21 +1,31 @@
 <script lang="ts">
 	/** The awards of a person and the badges of challenges; the owner also sees what is still ahead. */
-	import { num } from '#lib/format.js';
-	import type { Award, AwardProgress, Badge } from '#lib/types.js';
+	import { inWeeks, num } from '#lib/format.js';
+	import type { Award, AwardProgress, Badge, StreakBadge } from '#lib/types.js';
 	import AwardMedal from './AwardMedal.svelte';
 	import Medal from './Medal.svelte';
 	import Progress from './Progress.svelte';
 
-	let { awards, badges, progress }: { awards: Award[]; badges: Badge[]; progress: AwardProgress[] } = $props();
+	let {
+		awards,
+		badges,
+		streaks,
+		progress
+	}: { awards: Award[]; badges: Badge[]; streaks: StreakBadge[]; progress: AwardProgress[] } = $props();
+	const some = $derived(awards.length || badges.length || streaks.length);
+	const levelOf = (weeks: number) => (weeks >= 52 ? 4 : weeks >= 26 ? 3 : weeks >= 12 ? 2 : 1);
 </script>
 
-{#if awards.length || badges.length || progress.length}
+{#if some || progress.length}
 	<section class="card awards" aria-labelledby="awards-title">
 		<h2 id="awards-title">Награды</h2>
-		{#if awards.length || badges.length}
+		{#if some}
 			<ul class="badges">
 				{#each awards as award (award.code)}
 					<li><AwardMedal code={award.code} level={award.level} size={60} /><span>{award.title}<br /><small class="muted">{award.level_name}</small></span></li>
+				{/each}
+				{#each streaks as streak (streak.partner?.id ?? 0)}
+					<li><AwardMedal code="together" level={levelOf(streak.weeks)} size={60} /><span>Вместе {inWeeks(streak.weeks)}<br /><small class="muted">{#if streak.partner}с <a href="/u/{streak.partner.handle}">@{streak.partner.handle}</a>{:else}серия на двоих{/if}</small></span></li>
 				{/each}
 				{#each badges as badge (badge.id)}
 					<li><a href="/challenges/{badge.id}"><Medal badge={badge.badge} size={60} /><span>{badge.title}<br /><small class="muted">челлендж</small></span></a></li>

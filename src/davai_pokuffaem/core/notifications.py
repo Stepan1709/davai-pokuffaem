@@ -37,6 +37,9 @@ RECIPE_IN_POST = "recipe_in_post"
 FOLLOWER = "follower"
 FOLLOW_REQUEST = "follow_request"
 FOLLOW_ACCEPTED = "follow_accepted"
+STREAK_INVITE = "streak_invite"
+STREAK_ACCEPTED = "streak_accepted"
+STREAK_CHEER = "streak_cheer"
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 router = APIRouter()

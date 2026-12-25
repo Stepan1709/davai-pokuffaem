@@ -2488,6 +2488,11 @@ form[aria-busy='true'] button[type='submit'] {
 	text-decoration: none;
 	overflow-wrap: anywhere;
 }
+.badges small a {
+	display: inline;
+	width: auto;
+	font-size: inherit;
+}
 .badges a:hover {
 	color: var(--accent);
 }
@@ -2518,6 +2523,10 @@ form[aria-busy='true'] button[type='submit'] {
 .level-3 {
 	--metal: #e0a832;
 	--metal-dark: #8f6210;
+}
+.level-4 {
+	--metal: #5fb3c4;
+	--metal-dark: #1f6675;
 }
 .medal[class*='level-'] .medal-rim,
 .medal[class*='level-'] .medal-ribbon {
@@ -2565,4 +2574,113 @@ form[aria-busy='true'] button[type='submit'] {
 }
 .award-progress li > span > .muted {
 	display: block;
+}
+/* Shared streaks: a flame with its weeks. */
+.flame {
+	position: relative;
+	flex: none;
+	display: inline-block;
+	width: calc(var(--size) * 0.86);
+	height: var(--size);
+	filter: grayscale(1);
+	opacity: 0.6;
+}
+.flame.lit {
+	filter: none;
+	opacity: 1;
+}
+.flame svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.flame-outer {
+	fill: #e8772e;
+}
+.flame-inner {
+	fill: #ffe08a;
+}
+.flame strong {
+	position: absolute;
+	inset: auto 0 13%;
+	color: #4a1c02;
+	font-size: calc(var(--size) * 0.27);
+	line-height: 1;
+	text-align: center;
+}
+.together h2,
+.together-page h2,
+.together-page p {
+	margin: 0;
+}
+.together-head {
+	justify-content: space-between;
+	align-items: baseline;
+}
+.together ul,
+.invitations,
+.week {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.together ul {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+	gap: 1rem;
+	margin-top: 0.8rem;
+}
+.together li {
+	display: flex;
+	align-items: center;
+	gap: 0.8rem;
+}
+.streak {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: 1.2rem;
+}
+.streak.risky {
+	border-color: var(--danger);
+}
+.streak > .stack {
+	display: grid;
+	gap: 0.7rem;
+	flex: 1 1 16rem;
+	min-width: 0;
+}
+.streak .row,
+.invitations li {
+	align-items: center;
+}
+.week {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.6rem;
+}
+.week li {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+	padding: 0.25rem 0.8rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	color: var(--muted);
+}
+.week li.done {
+	border-color: var(--ok);
+	color: var(--ok);
+	font-weight: 700;
+}
+.invitations li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.6rem 1rem;
+	padding: 0.7rem 0;
+	border-bottom: 1px dashed var(--border);
+}
+.invitations li:last-child {
+	border-bottom: 0;
 }

@@ -8,7 +8,9 @@
 	<circle class="medal-rim" cx="50" cy="46" r="45" />
 	<circle class="medal-face" cx="50" cy="46" r="37" />
 	<g class="medal-sign" transform="translate(26 {level ? 18 : 22}) scale(2)">
-		{#if code === 'recipes'}
+		{#if code === 'together'}
+			<path d="M12.500 3c1 4 6 6.500 6 12a6.500 6.500 0 0 1-13 0c0-3 1.700-4.700 3-6.700.4 1.700 1.200 2.500 2 3C11.400 8 10.500 6 12.500 3Z" />
+		{:else if code === 'recipes'}
 			<path d="M12 6C10 4.500 7 4 3.500 4v14c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2V4C17 4 14 4.500 12 6ZM12 6v14" />
 		{:else if code === 'cooked'}
 			<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4ZM2 12h2M20 12h2M3.500 7.500h17M10 5h4" />
