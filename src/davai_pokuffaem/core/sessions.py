@@ -13,7 +13,9 @@ from redis.exceptions import RedisError
 
 COOKIE_NAME = "session"
 GUEST_TTL_SECONDS = 24 * 60 * 60
+# From the last visit, not from signing in; a visit is noted once a day.
 USER_TTL_SECONDS = 30 * 24 * 60 * 60
+RENEW_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
 
@@ -63,10 +65,31 @@ async def create_session(redis: Redis, response: Response, user_id: int | None =
             pipeline.sadd(_index_key(user_id), session.id)
             pipeline.expire(_index_key(user_id), ttl)
         await pipeline.execute()
-    response.set_cookie(
-        COOKIE_NAME, session.id, max_age=ttl, httponly=True, secure=True, samesite="lax"
-    )
+    _give_cookie(response, session.id, ttl)
     return session
+
+
+def _give_cookie(response: Response, session_id: str, ttl: int) -> None:
+    response.set_cookie(
+        COOKIE_NAME, session_id, max_age=ttl, httponly=True, secure=True, samesite="lax"
+    )
+
+
+async def renew_session(redis: Redis, response: Response, session: Session) -> None:
+    """The visit of a signed-in user starts the time of the session again, here and there."""
+    if session.user_id is None:
+        return
+    left = await redis.ttl(_key(session.id))
+    if left > USER_TTL_SECONDS - RENEW_SECONDS:
+        return
+    # Only prolongs: a session closed at this very moment must not come back.
+    if not await redis.expire(_key(session.id), USER_TTL_SECONDS):
+        return
+    async with redis.pipeline() as pipeline:
+        pipeline.sadd(_index_key(session.user_id), session.id)
+        pipeline.expire(_index_key(session.user_id), USER_TTL_SECONDS)
+        await pipeline.execute()
+    _give_cookie(response, session.id, USER_TTL_SECONDS)
 
 
 async def delete_session(redis: Redis, session: Session) -> None:
