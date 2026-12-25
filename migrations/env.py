@@ -29,6 +29,7 @@ from davai_pokuffaem.profiles import models as profile_models  # noqa: F401
 from davai_pokuffaem.recipes import models as recipe_models  # noqa: F401
 from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.shopping import models as shopping_models  # noqa: F401
+from davai_pokuffaem.together import models as together_models  # noqa: F401
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

@@ -31,6 +31,7 @@ from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.shopping import routes as shopping_routes
 from davai_pokuffaem.stats import routes as stats_routes
 from davai_pokuffaem.talk import routes as talk_routes
+from davai_pokuffaem.together import routes as together_routes
 from davai_pokuffaem.web import admin, api
 from davai_pokuffaem.web.errors import add_error_handlers
 
@@ -93,6 +94,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(favorite_routes.router)
     app.include_router(cooked_routes.router)
     app.include_router(shopping_routes.router)
+    app.include_router(together_routes.router)
     app.include_router(challenge_routes.router)
     app.include_router(challenge_routes.admin_router)
     app.include_router(feedback_routes.router)

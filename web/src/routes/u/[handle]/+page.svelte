@@ -2,6 +2,7 @@
 	import Awards from '#lib/components/Awards.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import CookingStats from '#lib/components/CookingStats.svelte';
+	import Together from '#lib/components/Together.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
 
 	import Notice from '#lib/components/Notice.svelte';
@@ -18,6 +19,7 @@
 <svelte:head><title>{person.name} (@{person.handle}) — Давай покуфаем</title></svelte:head>
 
 <main class="container stack">
+	{#if form?.ok}<Notice kind="ok">Приглашение отправлено. Ответ появится в разделе <a href="/my/together">«Готовим вместе»</a>.</Notice>{/if}
 	{#if data.reported}<Notice kind="ok">Жалоба отправлена. Спасибо!</Notice>{/if}
 	{#if data.hidden}<Notice kind="info">Профиль скрыт после жалоб и ждёт решения модератора: пока видно только ник.</Notice>{/if}
 	<section class="card profile-head">
@@ -49,6 +51,7 @@
 				{:else if !user}
 					<a class="btn" href="/auth/login?next=/u/{person.handle}">Войдите, чтобы подписаться</a>
 				{:else if data.follow === 'active'}
+					{#if data.may_invite}<form method="post" action="?/together"><button class="btn" type="submit">Готовить вместе</button></form>{/if}
 					<form method="post" action="?/unfollow"><button class="btn btn-secondary" type="submit">Отписаться</button></form>
 				{:else if data.follow === 'pending'}
 					<form method="post" action="?/unfollow"><button class="btn btn-secondary" type="submit">Отменить заявку</button></form>
@@ -64,7 +67,8 @@
 		</div>
 	</section>
 
-	<Awards awards={data.awards} badges={data.badges} progress={data.progress} />
+	<Awards awards={data.awards} badges={data.badges} streaks={data.streak_badges} progress={data.progress} />
+	<Together streaks={data.streaks} own={data.own} />
 	{#if data.cooking && (data.cooking.dishes || data.own)}<CookingStats cooking={data.cooking} own={data.own} />{/if}
 
 	<div class="row profile-section-head">
