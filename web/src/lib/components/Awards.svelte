@@ -10,9 +10,10 @@
 		awards,
 		badges,
 		streaks,
+		weeks,
 		progress
-	}: { awards: Award[]; badges: Badge[]; streaks: StreakBadge[]; progress: AwardProgress[] } = $props();
-	const some = $derived(awards.length || badges.length || streaks.length);
+	}: { awards: Award[]; badges: Badge[]; streaks: StreakBadge[]; /** Of one's own streak. */ weeks: number | null; progress: AwardProgress[] } = $props();
+	const some = $derived(awards.length || badges.length || streaks.length || weeks);
 	const levelOf = (weeks: number) => (weeks >= 52 ? 4 : weeks >= 26 ? 3 : weeks >= 12 ? 2 : 1);
 </script>
 
@@ -24,6 +25,7 @@
 				{#each awards as award (award.code)}
 					<li><AwardMedal code={award.code} level={award.level} size={60} /><span>{award.title}<br /><small class="muted">{award.level_name}</small></span></li>
 				{/each}
+				{#if weeks}<li><AwardMedal code="together" level={levelOf(weeks)} size={60} /><span>{inWeeks(weeks)} подряд<br /><small class="muted">с готовкой</small></span></li>{/if}
 				{#each streaks as streak (streak.partner?.id ?? 0)}
 					<li><AwardMedal code="together" level={levelOf(streak.weeks)} size={60} /><span>Вместе {inWeeks(streak.weeks)}<br /><small class="muted">{#if streak.partner}с <a href="/u/{streak.partner.handle}">@{streak.partner.handle}</a>{:else}серия на двоих{/if}</small></span></li>
 				{/each}

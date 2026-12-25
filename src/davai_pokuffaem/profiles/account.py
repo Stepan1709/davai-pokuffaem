@@ -23,6 +23,7 @@ from davai_pokuffaem.recipes.models import (
     RecipeStep,
 )
 from davai_pokuffaem.shopping import service as shopping
+from davai_pokuffaem.streaks import service as streaks
 from davai_pokuffaem.together import service as together
 
 
@@ -136,6 +137,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "shopping": await shopping.exported(db, user.id),
         "challenges": await challenges.exported(db, user.id),
         "awards": await awards.exported(db, user.id),
+        "streaks": await streaks.exported(db, user.id),
         "cooking_together": await together.exported(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}

@@ -271,3 +271,17 @@ export interface StreakBadge {
 	weeks: number;
 	partner: Face | null;
 }
+
+/** Weeks in a row in which a person has cooked. */
+export interface CookingStreak {
+	length: number;
+	best: number;
+	/** The highest number of weeks that has brought a badge. */
+	badge: number | null;
+	done: boolean;
+	/** The rest is for the owner: which week is let off, "this", "next" or "". */
+	frozen: string;
+	can_freeze: boolean;
+	can_freeze_next: boolean;
+	freeze_from: string | null;
+}

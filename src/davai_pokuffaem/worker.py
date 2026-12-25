@@ -20,6 +20,7 @@ from davai_pokuffaem.feed import service as feed
 from davai_pokuffaem.popularity import trend, views
 from davai_pokuffaem.recipes import jobs as recipe_jobs
 from davai_pokuffaem.settings import Settings
+from davai_pokuffaem.streaks import service as streaks
 from davai_pokuffaem.together import service as together
 
 IDLE_SECONDS = 1.0
@@ -102,6 +103,7 @@ async def run(settings: Settings) -> None:
                 async with sessions() as db:
                     await challenges.recount_all(db)
                     await awards.give_all(db)
+                    await streaks.tick(db)
                     await together.tick(db)
         except Exception as error:
             logger.error("challenges, awards or streaks not counted: %s", type(error).__name__)

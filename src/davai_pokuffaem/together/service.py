@@ -7,7 +7,7 @@ from there, and the worker writes it down and tells the two.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -20,17 +20,26 @@ from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.people import follows, handles
 from davai_pokuffaem.people import service as people
+from davai_pokuffaem.streaks.weeks import (
+    ROUND,
+    WEEK,
+    Done,
+    State,
+    advance,
+    done_since,
+    freeze_from,
+    in_weeks,
+    may_freeze,
+    monday,
+    start_of,
+    which_frozen,
+)
 from davai_pokuffaem.together.models import ACTIVE, ENDED, INVITED, Streak, StreakBadge
 
 LIMIT = 10
-ROUND = (4, 12, 26, 52)
-WEEK = timedelta(weeks=1)
-FREEZE_EVERY = timedelta(weeks=12)
 # From Saturday morning on, the week is called coming to its end.
 LATE = timedelta(days=5, hours=10)
 PAGE = "/my/together"
-
-Done = set[tuple[int, date]]
 
 
 class StreakError(Exception):
@@ -41,35 +50,11 @@ def now() -> datetime:
     return datetime.now(ZONE)
 
 
-def monday(at: datetime) -> date:
-    day = at.astimezone(ZONE).date()
-    return day - timedelta(days=day.weekday())
-
-
 def is_late(at: datetime) -> bool:
-    return at - datetime.combine(monday(at), time(), ZONE) >= LATE
-
-
-def in_weeks(count: int) -> str:
-    """«1 неделя», «3 недели», «12 недель»."""
-    tens, last = count % 100, count % 10
-    if last == 1 and tens != 11:
-        return f"{count} неделя"
-    few = last in (2, 3, 4) and tens not in (12, 13, 14)
-    return f"{count} {'недели' if few else 'недель'}"
+    return at - start_of(monday(at)) >= LATE
 
 
 # --- counting
-
-
-@dataclass
-class State:
-    length: int
-    best: int
-    counted_week: date
-    frozen_week: date | None
-    # How long it was when it went out, if it did.
-    lost: int = 0
 
 
 def counted(streak: Streak, done: Done, this_week: date) -> State:
@@ -77,31 +62,11 @@ def counted(streak: Streak, done: Done, this_week: date) -> State:
     state = State(
         streak.length, streak.best, streak.counted_week or this_week - WEEK, streak.frozen_week
     )
-    while state.counted_week + WEEK < this_week:
-        week = state.counted_week = state.counted_week + WEEK
-        if _both(streak, done, week):
-            state.length += 1
-            state.best = max(state.best, state.length)
-            if state.frozen_week == week:
-                # It was not needed, so it is not spent.
-                state.frozen_week = None
-        elif state.frozen_week != week:
-            state.lost = state.length or state.lost
-            state.length = 0
-    return state
+    return advance(state, lambda week: _both(streak, done, week), this_week)
 
 
 def _both(streak: Streak, done: Done, week: date) -> bool:
     return (streak.first_id, week) in done and (streak.second_id, week) in done
-
-
-_DONE = text("""
-SELECT DISTINCT user_id, date_trunc('week', at AT TIME ZONE 'Europe/Moscow')::date AS week
-  FROM (SELECT user_id, cooked_at AS at FROM cooked
-        UNION ALL
-        SELECT p.author_id, p.created_at FROM post p
-         WHERE NOT p.hidden AND EXISTS (SELECT 1 FROM post_recipe pr WHERE pr.post_id = p.id)) e
- WHERE user_id = ANY(:people) AND at >= :since""")
 
 
 async def _done(db: AsyncSession, streaks: Sequence[Streak], this_week: date) -> Done:
@@ -109,14 +74,7 @@ async def _done(db: AsyncSession, streaks: Sequence[Streak], this_week: date) ->
     if not streaks:
         return set()
     since = min((s.counted_week or this_week) for s in streaks)
-    rows = await db.execute(
-        _DONE,
-        {
-            "people": list({id_ for s in streaks for id_ in (s.first_id, s.second_id)}),
-            "since": datetime.combine(since, time(), ZONE),
-        },
-    )
-    return {(row.user_id, row.week) for row in rows}
+    return await done_since(db, {id_ for s in streaks for id_ in (s.first_id, s.second_id)}, since)
 
 
 # Of a pair where one has stopped following the other; also when a profile was closed since.
@@ -341,7 +299,7 @@ async def freeze(db: AsyncSession, user_id: int, streak_id: int, which: str) -> 
     done = await _done(db, [streak], this_week)
     state = counted(streak, done, this_week)
     week = this_week + WEEK if which == "next" else this_week
-    if not _may_freeze(state, week):
+    if not may_freeze(state, week):
         raise StreakError("Заморозить серию можно раз в 12 недель.")
     # The weeks that are over are counted first: a former freeze may still matter for them.
     streak.length, streak.best = state.length, state.best
@@ -362,10 +320,6 @@ def _lost_text(name: str, lost: int) -> str:
         f"Серия с @{name} погасла, она длилась: {in_weeks(lost)}."
         " Приготовьте что-нибудь на этой неделе, и она начнётся заново."
     )
-
-
-def _may_freeze(state: State, week: date) -> bool:
-    return state.frozen_week is None or week >= state.frozen_week + FREEZE_EVERY
 
 
 # --- showing
@@ -427,9 +381,7 @@ async def of(db: AsyncSession, storage: Storage, user_id: int) -> list[Shown]:
         other = streak.second_id if streak.first_id == user_id else streak.first_id
         state = counted(streak, done, this_week)
         length = state.length + _both(streak, done, this_week)
-        frozen = {this_week: "this", this_week + WEEK: "next"}.get(
-            state.frozen_week or date.min, ""
-        )
+        frozen = which_frozen(state, this_week)
         partner_done = (other, this_week) in done
         both = _both(streak, done, this_week)
         shown.append(
@@ -441,11 +393,9 @@ async def of(db: AsyncSession, storage: Storage, user_id: int) -> list[Shown]:
                 me_done=(user_id, this_week) in done,
                 partner_done=partner_done,
                 frozen=frozen,
-                can_freeze=not both and _may_freeze(state, this_week),
-                can_freeze_next=_may_freeze(state, this_week + WEEK),
-                freeze_from=state.frozen_week + FREEZE_EVERY
-                if state.frozen_week and not frozen
-                else None,
+                can_freeze=not both and may_freeze(state, this_week),
+                can_freeze_next=may_freeze(state, this_week + WEEK),
+                freeze_from=freeze_from(state, this_week),
                 at_risk=bool(length) and not both and frozen != "this" and is_late(at),
                 can_cheer=not partner_done and _mark(streak, user_id, "cheered") != this_week,
             )

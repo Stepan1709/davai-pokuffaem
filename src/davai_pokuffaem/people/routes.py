@@ -23,6 +23,7 @@ from davai_pokuffaem.people import avatars, follows, service
 from davai_pokuffaem.posts import service as posts
 from davai_pokuffaem.recipes import cooked
 from davai_pokuffaem.recipes.photos import PhotoError
+from davai_pokuffaem.streaks import service as streaks
 from davai_pokuffaem.together import service as together
 from davai_pokuffaem.web.pages import render
 
@@ -75,6 +76,10 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         "open": shown_to_viewer,
         "awards": [] if person.hidden else await awards.earned(db, person.id),
         "progress": progress,
+        "cooking_streak": None
+        if person.hidden
+        else await streaks.cooking(db, person.id, own=viewer_id == person.id),
+        "visits": await streaks.visits(db, person.id) if viewer_id == person.id else None,
         "streaks": []
         if person.hidden
         else await together.flames(db, storage, person.id, viewer_id),
