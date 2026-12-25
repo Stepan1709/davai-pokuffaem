@@ -1,0 +1,25 @@
+name: Nginx
+
+# Only for changes of the entrance: its rules are checked with stand-ins, nothing is built.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths: ["docker/nginx/**", "compose*.yaml", ".github/workflows/nginx.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: nginx-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f compose.yaml -f compose.prod.yaml -f compose.ports.yaml config --quiet
+      - run: bash docker/nginx/check.sh

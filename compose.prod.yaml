@@ -1,18 +1,48 @@
 # The stack as it runs for visitors: the built site, several API processes, nothing reloads.
 # Goes on top of compose.yaml and keeps its volumes, so the data is the same in both:
 #   docker compose -f compose.yaml -f compose.prod.yaml up -d --build
+# Visitors come through nginx alone; no other service has a port here, except the letters of
+# Mailpit. Tests need PostgreSQL and Redis: add -f compose.ports.yaml to open them on localhost.
 # Passwords are still the local ones and every port is bound to localhost.
 x-kept-running: &kept-running
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]
 
+# Photos are read through nginx; an external storage or a CDN is set by STACK_S3_* as before.
+x-photos: &photos
+  S3_PUBLIC_URL: ${STACK_S3_PUBLIC_URL:-${PUBLIC_URL:-http://localhost:8000}/media}
+  S3_AVATAR_PUBLIC_URL: ${STACK_S3_AVATAR_PUBLIC_URL:-${PUBLIC_URL:-http://localhost:8000}/media}
+
 services:
+  # The only entrance. Its rules are checked by docker/nginx/check.sh.
+  nginx:
+    <<: *kept-running
+    image: nginxinc/nginx-unprivileged:1.30-alpine
+    # Windows tries the IPv6 address of localhost first and loses 0.2 s when nobody answers.
+    ports: ["127.0.0.1:8000:8080", "[::1]:8000:8080"]
+    volumes: ["./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+    # It sees the site and the storage of photos, but neither the database nor Redis.
+    networks: [front]
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 30s
+      timeout: 6s
+      start_period: 30s
+      start_interval: 1s
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+
   db:
     restart: unless-stopped
+    ports: !reset []
 
   # Sessions, limits and views not yet counted: when memory runs out, writes fail and nothing is lost.
   redis:
     restart: unless-stopped
+    ports: !reset []
     command:
       ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
 
@@ -29,13 +59,17 @@ services:
 
   s3:
     restart: unless-stopped
+    ports: !reset []
+    networks: [default, front]
 
   mailpit:
     restart: unless-stopped
+    ports: !override ["127.0.0.1:58025:8025"]
 
   api:
     <<: *kept-running
     environment:
+      <<: *photos
       APP_ENV: prod
       CACHE_REDIS_URL: redis://cache:6379/0
       # Each process keeps up to 15 connections to PostgreSQL, which allows 100 in all.
@@ -67,8 +101,11 @@ services:
     environment:
       # Forms are accepted only from this address: open the site by it.
       ORIGIN: ${PUBLIC_URL:-http://localhost:8000}
-    # Windows tries the IPv6 address of localhost first and loses 0.2 s when nobody answers.
-    ports: ["[::1]:8000:8000"]
+      # The visitor as nginx saw them; without it all of them share one limit of attempts.
+      ADDRESS_HEADER: X-Forwarded-For
+      XFF_DEPTH: "1"
+    ports: !reset []
+    networks: [default, front]
     volumes: !reset []
     depends_on: !override
       api:
@@ -85,5 +122,9 @@ services:
   worker:
     <<: *kept-running
     environment:
+      <<: *photos
       APP_ENV: prod
     volumes: !reset []
+
+networks:
+  front:
