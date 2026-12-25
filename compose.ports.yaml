@@ -1,0 +1,7 @@
+# PostgreSQL and Redis on this machine only, for tests next to the stack of compose.prod.yaml:
+#   docker compose -f compose.yaml -f compose.prod.yaml -f compose.ports.yaml up -d --build
+services:
+  db:
+    ports: ["127.0.0.1:55432:5432"]
+  redis:
+    ports: ["127.0.0.1:${STACK_REDIS_PORT:-16379}:6379"]

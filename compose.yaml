@@ -55,7 +55,9 @@ services:
   # S3-compatible storage for photos (SeaweedFS: MinIO no longer publishes images).
   s3:
     image: chrislusf/seaweedfs:4.58
-    command: ["server", "-dir=/data", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
+    # By itself it listens in one of its networks only; behind nginx it is in two.
+    command:
+      ["server", "-dir=/data", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/etc/seaweedfs/s3.json"]
     ports: ["127.0.0.1:58333:8333"]
     volumes: ["s3data:/data", "./docker/s3.json:/etc/seaweedfs/s3.json:ro"]
     healthcheck:
