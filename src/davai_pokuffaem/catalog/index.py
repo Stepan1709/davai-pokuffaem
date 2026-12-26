@@ -84,11 +84,15 @@ ON CONFLICT (recipe_id) DO UPDATE SET
     required_ingredient_ids = excluded.required_ingredient_ids
 """
 
+# In one order for everyone: recipes published at the same moment share words, and taken in
+# different orders these would lock each other.
 _LEXEMES = """
 INSERT INTO search_lexeme (lexeme)
-SELECT DISTINCT unnest(tsvector_to_array(document)) FROM recipe_search {where}
+SELECT DISTINCT unnest(tsvector_to_array(document)) AS word FROM recipe_search {where}
+ORDER BY word
 ON CONFLICT DO NOTHING
 """
+WORDS_OF_SOME = _LEXEMES.format(where="WHERE recipe_id = ANY(:ids)")
 
 
 async def reindex(db: AsyncSession, recipe_ids: Sequence[int] | None) -> None:
@@ -104,7 +108,5 @@ async def reindex(db: AsyncSession, recipe_ids: Sequence[int] | None) -> None:
         ).bindparams(ids)
     )
     await db.execute(
-        text(_LEXEMES.format(where="WHERE recipe_id = ANY(:ids)")).bindparams(
-            bindparam("ids", list(recipe_ids), type_=ARRAY(Integer))
-        )
+        text(WORDS_OF_SOME).bindparams(bindparam("ids", list(recipe_ids), type_=ARRAY(Integer)))
     )
