@@ -134,20 +134,17 @@ def test_the_whole_feed_is_everything_one_may_see_newest_first(
     assert recipe not in keys(feed(client, "all"))
 
 
-def test_popular_now_goes_by_the_trend_and_says_since_when(
-    client: TestClient, database: Database
-) -> None:
+def test_popular_now_goes_by_the_trend(client: TestClient, database: Database) -> None:
     quiet, loud, louder = author(client, database, "anna", ["Тихий", "Громкий", "Громче"])
     database.fetch(f"UPDATE post SET like_count = 900, view_count = 9000 WHERE id = {quiet}")
-    database.fetch(f"UPDATE post SET trend_score = 5, trend_label = 'week' WHERE id = {loud}")
-    database.fetch(f"UPDATE post SET trend_score = 9, trend_label = 'hour' WHERE id = {louder}")
+    database.fetch(f"UPDATE post SET trend_score = 5 WHERE id = {loud}")
+    database.fetch(f"UPDATE post SET trend_score = 9 WHERE id = {louder}")
     sign_up(client, database, "reader@example.com")
 
     found = feed(client, "popular")
 
     # Likes of long ago do not count: only what goes on now.
     assert keys(found) == [f"post:{louder}", f"post:{loud}"]
-    assert "час" in found["items"][0]["reason"] and "недел" in found["items"][1]["reason"]
 
 
 def test_without_follows_their_tab_offers_authors(client: TestClient, database: Database) -> None:

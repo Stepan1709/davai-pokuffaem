@@ -1835,7 +1835,7 @@ form[aria-busy='true'] button[type='submit'] {
 .feed-tabs {
 	display: flex;
 	gap: 0.5rem;
-	margin: 0.8rem 0 1.2rem;
+	margin: 0 0 1.2rem;
 	padding-bottom: 0.2rem;
 	overflow-x: auto;
 	scrollbar-width: none;
@@ -1857,11 +1857,6 @@ form[aria-busy='true'] button[type='submit'] {
 	border-color: var(--accent);
 	color: var(--accent-text);
 	font-weight: 700;
-}
-.feed-reason {
-	margin: 0 0 0.4rem 0.3rem;
-	color: var(--muted);
-	font-size: 0.9rem;
 }
 .feed-items {
 	margin-top: 1rem;

@@ -35,11 +35,6 @@ SEEN_DAYS = 14
 TABS = ("all", "for_you", "popular", "follows")
 # Of the tab of follows.
 SORTS = ("new", "popular", "liked")
-POPULAR_OVER = {
-    "hour": "Набирает популярность в последний час",
-    "day": "Популярно за сутки",
-    "week": "Популярно на этой неделе",
-}
 SUGGESTED = 6
 KINDS = ("post", "recipe")
 _ALONG = re.compile(r"^fy_(\d{1,12})_(\d{1,4})$")
@@ -56,8 +51,6 @@ class Item:
     # For a recipe: the reader's own like and when it was published (a post carries its own).
     liked: bool = False
     at: datetime | None = None
-    # Why it is shown, in the tabs that choose.
-    reason: str = ""
 
 
 @dataclass
@@ -97,13 +90,12 @@ def parse(cursor: str) -> Cursor | None:
 # The posts and recipes one may see in the feed, with what they are ordered by.
 _ITEMS = """
 SELECT 'post' AS kind, p.id, p.author_id, p.created_at AS at, p.view_count AS views,
-       p.like_count AS likes, p.trend_score AS trend,
-       p.trend_label AS label
+       p.like_count AS likes, p.trend_score AS trend
   FROM post p JOIN "user" u ON u.id = p.author_id
  WHERE NOT p.hidden AND NOT u.hidden AND {post_authors}
 UNION ALL
 SELECT 'recipe', r.id, r.author_id, coalesce(v.submitted_at, r.created_at), r.view_count,
-       r.like_count, r.trend_score, r.trend_label
+       r.like_count, r.trend_score
   FROM recipe r JOIN recipe_revision v ON v.id = r.published_revision_id
   JOIN "user" u ON u.id = r.author_id
  WHERE NOT r.hidden AND r.slug IS NOT NULL AND NOT u.hidden AND {recipe_authors}
@@ -175,9 +167,6 @@ async def _for_you(
     )
     shown = picks[offset : offset + PAGE]
     items = await _filled(db, storage, avatars, [(p.kind, p.id) for p in shown], viewer)
-    reasons = {(p.kind, p.id): p.reason for p in shown}
-    for item in items:
-        item.reason = reasons[item.kind, item.id]
     feed = Feed(items, "for_you", "", follows=False, cold=cold)
     if offset + PAGE < len(picks):
         feed.next_cursor = f"fy_{started}_{offset + PAGE}"
@@ -221,7 +210,7 @@ SELECT * FROM (
     SELECT i.kind, i.id, i.author_id,
            (:lowers AND s.seen_at IS NOT NULL AND s.seen_at < to_timestamp(:started))::int
              AS seen,
-           round(({key})::numeric, 6) AS key, i.label
+           round(({key})::numeric, 6) AS key
       FROM ({items_sql}) i
       LEFT JOIN feed_seen s
         ON s.user_id = :viewer AND s.target_type = i.kind AND s.target_id = i.id
@@ -254,12 +243,8 @@ SELECT * FROM (
     more = len(rows) > PAGE
     rows = rows[:PAGE]
     feed = Feed(await _filled(db, storage, avatars, rows, viewer), tab, sort, follows=False)
-    if tab == "popular":
-        labels = {(row[0], row[1]): row[5] for row in rows}
-        for item in feed.items:
-            item.reason = POPULAR_OVER.get(labels[item.kind, item.id] or "", "")
     if more and rows:
-        kind, id_, _, seen, key_value, _ = rows[-1]
+        kind, id_, _, seen, key_value = rows[-1]
         feed.next_cursor = str(Cursor(started, seen, key_value, kind, id_))
     return feed
 

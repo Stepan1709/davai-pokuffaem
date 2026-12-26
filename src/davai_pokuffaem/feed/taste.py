@@ -86,7 +86,7 @@ site AS MATERIALIZED (
     SELECT s.weight, rs.recipe_id, rs.cuisine_id, rs.dish_type_id, r.author_id
       FROM signal s JOIN recipe r ON r.id = s.recipe_id JOIN recipe_search rs ON rs.recipe_id = r.id
 ), cuisines AS (
-    SELECT q.id, q.name, {_leaning("w.weight", "n.count")} AS leaning,
+    SELECT q.id, {_leaning("w.weight", "n.count")} AS leaning,
            -- Hardly ever chosen, though there is something to choose.
            coalesce(w.weight, 0) / (SELECT coalesce(sum(weight), 0) + 0.001 FROM signal)
              < 0.25 * n.count / (SELECT total FROM site) AS strange
@@ -95,9 +95,8 @@ site AS MATERIALIZED (
       LEFT JOIN (SELECT cuisine_id, sum(weight) AS weight FROM chosen GROUP BY 1) w
         ON w.cuisine_id = n.cuisine_id
 ), types AS (
-    SELECT d.id, d.name, {_leaning("w.weight", "n.count")} AS leaning
+    SELECT n.dish_type_id AS id, {_leaning("w.weight", "n.count")} AS leaning
       FROM (SELECT dish_type_id, count(*) FROM recipe_search GROUP BY 1) n
-      JOIN dish_type d ON d.id = n.dish_type_id
       LEFT JOIN (SELECT dish_type_id, sum(weight) AS weight FROM chosen GROUP BY 1) w
         ON w.dish_type_id = n.dish_type_id
 ), authors AS (
@@ -117,10 +116,9 @@ site AS MATERIALIZED (
       FROM lines l JOIN products p ON p.id = l.id GROUP BY l.recipe_id
 ), recipes AS MATERIALIZED (
     SELECT r.id, r.author_id, r.created_at, r.trend_score, r.hidden, r.visibility, r.slug,
-           c.id AS cuisine_id, c.name AS cuisine_name, coalesce(c.strange, false) AS strange,
+           coalesce(c.strange, false) AS strange,
            coalesce(c.leaning / greatest((SELECT max(leaning) FROM cuisines), {CLEAR}), 0)
              AS cuisine,
-           t.name AS type_name,
            coalesce(t.leaning / greatest((SELECT max(leaning) FROM types), {CLEAR}), 0) AS type,
            coalesce(a.share, 0) AS author,
            coalesce(n.product / nullif((SELECT max(product) FROM nearness), 0), 0) AS product,
@@ -142,14 +140,14 @@ site AS MATERIALIZED (
      ORDER BY pr.post_id, r.cuisine + r.product DESC, r.id
 ), items AS (
     SELECT 'recipe' AS kind, r.id, r.id AS recipe_id, r.author_id, r.created_at, r.trend_score,
-           r.cuisine_name, r.type_name, r.strange, r.cuisine, r.type, r.product, r.author
+           r.strange, r.cuisine, r.type, r.product, r.author
       FROM recipes r JOIN "user" u ON u.id = r.author_id
      WHERE NOT r.hidden AND r.slug IS NOT NULL AND NOT u.hidden AND NOT r.forbidden
        AND NOT r.known AND r.author_id <> :viewer AND {{recipes_seen_by}}
     UNION ALL
     -- Without a recipe a post goes by its author and by itself.
     SELECT 'post', p.id, b.id, p.author_id, p.created_at, p.trend_score,
-           b.cuisine_name, b.type_name, coalesce(b.strange, false), coalesce(b.cuisine * b.new, 0),
+           coalesce(b.strange, false), coalesce(b.cuisine * b.new, 0),
            coalesce(b.type * b.new, 0), coalesce(b.product * b.new, 0),
            greatest(coalesce(b.author, 0), coalesce(a.share, 0))
       FROM post p JOIN "user" u ON u.id = p.author_id
@@ -167,24 +165,10 @@ site AS MATERIALIZED (
         ON s.user_id = :viewer AND s.target_type = i.kind AND s.target_id = i.id
 ), best AS MATERIALIZED (
     SELECT * FROM scored ORDER BY seen, score DESC, kind, id DESC LIMIT :longest
-), names AS (
-    SELECT recipe_id, array_agg(name ORDER BY near DESC) FILTER (WHERE place <= 2) AS products
-      FROM (SELECT v.recipe_id, g.name, p.leaning * p.idf AS near,
-                   row_number() OVER (PARTITION BY v.recipe_id ORDER BY p.leaning * p.idf DESC)
-                     AS place
-              FROM (SELECT DISTINCT recipe_id FROM best) b
-              -- The products themselves, without the groups they belong to.
-              JOIN recipe_search v ON v.recipe_id = b.recipe_id
-              JOIN recipe_ingredient ri ON ri.revision_id = v.revision_id
-              JOIN ingredient g ON g.id = ri.ingredient_id
-              JOIN products p ON p.id = g.id AND p.leaning > 0
-             GROUP BY v.recipe_id, g.name, p.leaning, p.idf) n
-     GROUP BY recipe_id
 )
-SELECT o.kind, o.id, o.recipe_id, o.author_id, o.cuisine_name, o.type_name, o.strange, o.cuisine,
-       o.type, o.product, o.author, o.seen, o.trend_score, n.products,
+SELECT o.kind, o.id, o.recipe_id, o.author_id, o.strange, o.seen,
        (SELECT count(*) FROM chosen) AS known
-  FROM best o LEFT JOIN names n ON n.recipe_id = o.recipe_id
+  FROM best o
  ORDER BY o.seen, o.score DESC, o.kind, o.id DESC"""  # noqa: S608 (only constants)
 _POSTS = (
     "(NOT u.closed OR EXISTS (SELECT 1 FROM follow f WHERE f.follower_id = :viewer"
@@ -200,29 +184,6 @@ _RECIPES = (
 class Pick:
     kind: str
     id: int
-    # Why it is here, in words for the reader.
-    reason: str
-
-
-def _reason(row: Any) -> str:
-    """The strongest thing that brought it here."""
-    ways = {
-        "product": 0.30 * float(row.product) if row.products else 0,
-        "cuisine": 0.30 * float(row.cuisine) if row.cuisine_name else 0,
-        "type": 0.20 * float(row.type) if row.type_name else 0,
-        "author": 0.05 * float(row.author),
-    }
-    best = max(ways, key=lambda way: ways[way])
-    # Something in common is in almost every dish: it takes more than a trace of it.
-    if ways[best] >= 0.04:
-        if best == "product":
-            return "Вы часто выбираете: " + ", ".join(name.lower() for name in row.products)
-        if best == "cuisine":
-            return f"Вам близка {row.cuisine_name} кухня"
-        if best == "type":
-            return f"Вы часто выбираете {row.type_name}"
-        return "Вам нравится этот автор"
-    return "Сейчас популярно" if row.trend_score > 0 else "Свежее на сайте"
 
 
 def arrange(rows: list[Any]) -> list[Pick]:
@@ -240,16 +201,13 @@ def arrange(rows: list[Any]) -> list[Pick]:
 
     while queue:
         fitting = [i for i, row in enumerate(queue) if fits(row)] or list(range(len(queue)))
-        at, reason = fitting[0], ""
+        at = fitting[0]
         if knows and (len(picks) + 1) % EXPLORE_EVERY == 0:
-            new = next((i for i in fitting if queue[i].strange), None)
-            if new is not None:
-                at = new
-                reason = f"Попробуйте новое: {queue[at].cuisine_name} кухня"
+            at = next((i for i in fitting if queue[i].strange), at)
         row = queue.pop(at)
         authors.append(row.author_id)
         recipes.append(row.recipe_id)
-        picks.append(Pick(row.kind, row.id, reason or _reason(row)))
+        picks.append(Pick(row.kind, row.id))
     return picks
 
 
@@ -275,11 +233,11 @@ async def listed(
     db: AsyncSession, cache: Redis, viewer_id: int, started: int, *, again: bool
 ) -> tuple[list[Pick], bool]:
     """The same list for all the pages of one scrolling, kept for an hour."""
-    key = f"foryou:{viewer_id}:{started}"
+    key = f"picks:{viewer_id}:{started}"
     if again and (kept := await cache.get(key)) is not None:
         picks, cold = json.loads(kept)
         return [Pick(*pick) for pick in picks], cold
     picks, cold = await ranked(db, viewer_id, started)
-    body = json.dumps([[[p.kind, p.id, p.reason] for p in picks], cold], ensure_ascii=False)
+    body = json.dumps([[[p.kind, p.id] for p in picks], cold])
     await cache.set(key, body, ex=KEEP_SECONDS)
     return picks, cold

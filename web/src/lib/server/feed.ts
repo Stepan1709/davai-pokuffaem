@@ -1,6 +1,6 @@
 import type { Card, Face, Post } from '#lib/types.js';
 
-export type FeedItem = { kind: 'post' | 'recipe'; id: number; post: Post | null; recipe: Card | null; author: Face | null; liked: boolean; at: string | null; /** Why it is shown, in the tabs that choose. */ reason: string };
+export type FeedItem = { kind: 'post' | 'recipe'; id: number; post: Post | null; recipe: Card | null; author: Face | null; liked: boolean; at: string | null; };
 
 export type Feed = {
 	items: FeedItem[];

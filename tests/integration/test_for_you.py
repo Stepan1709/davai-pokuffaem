@@ -58,9 +58,7 @@ def titles(found: dict) -> list[str]:  # type: ignore[type-arg]
     return [i["recipe"]["title"] for i in found["items"] if i["recipe"]]
 
 
-def test_the_cuisine_one_cooks_comes_first_and_says_why(
-    client: TestClient, database: Database
-) -> None:
+def test_the_cuisine_one_cooks_comes_first(client: TestClient, database: Database) -> None:
     known = kitchen(client, database)
     person = reader(client, database)
     cooked(database, person, known["Паста с курицей"])
@@ -68,7 +66,6 @@ def test_the_cuisine_one_cooks_comes_first_and_says_why(
     found = for_you(client)
 
     assert set(titles(found)[:2]) == {"Ризотто", "Лазанья"}
-    assert "итальянская" in found["items"][0]["reason"]
     # What is cooked already is known without us.
     assert "Паста с курицей" not in titles(found)
     assert found["cold"] is False
@@ -80,13 +77,6 @@ def test_products_matter_across_cuisines(client: TestClient, database: Database)
     make(client, database, "Плов с курицей", lines(("Курица", "100")), cuisine="korean")
     make(client, database, "Каша", lines(("Семечки", "100")), cuisine="korean")
     logout(client)
-    # A group of products is not named next to its product.
-    database.fetch(
-        "WITH g AS (INSERT INTO ingredient (name, name_normalized, source, status)"
-        " VALUES ('Птица', 'птица', 'label', 'verified') RETURNING id)"
-        " UPDATE ingredient SET parent_id = (SELECT id FROM g) WHERE name = 'Курица'"
-    )
-    database.reindex()
     person = reader(client, database)
     cooked(database, person, known["Паста с курицей"])
 
@@ -94,8 +84,6 @@ def test_products_matter_across_cuisines(client: TestClient, database: Database)
 
     order = titles(found)
     assert order.index("Плов с курицей") < order.index("Каша")
-    [item] = [i for i in found["items"] if i["recipe"]["title"] == "Плов с курицей"]
-    assert item["reason"] == "Вы часто выбираете: курица"
 
 
 def test_likes_and_favourites_tell_the_taste_and_leave_the_list(
@@ -153,8 +141,6 @@ def test_every_fifth_is_from_an_unfamiliar_cuisine(client: TestClient, database:
 
     cuisines = [i["recipe"]["title"].split("-")[0] for i in items[:10]]
     assert cuisines == (["italian"] * 4 + ["russian"]) * 2
-    assert items[4]["reason"] == "Попробуйте новое: русская кухня"
-    assert "итальянская" in items[0]["reason"]
 
 
 def test_one_author_does_not_take_three_places_in_a_row(
@@ -273,14 +259,15 @@ def test_a_large_cuisine_does_not_drown_a_small_favourite(
 
 
 def test_other_is_not_a_cuisine_one_can_love(client: TestClient, database: Database) -> None:
-    other, _ = many(database, "other", 30), many(database, "russian", 30)
+    other, german = many(database, "other", 60), many(database, "german", 30)
     database.reindex()
     person = reader(client, database)
-    cooked(database, person, *other[:10])
+    # Twice as much of "other", yet only the German dishes have something in common.
+    cooked(database, person, *other[:20], *german[:12])
 
-    reasons = {item["reason"] for item in for_you(client)["items"]}
+    first = titles(for_you(client))[:4]
 
-    assert not any("другая" in reason for reason in reasons)
+    assert all(title.startswith("german") for title in first)
 
 
 def test_a_kind_of_dish_may_be_the_taste(client: TestClient, database: Database) -> None:
@@ -294,7 +281,6 @@ def test_a_kind_of_dish_may_be_the_taste(client: TestClient, database: Database)
     found = for_you(client)
 
     assert sum("drink" in title for title in titles(found)[:8]) >= 6
-    assert "напиток" in found["items"][0]["reason"]
 
 
 def test_one_recipe_does_not_come_back_at_once(client: TestClient, database: Database) -> None:
