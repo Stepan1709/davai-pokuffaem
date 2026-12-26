@@ -125,7 +125,7 @@
 <svelte:head><title>Каталог рецептов — Давай покуфаем</title></svelte:head>
 
 <main class="container">
-	<div class="page-head"><h1>Каталог</h1></div>
+	<div class="page-head section-head"><h1>Каталог</h1></div>
 
 	<form class="card form catalog-form" method="get" action="/catalog" bind:this={form} oninput={typed} onchange={chose}
 		onsubmit={(event) => { event.preventDefault(); search(0); }}>

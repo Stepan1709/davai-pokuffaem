@@ -9,7 +9,7 @@
 <svelte:head><title>Челленджи — Давай покуфаем</title></svelte:head>
 
 <main class="container stack">
-	<div class="page-head"><h1>Челленджи</h1></div>
+	<div class="page-head section-head"><h1>Челленджи</h1></div>
 	<p class="muted challenge-how">Приготовьте подходящее блюдо и напишите пост с фото и рецептом: он засчитается сам, записываться не нужно. Один рецепт засчитывается один раз.</p>
 	{#if data.current.length}
 		<div class="challenges">{#each data.current as challenge (challenge.id)}<ChallengeCard {challenge} />{/each}</div>

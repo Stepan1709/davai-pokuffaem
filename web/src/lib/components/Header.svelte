@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Session } from '#lib/types.js';
 	import type { Theme } from '#lib/theme.js';
+	import { section } from '#lib/sections.js';
 	import { afterNavigate } from '$app/navigation';
 	import Avatar from './Avatar.svelte';
 	import Bell from './Bell.svelte';
@@ -8,6 +9,15 @@
 
 	let { session, theme, path }: { session: Session; theme: Theme; path: string } = $props();
 	const user = $derived(session.user);
+
+	const SECTIONS = [
+		['/feed', 'Лента'],
+		['/catalog', 'Каталог'],
+		['/collections', 'Подборки'],
+		['/challenges', 'Челленджи'],
+		['/people', 'Люди']
+	];
+	const here = $derived(section(path, user?.face.handle));
 
 	// The menus are <details>, so they open without scripts too; with them they close
 	// after a choice, on a click elsewhere and on Escape. On a phone the sections of the
@@ -62,11 +72,9 @@
 		</a>
 		<nav class="nav" aria-label="Основное меню">
 			{#snippet links()}
-				<a href="/feed">Лента</a>
-				<a href="/catalog">Каталог</a>
-				<a href="/collections">Подборки</a>
-				<a href="/challenges">Челленджи</a>
-				<a href="/people">Люди</a>
+				{#each SECTIONS as [href, name] (href)}
+					<a {href} aria-current={here !== href ? undefined : path.split('?')[0] === href ? 'page' : 'true'}>{name}</a>
+				{/each}
 			{/snippet}
 			<span class="nav-links">{@render links()}</span>
 			<details class="menu sections-menu" bind:this={sections} bind:open={sectionsOpen}>
@@ -82,7 +90,7 @@
 			{#if user}
 				{#if user.confirmed}<Bell unread={user.unread} />{/if}
 				<details class="menu" bind:this={menu} bind:open>
-					<summary>
+					<summary aria-current={here === '/profile' ? 'true' : undefined}>
 						<Avatar face={user.face} size={28} />
 						<span class="menu-label">Профиль</span>
 					</summary>

@@ -39,7 +39,7 @@
 {/snippet}
 
 <main class="container stack">
-	<div class="page-head"><h1>Люди</h1></div>
+	<div class="page-head section-head"><h1>Люди</h1></div>
 	<form class="card form" method="get" action="/people"
 		oninput={(event) => search((event.target as HTMLInputElement).value, 300)}
 		onsubmit={(event) => { event.preventDefault(); search((event.currentTarget.elements.namedItem('q') as HTMLInputElement).value, 0); }}>
