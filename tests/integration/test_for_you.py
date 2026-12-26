@@ -1,3 +1,5 @@
+from itertools import pairwise
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -141,30 +143,18 @@ def test_without_a_taste_it_says_so_and_shows_what_is_liked_now(
 
 
 def test_every_fifth_is_from_an_unfamiliar_cuisine(client: TestClient, database: Database) -> None:
-    known = kitchen(client, database)
-    database.fetch(
-        "INSERT INTO recipe (author_id, slug, visibility)"
-        " SELECT author_id, 'extra-' || n, 'public' FROM recipe, generate_series(1, 12) n"
-        f" WHERE id = {known['Ризотто']}"
-    )
-    database.fetch(
-        "INSERT INTO recipe_revision (recipe_id, number, status, title, cuisine_id)"
-        " SELECT id, 1, 'published', slug, (SELECT id FROM cuisine WHERE code = 'italian')"
-        " FROM recipe WHERE slug LIKE 'extra-%'"
-    )
-    database.fetch(
-        "UPDATE recipe r SET published_revision_id = v.id FROM recipe_revision v"
-        " WHERE v.recipe_id = r.id AND r.slug LIKE 'extra-%'"
-    )
+    italian = many(database, "italian", 30)
+    many(database, "russian", 60)
     database.reindex()
     person = reader(client, database)
-    cooked(database, person, known["Паста с курицей"])
+    cooked(database, person, *italian[:10])
 
-    order = titles(for_you(client))
+    items = for_you(client)["items"]
 
-    assert order[4] in RUSSIAN and not set(order[:4]) & set(RUSSIAN)
-    assert order[9] in RUSSIAN
-    assert "новое" in for_you(client)["items"][4]["reason"].lower()
+    cuisines = [i["recipe"]["title"].split("-")[0] for i in items[:10]]
+    assert cuisines == (["italian"] * 4 + ["russian"]) * 2
+    assert items[4]["reason"] == "Попробуйте новое: русская кухня"
+    assert "итальянская" in items[0]["reason"]
 
 
 def test_one_author_does_not_take_three_places_in_a_row(
@@ -238,3 +228,89 @@ def test_the_reader_who_scrolls_later_gets_a_fresh_list(
     assert for_you(client, cursor="fy_1000_999")["items"] == []
     assert for_you(client, cursor="junk")["items"]
     worker(database, recount=True)
+
+
+def many(database: Database, cuisine: str, count: int, dish_type: str = "dinner") -> list[int]:
+    """Published recipes of one cuisine by people of whom each has a few."""
+    database.fetch(
+        "INSERT INTO \"user\" (email, handle) SELECT 'chef' || n || '@example.com', 'chef' || n"
+        " FROM generate_series(1, 40) n ON CONFLICT DO NOTHING"
+    )
+    database.fetch(
+        "INSERT INTO recipe (author_id, slug, visibility, created_at)"
+        f" SELECT u.id, '{cuisine}-{dish_type}-' || n, 'public', now() - interval '90 days'"
+        f" FROM generate_series(1, {count}) n JOIN \"user\" u ON u.handle = 'chef' || (n % 40 + 1)"
+    )
+    database.fetch(
+        "INSERT INTO recipe_revision (recipe_id, number, status, title, cuisine_id, dish_type_id)"
+        " SELECT id, 1, 'published', slug,"
+        f" (SELECT id FROM cuisine WHERE code = '{cuisine}'),"
+        f" (SELECT id FROM dish_type WHERE code = '{dish_type}')"
+        f" FROM recipe WHERE slug LIKE '{cuisine}-{dish_type}-%'"
+    )
+    database.fetch(
+        "UPDATE recipe r SET published_revision_id = v.id FROM recipe_revision v"
+        " WHERE v.recipe_id = r.id AND r.published_revision_id IS NULL"
+    )
+    rows = database.fetch(
+        f"SELECT id FROM recipe WHERE slug LIKE '{cuisine}-{dish_type}-%' ORDER BY id"
+    )
+    return [row["id"] for row in rows]
+
+
+def test_a_large_cuisine_does_not_drown_a_small_favourite(
+    client: TestClient, database: Database
+) -> None:
+    # Of 150 Russian recipes the reader took 12, of 20 German ones 8: they love the German.
+    russian, german = many(database, "russian", 150), many(database, "german", 20)
+    database.reindex()
+    person = reader(client, database)
+    cooked(database, person, *russian[:12], *german[:8])
+
+    first = titles(for_you(client))[:9]
+
+    assert sum(title.startswith("german") for title in first) >= 7
+
+
+def test_other_is_not_a_cuisine_one_can_love(client: TestClient, database: Database) -> None:
+    other, _ = many(database, "other", 30), many(database, "russian", 30)
+    database.reindex()
+    person = reader(client, database)
+    cooked(database, person, *other[:10])
+
+    reasons = {item["reason"] for item in for_you(client)["items"]}
+
+    assert not any("другая" in reason for reason in reasons)
+
+
+def test_a_kind_of_dish_may_be_the_taste(client: TestClient, database: Database) -> None:
+    drinks = [i for c in ("russian", "italian") for i in many(database, c, 12, "drink")]
+    many(database, "russian", 60)
+    many(database, "italian", 60)
+    database.reindex()
+    person = reader(client, database)
+    cooked(database, person, *drinks[::3])
+
+    found = for_you(client)
+
+    assert sum("drink" in title for title in titles(found)[:8]) >= 6
+    assert "напиток" in found["items"][0]["reason"]
+
+
+def test_one_recipe_does_not_come_back_at_once(client: TestClient, database: Database) -> None:
+    ids = many(database, "russian", 30)
+    database.fetch(
+        'INSERT INTO post (author_id, text) SELECT id, handle FROM "user" WHERE handle IN'
+        " ('chef11', 'chef12', 'chef13', 'chef14')"
+    )
+    database.fetch(f"INSERT INTO post_recipe SELECT id, 0, {ids[0]} FROM post")
+    database.reindex()
+    reader(client, database)
+
+    items = for_you(client)["items"]
+    about = [
+        n for n, i in enumerate(items)
+        if i["post"] or i["recipe"]["title"] == "russian-dinner-1"
+    ]  # fmt: skip
+
+    assert all(later - earlier > 10 for earlier, later in pairwise(about))
