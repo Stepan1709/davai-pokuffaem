@@ -130,21 +130,20 @@
 <svelte:head><title>Лента — Давай покуфаем</title></svelte:head>
 
 <main class="container feed">
-	<div class="feed-head">
-		<h1>Лента</h1>
-		{#if data.feed.tab === 'follows' && data.feed.follows}
-			<nav class="feed-sorts" aria-label="Порядок">
-				{#each SORTS as [value, label] (value)}
-					<a href="?tab=follows&sort={value}" aria-current={data.feed.sort === value ? 'page' : undefined}>{label}</a>
-				{/each}
-			</nav>
-		{/if}
-	</div>
+	<!-- For those who listen to the page: the tabs say it to the others. -->
+	<h1 class="sr-only">Лента</h1>
 	<nav class="feed-tabs" aria-label="Что показывать">
 		{#each TABS as [value, label] (value)}
 			{#if value !== 'follows' || data.signed_in}<a href={value === 'all' ? '/feed' : `/feed?tab=${value}`} aria-current={data.feed.tab === value ? 'page' : undefined}>{label}</a>{/if}
 		{/each}
 	</nav>
+	{#if data.feed.tab === 'follows' && data.feed.follows}
+		<nav class="feed-sorts" aria-label="Порядок">
+			{#each SORTS as [value, label] (value)}
+				<a href="?tab=follows&sort={value}" aria-current={data.feed.sort === value ? 'page' : undefined}>{label}</a>
+			{/each}
+		</nav>
+	{/if}
 
 	{#if data.challenges.length}
 		<div class="challenges">{#each data.challenges as challenge (challenge.id)}<ChallengeCard {challenge} />{/each}</div>
@@ -172,7 +171,6 @@
 		<div class="stack feed-items">
 			{#each items as item (item.kind + item.id)}
 				<div {@attach watch} data-item="{item.kind}:{item.id}">
-					{#if item.reason}<p class="feed-reason">{item.reason}</p>{/if}
 					{#if item.post}
 						<PostCard post={item.post} signedIn={data.signed_in} reasons={data.post_reasons} />
 					{:else if item.recipe}

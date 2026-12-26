@@ -7,7 +7,7 @@
 <svelte:head><title>Подборки — Давай покуфаем</title></svelte:head>
 
 <main class="container">
-	<div class="page-head"><h1>Подборки</h1></div>
+	<div class="page-head section-head"><h1>Подборки</h1></div>
 	<p><a class="btn" href="/collections/week">Меню на неделю</a></p>
 	<ul class="list" style="margin-top: 1.5rem">
 		{#each data.collections as item (item.id)}
