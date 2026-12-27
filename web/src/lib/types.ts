@@ -260,7 +260,8 @@ export interface RecipePage {
 		optional: boolean;
 		to_taste: boolean;
 	}[];
-	steps: { text: string; minutes: number | null; photo: string | null; photo_large: string | null }[];
+	/** `seconds` is the timer of the step. */
+	steps: { text: string; seconds: number | null; photo: string | null; photo_large: string | null }[];
 	photos: { medium: string; large: string; width: number; height: number }[];
 	per_serving: Facts;
 	per_100g: Facts | null;

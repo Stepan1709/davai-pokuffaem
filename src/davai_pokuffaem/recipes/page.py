@@ -48,7 +48,8 @@ class PagePhoto:
 @dataclass
 class PageStep:
     text: str
-    minutes: int | None
+    # The timer.
+    seconds: int | None
     photo: str | None
     photo_large: str | None
 
@@ -335,7 +336,7 @@ async def build(
         steps=[
             PageStep(
                 s.text,
-                s.timer_seconds // 60 if s.timer_seconds else None,
+                s.timer_seconds,
                 photos.url(storage, s.photo_key, "m") if s.photo_key else None,
                 photos.url(storage, s.photo_key, "l") if s.photo_key else None,
             )

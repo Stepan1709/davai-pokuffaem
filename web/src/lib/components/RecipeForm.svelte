@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Field from './Field.svelte';
 	import Notice from './Notice.svelte';
+	import { listen, longest, duration, spoken, times, type Ear, type Time } from '#lib/steptime.js';
 	import { untrack } from 'svelte';
 	import { blankLine, blankStep, type EditorData, type LineValues, type StepValues, type SubData } from '#lib/editor.js';
 
@@ -18,9 +19,28 @@
 	let lines = $state<LineValues[]>(
 		(start.values.lines.length ? start.values.lines : [blankLine(), blankLine(), blankLine()]).map(filled)
 	);
+	/** The timer of a step follows its text until the author sets it by hand. */
+	const ears = new WeakMap<object, Ear>();
 	let steps = $state<StepValues[]>(start.values.steps.length ? start.values.steps : [blankStep(), blankStep()]);
+
 	let suggestions = $state<string[]>([]);
 	let typing: ReturnType<typeof setTimeout> | undefined;
+
+	/** Heard once as it was before the first change, so that an old text does not fill the timer. */
+	const listening = (step: StepValues) => () => {
+		untrack(() => {
+			if (!ears.has(step)) ears.set(step, listen(step));
+		});
+	};
+	function heard(step: StepValues, text: string) {
+		const timer = ears.get(step)?.hear(text, step);
+		if (timer) Object.assign(step, timer);
+	}
+	function timed(step: StepValues) {
+		if (!step.minutes.trim() && !step.seconds.trim()) ears.get(step)?.erased();
+	}
+	/** The timer of a step in seconds, as far as it is typed right. */
+	const set = (step: StepValues) => (Number(step.minutes) || 0) * 60 + (Number(step.seconds) || 0);
 
 	const values = start.values;
 	const errors = start.errors;
@@ -49,6 +69,16 @@
 	}
 
 </script>
+
+{#snippet several(step: StepValues, found: Time[])}
+	{#if found.length > 1}
+		<p class="step-hint" role="status">
+			В этом шаге несколько действий, и у каждого своё время: {spoken(found.map((time) => time.words))}. Лучше разделить их на отдельные шаги, тогда у каждого будет свой таймер.{#if set(step) && set(step) === longest(found)}{' '}Пока стоит самое долгое: {duration(set(step))}.{/if}
+		</p>
+	{:else if found.length && set(step) === found[0].seconds}
+		<p class="muted step-took">Время взято из текста шага. Можно изменить или стереть.</p>
+	{/if}
+{/snippet}
 
 <form class="form" method="post" action="?/save" enctype="multipart/form-data">
 	{#each ['products', 'ingredients', 'steps'] as key (key)}
@@ -152,16 +182,18 @@
 		<h2>Шаги</h2>
 		<input type="hidden" name="step_count" value={steps.length} />
 		{#each steps as step, i (i)}
-			<fieldset class="line">
+			<fieldset class="line" {@attach listening(step)}>
 				<div class="field">
 					<label for="step_text_{i}">Шаг {i + 1}</label>
-					<textarea id="step_text_{i}" name="step_text_{i}" rows="3" bind:value={step.text}></textarea>
+					<textarea id="step_text_{i}" name="step_text_{i}" rows="3" bind:value={step.text} oninput={(event) => heard(step, event.currentTarget.value)}></textarea>
 				</div>
 				{#each hints('step_' + (i + 1)) as typo (typo.word)}<p class="typo">Возможная опечатка: <mark>{typo.word}</mark> → {typo.suggestion}</p>{/each}
-				<div class="field" style="max-width: 14rem">
-					<label for="step_minutes_{i}">Таймер, мин (необязательно)</label>
-					<input id="step_minutes_{i}" name="step_minutes_{i}" inputmode="numeric" bind:value={step.minutes} />
+				<div class="step-timer" role="group" aria-label="Таймер шага {i + 1}">
+					<span class="label">Таймер (необязательно)</span>
+					<input id="step_minutes_{i}" name="step_minutes_{i}" inputmode="numeric" maxlength="5" aria-label="Минуты" bind:value={step.minutes} oninput={() => timed(step)} /> мин
+					<input id="step_seconds_{i}" name="step_seconds_{i}" inputmode="numeric" maxlength="2" aria-label="Секунды" bind:value={step.seconds} oninput={() => timed(step)} /> сек
 				</div>
+				{@render several(step, times(step.text))}
 				{#if errors['step_' + i]}<p class="field-error">{errors['step_' + i]}</p>{/if}
 				{#if step.photo_key}
 					<img class="thumb" src={start.thumbs[step.photo_key]} alt="Фото шага {i + 1}" />

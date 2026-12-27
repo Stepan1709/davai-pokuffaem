@@ -29,7 +29,7 @@ def test_cooking_page_has_the_steps_timers_and_ingredients(
     assert page.status_code == 200
     recipe = page.json()["recipe"]
     assert page.json()["slug"] == slug
-    assert [(step["text"], step["minutes"]) for step in recipe["steps"]] == [("Смешать.", 10)]
+    assert [(step["text"], step["seconds"]) for step in recipe["steps"]] == [("Смешать.", 600)]
     assert {line["name"] for line in recipe["lines"]} == {"Рис", "Грецкий орех"}
     assert page.json()["verdict"] is None
 

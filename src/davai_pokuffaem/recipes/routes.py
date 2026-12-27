@@ -97,6 +97,7 @@ def _read(form: FormData) -> service.RecipeData:
             _field(form, f"step_text_{i}"),
             _field(form, f"step_minutes_{i}"),
             "" if f"step_photo_drop_{i}" in form else _field(form, f"step_photo_key_{i}"),
+            _field(form, f"step_seconds_{i}"),
         )
         for i in range(_count(form, "step_count"))
     ]

@@ -98,8 +98,10 @@ class LineData:
 @dataclass
 class StepData:
     text: str = ""
+    # The timer: minutes and the seconds over them.
     minutes: str = ""
     photo_key: str = ""
+    seconds: str = ""
 
 
 @dataclass
@@ -139,6 +141,13 @@ def _whole(text: str, low: int, high: int) -> int | None:
     if not text.isascii() or not text.isdecimal() or not low <= int(text) <= high:
         raise ValueError
     return int(text)
+
+
+def _timer(step: StepData) -> int | None:
+    """In seconds; nothing when neither part is given or both are zero."""
+    minutes = _whole(step.minutes, 0, MAX_MINUTES) or 0
+    seconds = _whole(step.seconds, 0, 59) or 0
+    return minutes * 60 + seconds or None
 
 
 def _amount(text: str, high: Decimal) -> Decimal | None:
@@ -353,7 +362,8 @@ async def as_data(db: AsyncSession, revision: RecipeRevision) -> RecipeData:
         steps=[
             StepData(
                 text=step.text,
-                minutes=str(step.timer_seconds // 60) if step.timer_seconds else "",
+                minutes=str((step.timer_seconds or 0) // 60 or ""),
+                seconds=str((step.timer_seconds or 0) % 60 or ""),
                 photo_key=step.photo_key or "",
             )
             for step in revision.steps
@@ -529,12 +539,12 @@ async def save(
             errors[f"step_{row}"] = f"Шаг не длиннее {MAX_TEXT} символов."
             continue
         try:
-            minutes = _whole(step.minutes, 1, MAX_MINUTES)
+            timer = _timer(step)
         except ValueError:
-            errors[f"step_{row}"] = "Таймер: целое число минут."
+            errors[f"step_{row}"] = "Таймер: целое число минут и до 59 секунд."
             continue
         if not text:
-            if minutes is not None:
+            if timer is not None:
                 errors[f"step_{row}"] = "У шага с таймером должен быть текст."
             continue
         if len(steps) >= MAX_STEPS:
@@ -544,7 +554,7 @@ async def save(
             RecipeStep(
                 position=len(steps),
                 text=text,
-                timer_seconds=minutes * 60 if minutes else None,
+                timer_seconds=timer,
                 photo_key=step.photo_key if step.photo_key in allowed else None,
             )
         )
