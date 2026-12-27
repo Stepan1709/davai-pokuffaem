@@ -11,6 +11,7 @@ from davai_pokuffaem.accounts import external, external_routes
 from davai_pokuffaem.accounts import routes as accounts_routes
 from davai_pokuffaem.ai import providers
 from davai_pokuffaem.boards import routes as board_routes
+from davai_pokuffaem.boards import shopping as board_shopping
 from davai_pokuffaem.catalog import routes as catalog_routes
 from davai_pokuffaem.challenges import routes as challenge_routes
 from davai_pokuffaem.collections import routes as collection_routes
@@ -101,6 +102,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(streak_routes.router)
     app.include_router(year_routes.router)
     app.include_router(board_routes.router)
+    app.include_router(board_shopping.router)
     app.include_router(challenge_routes.router)
     app.include_router(challenge_routes.admin_router)
     app.include_router(feedback_routes.router)

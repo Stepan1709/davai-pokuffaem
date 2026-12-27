@@ -30,6 +30,8 @@ from davai_pokuffaem.people import follows, handles, visibility
 from davai_pokuffaem.people import service as people
 from davai_pokuffaem.recipes.favorites import published
 from davai_pokuffaem.recipes.models import Recipe
+from davai_pokuffaem.shopping import service as shopping
+from davai_pokuffaem.shopping.models import ShoppingRecipe
 
 TITLE_LIMIT = 60
 # Boards one person owns, people on a board with those invited, recipes on it.
@@ -522,6 +524,7 @@ async def remove(db: AsyncSession, user_id: int, board_id: int, item_id: int) ->
     if user_id not in (owner_id, item.added_by):
         return False
     await db.delete(item)
+    await shopping.put_off(db, shopping.Whose(board_id=board_id), item.recipe_id)
     return True
 
 
@@ -537,6 +540,29 @@ async def vote(db: AsyncSession, user_id: int, board_id: int, item_id: int, *, o
             delete(BoardVote).where(BoardVote.item_id == item_id, BoardVote.user_id == user_id)
         )
     return True
+
+
+async def is_member(db: AsyncSession, board_id: int, user_id: int) -> bool:
+    return await _status(db, board_id, user_id) == ACTIVE
+
+
+async def to_collect(db: AsyncSession, board_id: int, user_id: int) -> list[int]:
+    """Dishes of the board that are not in its shopping list, of those this person may see."""
+    listed = select(ShoppingRecipe.recipe_id).where(ShoppingRecipe.board_id == board_id)
+    rows = (
+        await db.scalars(
+            select(Recipe)
+            .join(BoardRecipe, BoardRecipe.recipe_id == Recipe.id)
+            .where(
+                BoardRecipe.board_id == board_id,
+                Recipe.id.not_in(listed),
+                Recipe.hidden.is_(False),
+                Recipe.published_revision_id.is_not(None),
+            )
+            .order_by(BoardRecipe.id)
+        )
+    ).all()
+    return [r.id for r in rows if await visibility.can_see(db, r.visibility, r.author_id, user_id)]
 
 
 @dataclass

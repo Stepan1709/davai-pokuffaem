@@ -136,7 +136,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "posts": posts,
         "favorites": await favorites.slugs(db, user.id),
         "cooked": await cooked.exported(db, user.id),
-        "shopping": await shopping.exported(db, user.id),
+        "shopping": await shopping.exported(db, shopping.Whose(user.id)),
         "challenges": await challenges.exported(db, user.id),
         "awards": await awards.exported(db, user.id),
         "streaks": await streaks.exported(db, user.id),

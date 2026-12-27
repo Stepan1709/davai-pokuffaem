@@ -3010,3 +3010,12 @@ form[aria-busy='true'] button[type='submit'] {
 .board-join .row {
 	justify-content: center;
 }
+.collect p {
+	margin: 0;
+}
+.collect .row {
+	align-items: flex-end;
+}
+.collect .field {
+	flex: 0 1 14rem;
+}

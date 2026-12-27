@@ -13,6 +13,7 @@ from sqlalchemy import ColumnElement, delete, exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import User
+from davai_pokuffaem.boards.models import Board
 from davai_pokuffaem.ingredients.grams import MASS, VOLUME
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
 from davai_pokuffaem.people import visibility
@@ -22,6 +23,8 @@ from davai_pokuffaem.recipes.page import number
 from davai_pokuffaem.shopping.models import ShoppingLine, ShoppingRecipe
 
 MAX_LINES = 300
+# Two hundred dishes of a board, a dozen products in each, and some more.
+MAX_BOARD_LINES = 3000
 NAME_LIMIT = 100
 TO_TASTE = "по вкусу"
 _KEY = re.compile(r"([il])([0-9]{1,9})")
@@ -29,6 +32,23 @@ _KEY = re.compile(r"([il])([0-9]{1,9})")
 
 class ShoppingError(Exception):
     """Says to the person why the list was not changed."""
+
+
+@dataclass(frozen=True)
+class Whose:
+    """The list of a person or of a board, never both."""
+
+    user_id: int | None = None
+    board_id: int | None = None
+
+    @property
+    def values(self) -> dict[str, int | None]:
+        return {"user_id": self.user_id, "board_id": self.board_id}
+
+    def owns(self, table: type[ShoppingLine] | type[ShoppingRecipe]) -> ColumnElement[bool]:
+        if self.board_id is not None:
+            return table.board_id == self.board_id
+        return table.user_id == self.user_id
 
 
 @dataclass
@@ -94,9 +114,9 @@ def amount(lines: Sequence[ShoppingLine], units: dict[int, Unit]) -> str:
     return f"{text} ({about})" if about and not totals.keys() & {"г", "мл"} else text
 
 
-async def _lines(db: AsyncSession, user_id: int) -> Sequence[ShoppingLine]:
+async def _lines(db: AsyncSession, whose: Whose) -> Sequence[ShoppingLine]:
     found = await db.scalars(
-        select(ShoppingLine).where(ShoppingLine.user_id == user_id).order_by(ShoppingLine.id)
+        select(ShoppingLine).where(whose.owns(ShoppingLine)).order_by(ShoppingLine.id)
     )
     return found.all()
 
@@ -105,28 +125,29 @@ async def _units(db: AsyncSession) -> dict[int, Unit]:
     return {unit.id: unit for unit in await db.scalars(select(Unit))}
 
 
-async def of(db: AsyncSession, user_id: int) -> Shopping:
+async def of(db: AsyncSession, whose: Whose, viewer_id: int) -> Shopping:
+    """The list as this viewer sees it: a board may have recipes that are not shown to them."""
     listed: list[ListedRecipe] = []
     titles: dict[int, str] = {}
     rows = await db.execute(
         select(Recipe, RecipeRevision.title, ShoppingRecipe.servings)
         .join(ShoppingRecipe, ShoppingRecipe.recipe_id == Recipe.id)
         .outerjoin(RecipeRevision, RecipeRevision.id == Recipe.published_revision_id)
-        .where(ShoppingRecipe.user_id == user_id)
+        .where(whose.owns(ShoppingRecipe))
         .order_by(ShoppingRecipe.created_at, Recipe.id)
     )
     for recipe, title, servings in rows.all():
         seen = (
             title
             and not recipe.hidden
-            and await visibility.can_see(db, recipe.visibility, recipe.author_id, user_id)
+            and await visibility.can_see(db, recipe.visibility, recipe.author_id, viewer_id)
         )
         if seen:
             titles[recipe.id] = title
         listed.append(ListedRecipe(recipe.slug or "", title if seen else None, servings))
 
     groups: dict[tuple[bool, str], list[ShoppingLine]] = {}
-    for line in await _lines(db, user_id):
+    for line in await _lines(db, whose):
         key = f"i{line.ingredient_id}" if line.ingredient_id else f"l{line.id}"
         groups.setdefault((line.bought, key), []).append(line)
     units = await _units(db)
@@ -138,14 +159,14 @@ async def of(db: AsyncSession, user_id: int) -> Shopping:
     return Shopping(parts[False], parts[True], listed)
 
 
-async def servings_of(db: AsyncSession, user_id: int, recipe_id: int) -> int | None:
+async def servings_of(db: AsyncSession, whose: Whose, recipe_id: int) -> int | None:
     """For how many servings the recipe waits to be bought; None when there is nothing to buy."""
     return await db.scalar(
         select(ShoppingRecipe.servings).where(
-            ShoppingRecipe.user_id == user_id,
+            whose.owns(ShoppingRecipe),
             ShoppingRecipe.recipe_id == recipe_id,
             exists().where(
-                ShoppingLine.user_id == user_id,
+                whose.owns(ShoppingLine),
                 ShoppingLine.recipe_id == recipe_id,
                 ShoppingLine.bought.is_(False),
             ),
@@ -153,18 +174,22 @@ async def servings_of(db: AsyncSession, user_id: int, recipe_id: int) -> int | N
     )
 
 
-async def _lock(db: AsyncSession, user_id: int) -> None:
+async def lock(db: AsyncSession, whose: Whose) -> None:
     """Two presses at the same moment go one after another."""
-    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    if whose.board_id is not None:
+        await db.execute(select(Board.id).where(Board.id == whose.board_id).with_for_update())
+    else:
+        await db.execute(select(User.id).where(User.id == whose.user_id).with_for_update())
 
 
-async def _room_for(db: AsyncSession, user_id: int, more: int) -> None:
-    count = await db.scalar(select(func.count()).where(ShoppingLine.user_id == user_id)) or 0
-    if count + more > MAX_LINES:
-        raise ShoppingError(f"В списке может быть не больше {MAX_LINES} строк. Уберите купленное.")
+async def _room_for(db: AsyncSession, whose: Whose, more: int) -> None:
+    count = await db.scalar(select(func.count()).where(whose.owns(ShoppingLine))) or 0
+    most = MAX_LINES if whose.board_id is None else MAX_BOARD_LINES
+    if count + more > most:
+        raise ShoppingError(f"В списке может быть не больше {most} строк. Уберите купленное.")
 
 
-async def add_recipe(db: AsyncSession, user_id: int, recipe_id: int, servings: int | None) -> None:
+async def add_recipe(db: AsyncSession, whose: Whose, recipe_id: int, servings: int | None) -> None:
     """Put the products of a published recipe in the list, instead of what it had there."""
     revision_id = await db.scalar(
         select(Recipe.published_revision_id).where(Recipe.id == recipe_id)
@@ -174,11 +199,11 @@ async def add_recipe(db: AsyncSession, user_id: int, recipe_id: int, servings: i
         raise ShoppingError("Этого рецепта больше нет.")
     if not servings or not 1 <= servings <= recipes.MAX_SERVINGS:
         servings = revision.servings
-    await _lock(db, user_id)
-    if await servings_of(db, user_id, recipe_id) == servings:
+    await lock(db, whose)
+    if await servings_of(db, whose, recipe_id) == servings:
         return
-    await _remove_recipe(db, user_id, recipe_id)
-    await _room_for(db, user_id, len(revision.ingredients))
+    await _remove_recipe(db, whose, recipe_id)
+    await _room_for(db, whose, len(revision.ingredients))
     names = {
         found.id: found.name
         for found in await db.execute(
@@ -188,10 +213,10 @@ async def add_recipe(db: AsyncSession, user_id: int, recipe_id: int, servings: i
         )
     }
     factor = Decimal(servings) / revision.servings
-    db.add(ShoppingRecipe(user_id=user_id, recipe_id=recipe_id, servings=servings))
+    db.add(ShoppingRecipe(**whose.values, recipe_id=recipe_id, servings=servings))
     db.add_all(
         ShoppingLine(
-            user_id=user_id,
+            **whose.values,
             recipe_id=recipe_id,
             ingredient_id=line.ingredient_id,
             name=names[line.ingredient_id],
@@ -203,74 +228,93 @@ async def add_recipe(db: AsyncSession, user_id: int, recipe_id: int, servings: i
     )
 
 
-async def _remove_recipe(db: AsyncSession, user_id: int, recipe_id: int) -> None:
+async def _remove_recipe(db: AsyncSession, whose: Whose, recipe_id: int) -> None:
     for table in (ShoppingLine, ShoppingRecipe):
-        await db.execute(
-            delete(table).where(table.user_id == user_id, table.recipe_id == recipe_id)
-        )
+        await db.execute(delete(table).where(whose.owns(table), table.recipe_id == recipe_id))
 
 
-async def remove_recipe(db: AsyncSession, user_id: int, slug: str) -> None:
+async def remove_recipe(db: AsyncSession, whose: Whose, slug: str) -> None:
     # A recipe hidden since may still be in the list, so it is found by its address alone.
     recipe_id = await db.scalar(select(Recipe.id).where(Recipe.slug == slug))
     if recipe_id is not None:
-        await _remove_recipe(db, user_id, recipe_id)
+        await _remove_recipe(db, whose, recipe_id)
 
 
-async def add_own(db: AsyncSession, user_id: int, name: str) -> None:
+async def put_off(db: AsyncSession, whose: Whose, recipe_id: int) -> None:
+    """The dish will not be cooked: what is not bought for it yet is not needed."""
+    await db.execute(
+        delete(ShoppingLine).where(
+            whose.owns(ShoppingLine),
+            ShoppingLine.recipe_id == recipe_id,
+            ShoppingLine.bought.is_(False),
+        )
+    )
+    await db.execute(
+        delete(ShoppingRecipe).where(
+            whose.owns(ShoppingRecipe), ShoppingRecipe.recipe_id == recipe_id
+        )
+    )
+
+
+async def add_own(db: AsyncSession, whose: Whose, name: str) -> None:
     name = " ".join(name.split())
     if not name:
         raise ShoppingError("Напишите, что купить.")
     if len(name) > NAME_LIMIT:
         raise ShoppingError(f"Слишком длинно: не больше {NAME_LIMIT} символов.")
-    await _lock(db, user_id)
-    await _room_for(db, user_id, 1)
-    db.add(ShoppingLine(user_id=user_id, name=name))
+    await lock(db, whose)
+    await _room_for(db, whose, 1)
+    db.add(ShoppingLine(**whose.values, name=name))
 
 
-def _row(user_id: int, key: str) -> list[ColumnElement[bool]]:
+def _row(whose: Whose, key: str) -> list[ColumnElement[bool]]:
     match = _KEY.fullmatch(key)
     if match is None:
         raise ShoppingError("Такой строки нет.")
     column = ShoppingLine.ingredient_id if match[1] == "i" else ShoppingLine.id
-    return [ShoppingLine.user_id == user_id, column == int(match[2])]
+    return [whose.owns(ShoppingLine), column == int(match[2])]
 
 
-async def mark(db: AsyncSession, user_id: int, key: str, bought: bool) -> None:
-    await db.execute(update(ShoppingLine).where(*_row(user_id, key)).values(bought=bought))
+async def mark(db: AsyncSession, whose: Whose, key: str, bought: bool) -> None:
+    await db.execute(update(ShoppingLine).where(*_row(whose, key)).values(bought=bought))
 
 
-async def drop(db: AsyncSession, user_id: int, key: str, bought: bool) -> None:
-    await db.execute(
-        delete(ShoppingLine).where(*_row(user_id, key), ShoppingLine.bought.is_(bought))
-    )
-    await _forget_empty(db, user_id)
+async def drop(db: AsyncSession, whose: Whose, key: str, bought: bool) -> None:
+    await db.execute(delete(ShoppingLine).where(*_row(whose, key), ShoppingLine.bought.is_(bought)))
+    await _forget_empty(db, whose)
 
 
-async def clear(db: AsyncSession, user_id: int, *, everything: bool) -> None:
-    unwanted = [ShoppingLine.user_id == user_id]
+async def clear(db: AsyncSession, whose: Whose, *, everything: bool) -> None:
+    unwanted = [whose.owns(ShoppingLine)]
     if not everything:
         unwanted.append(ShoppingLine.bought.is_(True))
     await db.execute(delete(ShoppingLine).where(*unwanted))
-    await _forget_empty(db, user_id)
+    if everything:
+        await db.execute(delete(ShoppingRecipe).where(whose.owns(ShoppingRecipe)))
+    await _forget_empty(db, whose)
 
 
-async def _forget_empty(db: AsyncSession, user_id: int) -> None:
-    """A recipe without products in the list is no longer in it."""
+async def _forget_empty(db: AsyncSession, whose: Whose) -> None:
+    """A recipe without products in the list is no longer in it.
+
+    A board remembers it: what one has bought and tidied away is not collected again by another.
+    """
+    if whose.board_id is not None:
+        return
     await db.execute(
         delete(ShoppingRecipe).where(
-            ShoppingRecipe.user_id == user_id,
+            whose.owns(ShoppingRecipe),
             ~exists().where(
-                ShoppingLine.user_id == user_id,
+                whose.owns(ShoppingLine),
                 ShoppingLine.recipe_id == ShoppingRecipe.recipe_id,
             ),
         )
     )
 
 
-async def exported(db: AsyncSession, user_id: int) -> list[dict[str, object]]:
+async def exported(db: AsyncSession, whose: Whose) -> list[dict[str, object]]:
     units = await _units(db)
     return [
         {"name": line.name, "amount": amount([line], units), "bought": line.bought}
-        for line in await _lines(db, user_id)
+        for line in await _lines(db, whose)
     ]
