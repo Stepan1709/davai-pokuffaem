@@ -2933,3 +2933,80 @@ form[aria-busy='true'] button[type='submit'] {
 .tone-4 {
 	--tone-dark: linear-gradient(150deg, #3f4fa0, #2a2f6e);
 }
+/* Shared boards. */
+.board-call,
+.invite-row,
+.board-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem 1rem;
+}
+.board-call p {
+	flex: 1 1 14rem;
+	margin: 0;
+}
+.invite-row {
+	justify-content: space-between;
+	padding: 0.5rem 0;
+}
+.people-list .invite-row .person {
+	width: auto;
+	padding: 0;
+}
+.invite-link input {
+	width: 100%;
+	margin-top: 0.6rem;
+}
+.board-new input {
+	flex: 1 1 14rem;
+	min-width: 0;
+}
+.board-people {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3rem;
+	margin: 0 auto 0 0;
+	padding: 0;
+	list-style: none;
+}
+.board-people a {
+	display: block;
+	line-height: 0;
+}
+.board-item {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+.board-item .dish {
+	flex: 1;
+}
+.board-item .row {
+	align-items: center;
+}
+.like-chip.voted {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-text);
+}
+.board-by {
+	margin-right: auto;
+}
+.board-settings summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+.board-settings > .stack {
+	margin-top: 1.2rem;
+}
+.board-join {
+	text-align: center;
+}
+.board-join > .avatar {
+	display: block;
+	margin-inline: auto;
+}
+.board-join .row {
+	justify-content: center;
+}

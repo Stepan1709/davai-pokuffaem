@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
 import { createApi } from '#lib/server/api.js';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Award, AwardProgress, Badge, Card, Cooking, CookingStreak, Face, Flame, Post, StreakBadge } from '#lib/types.js';
+import type { Award, AwardProgress, Badge, BoardShort, Card, Cooking, CookingStreak, Face, Flame, Post, StreakBadge } from '#lib/types.js';
 
 type Data = {
 	person: Face;
@@ -24,6 +24,8 @@ type Data = {
 	/** Days in a row on the site, for the owner alone. */
 	visits: { length: number; best: number } | null;
 	streak_badges: StreakBadge[];
+	/** The open ones, for those who may see what the person writes. */
+	boards: BoardShort[];
 	/** They follow each other and have no shared streak yet. */
 	may_invite: boolean;
 	/** For the owner of the page alone. */

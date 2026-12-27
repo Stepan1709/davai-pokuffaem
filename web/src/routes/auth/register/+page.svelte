@@ -22,6 +22,6 @@
 			<div class="divider">или</div>
 			<ExternalLogin providers={data.session.providers} widget={form?.widget} error={form?.widget ? '' : (form?.error ?? '')} />
 		{/if}
-		<p class="muted" style="margin: 1.2rem 0 0">Уже есть аккаунт? <a href="/auth/login">Войти</a></p>
+		<p class="muted" style="margin: 1.2rem 0 0">Уже есть аккаунт? <a href="/auth/login{data.next ? '?next=' + encodeURIComponent(data.next) : ''}">Войти</a></p>
 	</div>
 </main>

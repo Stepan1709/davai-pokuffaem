@@ -34,6 +34,43 @@ export interface Card {
 	likes: number;
 }
 
+/** A shared board in a list. */
+export interface BoardShort {
+	id: number;
+	title: string;
+	/** People on it. */
+	count: number;
+	recipes: number;
+	open: boolean;
+	owner: Face;
+	own: boolean;
+}
+
+export interface BoardItem {
+	id: number;
+	card: Card;
+	votes: number;
+	voted: boolean;
+	added_by: Face | null;
+	can_remove: boolean;
+}
+
+export interface BoardPage {
+	id: number;
+	title: string;
+	open: boolean;
+	role: 'owner' | 'member' | 'invited' | 'guest';
+	owner: Face;
+	count: number;
+	members: Face[];
+	items: BoardItem[];
+	/** Recipes on it that this reader may not open. */
+	unseen: number;
+	invited: Face[];
+	/** The end of the link to join; for the owner only. */
+	link: string | null;
+}
+
 /** What a year in the kitchen came to. */
 export interface YearSummary {
 	full: boolean;

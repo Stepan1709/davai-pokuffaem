@@ -6,7 +6,8 @@ export type PageData<T> = T & { page: string };
 
 /** Only a path of this site: an address from outside is never followed. */
 export function localPath(target: string | null | undefined, fallback = '/'): string {
-	return target && target.startsWith('/') && !target.startsWith('//') ? target : fallback;
+	// Browsers read a backslash as a slash, so «/\\site» would lead away as well.
+	return target && /^\/(?![/\\])/.test(target) ? target : fallback;
 }
 
 function loginAddress(event: RequestEvent): string {

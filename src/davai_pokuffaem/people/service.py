@@ -169,21 +169,29 @@ async def suggested(db: AsyncSession, storage: Storage, viewer_id: int | None) -
     return [face(person, storage) for person in people]
 
 
-async def search(db: AsyncSession, storage: Storage, query: str) -> list[Face]:
-    """People by the start of the nickname or a part of the name."""
+async def search(
+    db: AsyncSession, storage: Storage, query: str, *, followers_of: int | None = None
+) -> list[Face]:
+    """People by the start of the nickname or a part of the name.
+
+    Among the followers of a person an empty query gives them all, up to the limit.
+    """
     query = " ".join(query.split())[:50]
-    if not query:
+    if not query and followers_of is None:
         return []
     escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    people = await db.scalars(
-        select(User)
-        .where(
+    found = select(User)
+    if query:
+        found = found.where(
             or_(
                 User.handle.like(handles.normalize(escaped) + "%"),
                 User.display_name.ilike("%" + escaped + "%"),
             )
         )
-        .order_by(func.length(User.handle), User.id)
-        .limit(SEARCH_LIMIT)
-    )
+    if followers_of is not None:
+        theirs = select(Follow.follower_id).where(
+            Follow.followee_id == followers_of, Follow.status == ACTIVE
+        )
+        found = found.where(User.id.in_(theirs))
+    people = await db.scalars(found.order_by(func.length(User.handle), User.id).limit(SEARCH_LIMIT))
     return [face(person, storage) for person in people]

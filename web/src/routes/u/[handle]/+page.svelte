@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Awards from '#lib/components/Awards.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
+	import BoardList from '#lib/components/BoardList.svelte';
 	import CookingStats from '#lib/components/CookingStats.svelte';
 	import Together from '#lib/components/Together.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
@@ -76,6 +77,11 @@
 	<Awards awards={data.awards} badges={data.badges} streaks={data.streak_badges} weeks={data.cooking_streak?.badge ?? null} progress={data.progress} />
 	<Together streaks={data.streaks} own={data.own} />
 	{#if data.cooking_streak || data.cooking?.dishes || data.own}<CookingStats cooking={data.cooking} streak={data.cooking_streak} own={data.own} />{/if}
+
+	{#if data.boards.length}
+		<h2>Доски</h2>
+		<BoardList boards={data.boards} />
+	{/if}
 
 	<div class="row profile-section-head">
 		<h2>Посты</h2>

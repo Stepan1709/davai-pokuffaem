@@ -1,13 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { createApi } from '#lib/server/api.js';
+import { rememberNext, takeNext } from '#lib/server/next.js';
 import { forward, localPath } from '#lib/server/page.js';
 
-export const load: PageServerLoad = async ({ parent, url }) => {
+export const load: PageServerLoad = async ({ parent, url, cookies }) => {
 	const { session } = await parent();
-	if (session.user) redirect(303, '/');
-	const next = url.searchParams.get('next');
-	return { reset: url.searchParams.has('reset'), next: next && localPath(next) !== '/' ? localPath(next) : '' };
+	if (session.user) redirect(303, localPath(url.searchParams.get('next')));
+	return { reset: url.searchParams.has('reset'), next: rememberNext(cookies, url) };
 };
 
 export const actions: Actions = {
@@ -20,6 +20,7 @@ export const actions: Actions = {
 		});
 		if (reply.status === 303) {
 			const next = event.url.searchParams.get('next');
+			takeNext(event.cookies);
 			redirect(303, localPath(next ?? reply.headers.get('location')));
 		}
 		if (reply.status === 429) {

@@ -20,7 +20,7 @@ describe('the section of the site one is in', () => {
 		expect(section('/u/masha')).toBe('/people');
 	});
 	it('is the profile for everything in its menu', () => {
-		for (const path of ['/my/recipes', '/favorites', '/settings', '/profile', '/admin/users', '/ingredients/propose'])
+		for (const path of ['/my/recipes', '/favorites', '/settings', '/profile', '/admin/users', '/ingredients/propose', '/boards/3'])
 			expect(section(path, 'masha')).toBe('/profile');
 	});
 	it('is none on the main page and for a mere likeness of names', () => {

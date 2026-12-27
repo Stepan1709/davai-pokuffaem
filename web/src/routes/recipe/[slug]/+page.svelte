@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Avatar from '#lib/components/Avatar.svelte';
+	import BoardPicker from '#lib/components/BoardPicker.svelte';
 	import CookedButton from '#lib/components/CookedButton.svelte';
 	import CookedNote from '#lib/components/CookedNote.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -16,6 +17,7 @@
 	const r = $derived(data.recipe);
 	const signedIn = $derived(!!data.session.user);
 	let reporting = $state(false);
+	let boarding = $state(false);
 
 	// Opening the page counts a view; preloading on hover does not run this, and neither does
 	// loading the data again after a like or a comment (the slug stays the same).
@@ -72,6 +74,7 @@
 					{/if}
 					<button class={["icon-btn", copied && "tip-shown"]} type="button" onclick={share} aria-label="Поделиться ссылкой" data-tip={copied ? 'Ссылка скопирована' : 'Поделиться ссылкой'}><Icon name={copied ? 'done' : 'share'} /></button>
 					{#if data.confirmed}<a class="icon-btn" href="/posts/new?recipe={data.slug}" aria-label="Написать пост о рецепте" data-tip="Написать пост о рецепте"><Icon name="pen" /></a>{/if}
+					{#if data.confirmed}<button class="icon-btn" type="button" onclick={() => (boarding = true)} aria-label="Добавить на доску" data-tip="Добавить на доску"><Icon name="board" /></button>{/if}
 					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное и отмечать приготовленное.</span>{/if}
 				</div>
 				<CookedNote slug={data.slug} cooked={data.cooked} />
@@ -86,6 +89,7 @@
 		<TalkBlock talk={data.talk.talk} target={data.slug} reasons={data.talk.comment_reasons} own={data.talk.own} signedIn={signedIn} error={form?.talk ? String(form.error ?? '') : ''} />
 	{/if}
 
+	{#if boarding}<BoardPicker bind:open={boarding} slug={data.slug} />{/if}
 	{#if data.can_report}
 		<ReportDialog bind:open={reporting} reasons={data.report_reasons ?? {}} what="рецепт" action="?/report" />
 	{/if}
