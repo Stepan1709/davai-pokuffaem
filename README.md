@@ -295,7 +295,7 @@ no-store`.
 
 ## Вход через другие сервисы
 
-Яндекс ID, VK ID и Telegram включаются ключами в `.env`; без ключей способ входа не показывается и не работает:
+Яндекс ID, VK ID и Telegram включаются ключами в `.env`; без ключей кнопка видна, но отвечает, что вход временно не работает:
 
 - `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET` — приложение на oauth.yandex.ru, адрес возврата `<PUBLIC_URL>/auth/external/yandex/callback`;
 - `VK_CLIENT_ID`, `VK_SERVICE_TOKEN` — приложение в кабинете VK ID (конфиденциальное), адрес возврата `<PUBLIC_URL>/auth/external/vk/callback`;

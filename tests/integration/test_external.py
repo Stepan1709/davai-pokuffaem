@@ -110,17 +110,35 @@ def test_the_return_link_does_not_work_in_another_browser(
     assert database.fetch('SELECT 1 FROM "user"') == []
 
 
-def test_an_unknown_or_unconfigured_provider_cannot_be_started(
-    client: TestClient, database: Database
+@pytest.mark.parametrize(
+    ("name", "title"), [("yandex", "Яндекс ID"), ("vk", "VK ID"), ("telegram", "Telegram")]
+)
+def test_a_provider_without_keys_says_that_it_does_not_work_yet(
+    client: TestClient, database: Database, name: str, title: str
 ) -> None:
-    assert start(client, provider="yandex").status_code == 404
+    answer = start(client, provider=name)
+
+    assert answer.status_code == 503
+    assert answer.json() == {
+        "error": f"Вход через {title} временно не работает.",
+        "provider": name,
+    }
+    assert client.get(f"/auth/external/{name}/callback").status_code == 404
+
+
+def test_an_unknown_provider_cannot_be_started(client: TestClient, database: Database) -> None:
     assert start(client, provider="nonsense").status_code == 404
 
 
-def test_the_buttons_show_only_configured_providers(client: TestClient) -> None:
-    names = [p["name"] for p in client.get("/api/session").json()["providers"]]
+def test_the_buttons_tell_which_providers_work(client: TestClient) -> None:
+    offers = client.get("/api/session").json()["providers"]
 
-    assert names == ["fake"]
+    assert [(p["name"], p["ready"]) for p in offers] == [
+        ("yandex", False),
+        ("vk", False),
+        ("telegram", False),
+        ("fake", True),
+    ]
 
 
 def test_a_signed_in_person_links_a_provider_and_signs_in_with_it(

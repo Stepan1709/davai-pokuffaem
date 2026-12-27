@@ -16,7 +16,7 @@ def test_a_new_visitor_gets_a_session_with_a_token_and_no_user(client: TestClien
     assert body["user"] is None and body["csrf_token"] and "set-cookie" in first.headers
     assert again.json()["csrf_token"] == body["csrf_token"] and "set-cookie" not in again.headers
     assert "no-store" in first.headers["cache-control"]
-    assert [p["name"] for p in body["providers"]] == ["fake"]
+    assert [p["name"] for p in body["providers"] if p["ready"]] == ["fake"]
 
 
 def test_the_session_says_who_is_signed_in(client: TestClient, database: Database) -> None:

@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import external, identities
@@ -41,7 +41,11 @@ async def _error(request: Request, message: str, code: int) -> Response:
 @router.post("/auth/external/start", dependencies=[Depends(verify_csrf)])
 async def start(request: Request, db: Db) -> Response:
     form = await request.form()
-    provider = _providers(request).get(str(form.get("provider", "")))
+    name = str(form.get("provider", ""))
+    provider = _providers(request).get(name)
+    if provider is None and name in external.SERVICES:
+        message = f"Вход через {external.SERVICES[name]} временно не работает."
+        return JSONResponse({"error": message, "provider": name}, 503)
     if provider is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     await _limit(request, db, LOGIN_PER_ADDRESS, _address(request))

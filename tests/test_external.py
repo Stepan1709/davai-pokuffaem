@@ -59,7 +59,7 @@ def widget(**changes: str) -> dict[str, str]:
     return signed(fields | changes)
 
 
-def test_providers_without_keys_are_not_offered() -> None:
+def test_providers_without_keys_do_not_work() -> None:
     assert external.build(Settings(app_env="dev")) == {}
     configured = external.build(
         Settings(
@@ -71,6 +71,12 @@ def test_providers_without_keys_are_not_offered() -> None:
         )
     )
     assert list(configured) == ["yandex", "telegram"]
+    # The buttons keep their places, whichever of them work.
+    assert [(o.name, o.ready) for o in external.offered(configured)] == [
+        ("yandex", True),
+        ("vk", False),
+        ("telegram", True),
+    ]
     assert list(external.build(Settings(app_env="test"))) == ["fake"]
 
 
