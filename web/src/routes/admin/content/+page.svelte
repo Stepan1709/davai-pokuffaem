@@ -24,7 +24,7 @@
 				Ингредиенты и шаги внутри ячейки разделяются знаком | или переносом строки: «Рис=100 г|Соль|Семечки=1 ст. л.?» (без количества — по вкусу, ? — по желанию), «Промойте.|Варите. {'{20}'}» ({'{20}'} — таймер 20 минут). Колонка code необязательна: без неё рецепт опознаётся по названию. Уже загруженная строка пропускается. Обязательные колонки: title, ingredients, steps.
 			</p>
 			<form class="form" method="post" action="?/import" enctype="multipart/form-data">
-				<div class="field"><input type="file" name="file" accept=".csv" /></div>
+				<div class="field"><label for="file">Файл CSV</label><input id="file" type="file" name="file" accept=".csv" /></div>
 				<Check name="publish" checked>сразу опубликовать готовые рецепты, без модерации</Check>
 				<div><button class="btn" type="submit">Загрузить</button></div>
 			</form>

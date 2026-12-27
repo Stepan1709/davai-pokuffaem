@@ -12,7 +12,7 @@
 	<ul class="list">
 		{#each data.rows as row (row.id)}
 			<li class={['notice', { unread: !row.read }]}>
-				{#if row.actor}<a href="/u/{row.actor.handle}"><Avatar face={row.actor} size={40} /></a>{/if}
+				{#if row.actor}<a href="/u/{row.actor.handle}" aria-label={row.actor.name}><Avatar face={row.actor} size={40} /></a>{/if}
 				<div>
 				<p style="margin: 0 0 0.3rem">{row.text}</p>
 				<div class="meta">

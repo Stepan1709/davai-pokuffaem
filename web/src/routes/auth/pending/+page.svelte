@@ -14,6 +14,7 @@
 			<Notice kind="ok">Почта подтверждена.</Notice>
 			<a class="btn" href={data.next}>{data.next === '/' ? 'На главную' : 'Продолжить'}</a>
 		{:else}
+			{#if data.asked}<Notice>Чтобы продолжить, подтвердите почту.</Notice>{/if}
 			<p>Мы отправили письмо на ваш адрес. Откройте ссылку из него, чтобы подтвердить почту.</p>
 			{#if data.sent}<Notice kind="ok">Отправили письмо ещё раз. Оно придёт в течение нескольких минут.</Notice>{/if}
 			{#if form?.error}<Notice>{form.error}</Notice>{/if}

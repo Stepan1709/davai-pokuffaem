@@ -11,7 +11,11 @@ export function localPath(target: string | null | undefined, fallback = '/'): st
 }
 
 function loginAddress(event: RequestEvent): string {
-	return '/auth/login?next=' + encodeURIComponent(event.url.pathname + event.url.search);
+	return '/auth/login?next=' + wanted(event);
+}
+
+function wanted(event: RequestEvent): string {
+	return encodeURIComponent(event.url.pathname + event.url.search);
 }
 
 export async function loadPage<T extends object>(
@@ -29,7 +33,10 @@ export async function loadPage<T extends object>(
 	if (reply.status === 200) return reply.data;
 	if (reply.status === 401 || reply.status === 403) {
 		// A guest is sent to sign in, a signed-in person is told they may not.
-		if (!(await api.session()).user) redirect(303, loginAddress(event));
+		const { user } = await api.session();
+		if (!user) redirect(303, loginAddress(event));
+		// Until the address is confirmed the way there is the letter, not a refusal.
+		if (!user.confirmed) redirect(303, '/auth/pending?next=' + wanted(event));
 		error(403, 'Недостаточно прав для этой страницы.');
 	}
 	if (reply.status === 404) error(404, 'Такой страницы нет.');

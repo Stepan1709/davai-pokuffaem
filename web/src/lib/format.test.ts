@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dishes, energy, nutrient, perDay, soon, times } from './format.js';
+import { lasting, dishes, energy, nutrient, perDay, soon, times } from './format.js';
 
 describe('nutrition numbers', () => {
 	it('shows calories whole', () => {
@@ -36,5 +36,13 @@ describe('cooking', () => {
 describe('words after a number', () => {
 	it('agree with it', () => {
 		expect([1, 2, 5, 11, 12, 21, 104].map(dishes)).toEqual(['1 блюдо', '2 блюда', '5 блюд', '11 блюд', '12 блюд', '21 блюдо', '104 блюда']);
+	});
+});
+
+describe('how long a dish takes', () => {
+	it('is told in minutes, then in hours, then in days', () => {
+		expect([5, 60, 90, 119, 120, 150, 1439, 1440, 1500, 8640].map(lasting)).toEqual([
+			'5 мин', '60 мин', '90 мин', '119 мин', '2 ч', '2 ч 30 мин', '23 ч 59 мин', '1 дн', '1 дн 1 ч', '6 дн'
+		]);
 	});
 });

@@ -4,7 +4,7 @@
 	import type { Snippet } from 'svelte';
 	import Field from './Field.svelte';
 	import Notice from './Notice.svelte';
-	import { energy, nutrient } from '#lib/format.js';
+	import { energy, lasting, nutrient } from '#lib/format.js';
 	import type { RecipePage } from '#lib/types.js';
 
 	let {
@@ -26,8 +26,8 @@
 				{#each r.tags as tag (tag.link)}<a class="chip chip-link" href={tag.link} title="Похожие рецепты в каталоге">{tag.label}</a>{/each}
 			</div>
 			<div class="meta">
-				{#if r.active_minutes}<span>активно {r.active_minutes} мин</span>{/if}
-				{#if r.total_minutes}<span>всего {r.total_minutes} мин</span>{/if}
+				{#if r.active_minutes}<span>активно {lasting(r.active_minutes)}</span>{/if}
+				{#if r.total_minutes}<span>всего {lasting(r.total_minutes)}</span>{/if}
 				<span>порций: {r.servings}</span>
 			</div>
 			{@render actions?.()}
