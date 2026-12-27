@@ -53,6 +53,11 @@
 						{/each}
 					</ul>
 				{/if}
+				{#if slide.photos?.length}
+					<div class="year-photos">
+						{#each slide.photos as one (one.photo)}<a href={one.href}><img src={one.photo} alt={one.title} loading="lazy" /></a>{/each}
+					</div>
+				{/if}
 				{#if slide.note}<p class="year-note">{slide.note}</p>{/if}
 				{#if slide.link}<p><a href={slide.link.href}>{slide.link.text}</a></p>{/if}
 				<div class="year-art" aria-hidden="true"><Still variant="corner" /></div>

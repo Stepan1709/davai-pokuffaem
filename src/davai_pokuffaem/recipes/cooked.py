@@ -23,6 +23,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes.favorites import published
 from davai_pokuffaem.recipes.models import Cooked, Cuisine, Recipe, RecipeRevision
+from davai_pokuffaem.snaps.models import Snap
 from davai_pokuffaem.web.plain import plain
 
 router = APIRouter(prefix="/cooked")
@@ -90,13 +91,26 @@ async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
     if not times or now - times[-1] >= PAUSE:
         return State(False, None, False, len(times))
     marked = await db.scalar(
-        select(Cooked.user_id).where(
+        select(func.min(Cooked.cooked_at)).where(
             Cooked.user_id == user_id,
             Cooked.recipe_id == recipe_id,
             Cooked.cooked_at > now - PAUSE,
         )
     )
-    return State(True, times[-1] + PAUSE, marked is not None, len(times))
+    undo = marked is not None and not await _shown_since(db, user_id, recipe_id, marked)
+    return State(True, times[-1] + PAUSE, undo, len(times))
+
+
+async def _shown_since(db: AsyncSession, user_id: int, recipe_id: int, at: datetime) -> bool:
+    """A mark with a photo stays while the photo does: it is what the photo is of."""
+    return (
+        await db.scalar(
+            select(Snap.id)
+            .where(Snap.author_id == user_id, Snap.recipe_id == recipe_id, Snap.created_at >= at)
+            .limit(1)
+        )
+        is not None
+    )
 
 
 async def moments(db: AsyncSession, person_id: int) -> dict[int, list[datetime]]:
@@ -183,16 +197,17 @@ async def add(db: Db, user: Annotated[User, Depends(require_confirmed)], slug: s
 
 @router.post("/{slug}/remove", dependencies=[Depends(verify_csrf)])
 async def remove(db: Db, user: Annotated[User, Depends(require_user)], slug: str) -> Response:
-    """Take back a mark of the last twelve hours; the older ones stay."""
+    """Take back a mark of the last twelve hours; the older ones stay, and one with a photo."""
     recipe_id = await db.scalar(select(Recipe.id).where(Recipe.slug == slug))
     if recipe_id is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
-    await db.execute(
-        delete(Cooked).where(
-            Cooked.user_id == user.id,
-            Cooked.recipe_id == recipe_id,
-            Cooked.cooked_at > datetime.now(UTC) - PAUSE,
+    if (await state(db, user.id, recipe_id)).undo:
+        await db.execute(
+            delete(Cooked).where(
+                Cooked.user_id == user.id,
+                Cooked.recipe_id == recipe_id,
+                Cooked.cooked_at > datetime.now(UTC) - PAUSE,
+            )
         )
-    )
-    await db.commit()
+        await db.commit()
     return await _answer(db, user.id, recipe_id)

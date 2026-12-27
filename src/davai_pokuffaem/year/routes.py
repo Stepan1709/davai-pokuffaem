@@ -34,7 +34,7 @@ async def mine(request: Request, db: Db, user: SignedIn, year: int | None = None
     if not years:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     chosen = _there(user, year if year is not None else years[0])
-    found = await service.summary(db, user, chosen, own=True)
+    found = await service.summary(db, request.app.state.storage, user, chosen, own=True)
     context: dict[str, object] = {
         "year": chosen,
         "years": years,
@@ -71,6 +71,6 @@ async def by_link(request: Request, db: Db, token: str) -> Response:
     context: dict[str, object] = {
         "year": year,
         "person": people.face(person, request.app.state.avatars),
-        "summary": await service.summary(db, person, year, own=False),
+        "summary": await service.summary(db, request.app.state.storage, person, year, own=False),
     }
     return await render(request, "shared_year.html", context, headers=PRIVATE)

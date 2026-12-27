@@ -9,11 +9,13 @@ export const POST: RequestHandler = async (event) => {
 			? `/p/${target}`
 			: kind === 'comment' && /^[0-9]{1,12}$/.test(String(target))
 				? `/comments/${target}`
+				: kind === 'snap' && /^[0-9]{1,12}$/.test(String(target))
+					? `/snaps/${target}`
 				: kind === 'recipe' && /^[a-z0-9-]{1,64}$/.test(String(target))
 					? `/recipe/${target}`
 					: null;
 	if (!path) return new Response(null, { status: 400 });
 	const reply = await createApi(event).post(`${path}/${on ? 'like' : 'unlike'}`);
-	// The API answers a like with a redirect back to the page; anything else is a refusal.
-	return new Response(null, { status: reply.status === 303 ? 204 : reply.status });
+	// The API answers a like with a redirect back to the page or with «ok»; the rest are refusals.
+	return new Response(null, { status: reply.status === 303 || reply.status === 200 ? 204 : reply.status });
 };

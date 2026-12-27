@@ -1,8 +1,8 @@
 import type { Actions, PageServerLoad } from './$types';
 import { createApi } from '#lib/server/api.js';
 import { forward, loadPage } from '#lib/server/page.js';
-import { talkActions } from '#lib/server/talk.js';
-import type { Cooked, Face, RecipePage, Talk, Verdict } from '#lib/types.js';
+import { tagged, talkActions } from '#lib/server/talk.js';
+import type { Cooked, Face, Gallery, RecipePage, Talk, Verdict } from '#lib/types.js';
 
 type Data = {
 	recipe: RecipePage;
@@ -24,17 +24,30 @@ const base = (event: { params: { slug?: string } }) => `/recipe/${encodeURICompo
 
 export const load: PageServerLoad = async (event) => {
 	// The recipe is shared by everyone and cached; its likes and comments are personal.
-	const [page, talk] = await Promise.all([
+	const [page, talk, gallery] = await Promise.all([
 		loadPage<Data>(event, `${base(event)}/${event.url.search}`),
 		createApi(event)
 			.get<TalkData>(`${base(event)}/talk`)
 			.then((reply) => (reply.status === 200 ? reply.data : null))
+			.catch(() => null),
+		createApi(event)
+			.get<Gallery>(`${base(event)}/snaps`)
+			.then((reply) => (reply.status === 200 ? reply.data : null))
 			.catch(() => null)
 	]);
-	return { ...page, talk };
+	return { ...page, talk, gallery };
 };
 
+const snap = (action: string) =>
+	tagged(
+		forward((_event, form) => `/snaps/${/^[0-9]{1,12}$/.exec(String(form.get('snap') ?? ''))?.[0] ?? '0'}/${action}`),
+		'snap'
+	);
+
 export const actions: Actions = {
+	snapAdd: tagged(forward((event) => `${base(event)}/snaps`), 'snap'),
+	snapDelete: snap('delete'),
+	snapReport: snap('report'),
 	...talkActions(base),
 	// Only the author sees these two.
 	commentsOn: forward((event) => `${base(event)}/comments/on`),

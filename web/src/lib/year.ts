@@ -11,6 +11,7 @@ export interface Slide {
 	note?: string;
 	link?: { href: string; text: string };
 	items?: { text: string; value?: string; href?: string }[];
+	photos?: { photo: string; title: string; href: string }[];
 }
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
@@ -121,6 +122,13 @@ export function slides(summary: YearSummary, year: number, name?: string): Slide
 				].slice(0, 6)
 			});
 	}
+	if (summary.photos.length)
+		told.push({
+			id: 'photos',
+			label: 'Год в фото',
+			big: own ? 'Ваши блюда' : 'Блюда года',
+			photos: summary.photos.map((one) => ({ photo: one.photo, title: one.title, href: recipe(one.slug) }))
+		});
 	if (summary.author) {
 		const { best, ...author } = summary.author;
 		told.push({

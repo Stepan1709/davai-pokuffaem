@@ -1,13 +1,17 @@
 <script lang="ts">
+	import { afterNavigate } from '$app/navigation';
+	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BoardPicker from '#lib/components/BoardPicker.svelte';
 	import CookedButton from '#lib/components/CookedButton.svelte';
 	import CookedNote from '#lib/components/CookedNote.svelte';
+	import Gallery from '#lib/components/Gallery.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import LikeButton from '#lib/components/LikeButton.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import MoreMenu from '#lib/components/MoreMenu.svelte';
 	import ReportDialog from '#lib/components/ReportDialog.svelte';
+	import SnapDialog from '#lib/components/SnapDialog.svelte';
 	import ShoppingButton from '#lib/components/ShoppingButton.svelte';
 	import TalkBlock from '#lib/components/TalkBlock.svelte';
 	import Verdict from '#lib/components/Verdict.svelte';
@@ -18,6 +22,23 @@
 	const signedIn = $derived(!!data.session.user);
 	let reporting = $state(false);
 	let boarding = $state(false);
+
+	// Comments and photos of those who cooked take turns in one place. The address says which
+	// comes first (a notice leads to a photo); a click changes it here, without loading anything.
+	let chosen = $state<string | null>(null);
+	const tab = $derived((chosen ?? page.url.searchParams.get('tab')) === 'cooked' ? 'cooked' : 'talk');
+	let snapping = $state(false);
+	afterNavigate(() => {
+		chosen = null;
+		// From the end of cooking step by step, straight to the photo.
+		if (page.url.searchParams.has('photo') && data.gallery?.can_add) snapping = true;
+	});
+	function tabHref(value: string): string {
+		const query = new URLSearchParams(page.url.searchParams.toString());
+		query.delete('photo');
+		query.set('tab', value);
+		return `?${query}#under-recipe`;
+	}
 
 	// Opening the page counts a view; preloading on hover does not run this, and neither does
 	// loading the data again after a like or a comment (the slug stays the same).
@@ -78,7 +99,10 @@
 					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное и отмечать приготовленное.</span>{/if}
 				</div>
 				<CookedNote slug={data.slug} cooked={data.cooked} />
-			{#if form?.error && !form?.talk && !form?.shopping}<Notice>{form.error}</Notice>{/if}
+				{#if data.gallery?.can_add}
+					<p class="snap-ask"><button class="btn btn-secondary with-icon" type="button" onclick={() => (snapping = true)}><Icon name="camera" /> Показать, что получилось</button></p>
+				{/if}
+			{#if form?.error && !form?.talk && !form?.shopping && !form?.snap}<Notice>{form.error}</Notice>{/if}
 		{/snippet}
 		{#snippet underIngredients()}
 			<ShoppingButton slug={data.slug} servings={r.servings} listed={data.shopping} {signedIn} confirmed={data.confirmed} error={form?.shopping ? String(form.error ?? '') : ''} />
@@ -86,8 +110,25 @@
 	</RecipeArticle>
 
 	{#if data.talk}
-		<TalkBlock talk={data.talk.talk} target={data.slug} reasons={data.talk.comment_reasons} own={data.talk.own} signedIn={signedIn} error={form?.talk ? String(form.error ?? '') : ''} />
+		<div class="card under-recipe" id="under-recipe">
+			<nav class="feed-tabs" aria-label="Под рецептом">
+				{#each [['talk', `Комментарии ${data.talk.talk.count}`], ['cooked', `Приготовили ${data.gallery?.count ?? 0}`]] as [value, label] (value)}
+					<a href={tabHref(value)} aria-current={tab === value ? 'page' : undefined} onclick={(event) => { event.preventDefault(); chosen = value; }}>{label}</a>
+				{/each}
+			</nav>
+			{#if tab === 'cooked'}
+				{#if data.gallery}
+					<Gallery gallery={data.gallery} slug={data.slug} {signedIn} error={form?.snap ? String(form.error ?? '') : ''} add={() => (snapping = true)} />
+				{:else}
+					<p class="muted">Не удалось загрузить фото. Обновите страницу.</p>
+				{/if}
+			{:else}
+				<TalkBlock talk={data.talk.talk} target={data.slug} reasons={data.talk.comment_reasons} own={data.talk.own} signedIn={signedIn} error={form?.talk ? String(form.error ?? '') : ''} framed={false} />
+			{/if}
+		</div>
 	{/if}
+
+	{#if snapping}<SnapDialog bind:open={snapping} added={() => { chosen = 'cooked'; document.getElementById('under-recipe')?.scrollIntoView({ block: 'start' }); }} />{/if}
 
 	{#if boarding}<BoardPicker bind:open={boarding} slug={data.slug} />{/if}
 	{#if data.can_report}

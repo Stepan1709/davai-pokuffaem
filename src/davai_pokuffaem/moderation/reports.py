@@ -15,6 +15,7 @@ from davai_pokuffaem.moderation.models import Report
 from davai_pokuffaem.people import avatars as pictures
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
+from davai_pokuffaem.snaps.models import Snap
 from davai_pokuffaem.talk.models import Comment
 
 MAX_COMMENT = 200
@@ -22,6 +23,7 @@ RECIPE = "recipe"
 POST = "post"
 PROFILE = "profile"
 COMMENT = "comment"
+SNAP = "snap"
 # One list for everything; "composition" makes sense for recipes only. "Other" stays last.
 REASONS = {
     "spam": "Спам или реклама",
@@ -73,6 +75,14 @@ KINDS = {
         site_settings.REPORT_THRESHOLD_COMMENT,
         "комментарий",
         "Ваш комментарий «{title}» скрыт после жалоб и ждёт проверки модератора.",
+    ),
+    SNAP: Kind(
+        Snap,
+        Report.snap_id,
+        Snap.author_id,
+        site_settings.REPORT_THRESHOLD_COMMENT,
+        "снимок",
+        "Ваше фото блюда «{title}» скрыто после жалоб и ждёт проверки модератора.",
     ),
     PROFILE: Kind(
         User,
@@ -131,7 +141,14 @@ async def _title(db: AsyncSession, target_type: str, target: Any) -> str:
             select(RecipeRevision.title).where(RecipeRevision.id == target.published_revision_id)
         )
         return (title or "")[:80]
-    if target_type in (POST, COMMENT):
+    if target_type == SNAP and not target.text:
+        title = await db.scalar(
+            select(RecipeRevision.title)
+            .join(Recipe, Recipe.published_revision_id == RecipeRevision.id)
+            .where(Recipe.id == target.recipe_id)
+        )
+        return (title or "")[:80]
+    if target_type in (POST, COMMENT, SNAP):
         text = " ".join(str(target.text).split())
         return text[:60] + ("…" if len(text) > 60 else "")
     return f"@{target.handle}"
@@ -221,6 +238,9 @@ async def _link(db: AsyncSession, target_type: str, target: Any) -> str:
             return f"/p/{target.post_id}#comment-{target.id}"
         slug = await db.scalar(select(Recipe.slug).where(Recipe.id == target.recipe_id))
         return f"/recipe/{slug}/#comment-{target.id}" if slug else ""
+    if target_type == SNAP:
+        slug = await db.scalar(select(Recipe.slug).where(Recipe.id == target.recipe_id))
+        return f"/recipe/{slug}/?tab=cooked" if slug else ""
     return f"/u/{target.handle}"
 
 
@@ -233,6 +253,7 @@ async def hidden_queue(db: AsyncSession) -> list[Reported]:
             Report.post_id,
             Report.profile_id,
             Report.comment_id,
+            Report.snap_id,
         )
         .where(Report.resolved_at.is_(None))
         .group_by(
@@ -241,6 +262,7 @@ async def hidden_queue(db: AsyncSession) -> list[Reported]:
             Report.post_id,
             Report.profile_id,
             Report.comment_id,
+            Report.snap_id,
         )
         .order_by(func.min(Report.created_at))
         .limit(200)

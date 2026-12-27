@@ -14,7 +14,8 @@
 		reasons,
 		signedIn,
 		error = '',
-		own = false
+		own = false,
+		framed = true
 	}: {
 		talk: Talk;
 		/** The slug of the recipe or the number of the post. */
@@ -23,6 +24,8 @@
 		signedIn: boolean;
 		error?: string;
 		own?: boolean;
+		/** Without a frame of its own, inside another block. */
+		framed?: boolean;
 	} = $props();
 
 	let replying = $state<number | null>(null);
@@ -71,10 +74,11 @@
 
 <ReportDialog bind:open={reportOpen} {reasons} what="комментарий" action="?/commentReport" fields={{ comment: reporting ?? 0 }} />
 
-<section class="card talk" id="talk">
+<section class={['talk', framed && 'card']} id="talk">
 	<div class="talk-head">
 		<LikeButton kind={talk.kind} {target} likes={talk.likes} liked={talk.liked} {signedIn} refresh />
-		<h2>{talk.count} {noun(talk.count)}</h2>
+		<!-- The tab above already says it. -->
+		<h2 class={{ 'sr-only': !framed }}>{talk.count} {noun(talk.count)}</h2>
 		<span class="muted" title="Просмотров">👁 {talk.views}</span>
 		{#if own && talk.kind === 'recipe'}
 			<form method="post" action={talk.comments_enabled ? '?/commentsOff' : '?/commentsOn'}>
