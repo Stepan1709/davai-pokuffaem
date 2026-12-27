@@ -2,10 +2,11 @@
 	import { duration } from '#lib/steptime.js';
 	/** One step at a time, several timers, marks on the ingredients; all kept in the browser. */
 	import { onMount, type Snippet } from 'svelte';
+	import { Bell } from '#lib/bell.svelte.js';
 	import { check, clock, due, empty, left, restore, start, stop, type CookState } from '#lib/cook.js';
 	import type { RecipePage } from '#lib/types.js';
 
-	let { recipe, storageKey, back, finish }: { recipe: RecipePage; storageKey: string; back: string; /** Shown under the last step. */ finish?: Snippet } = $props();
+	let { recipe, storageKey, back, finish }: { recipe: RecipePage; storageKey: string; back: string; /** Shown under the last step. */ finish?: Snippet<[busy: boolean, forget: () => void]> } = $props();
 
 	let cook = $state<CookState>(empty());
 	let now = $state(Date.now());
@@ -13,7 +14,7 @@
 	let canFullscreen = $state(false);
 	let canAskNotify = $state(false);
 	let worker: ServiceWorkerRegistration | undefined;
-	let audio: AudioContext | undefined;
+	const bell = new Bell();
 	let lastSignal = 0;
 	const announced: Record<number, number> = {};
 
@@ -33,22 +34,9 @@
 		save();
 	}
 
-	function wakeAudio() {
-		const Context = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-		if (!Context) return;
-		audio ??= new Context();
-		if (audio.state === 'suspended') void audio.resume();
-	}
-
-	function beep() {
-		if (!audio || audio.state !== 'running') return;
-		for (const after of [0, 0.3, 0.6]) {
-			const tone = audio.createOscillator();
-			tone.frequency.value = 880;
-			tone.connect(audio.destination);
-			tone.start(audio.currentTime + after);
-			tone.stop(audio.currentTime + after + 0.2);
-		}
+	/** The sound that fits the timers; called at every change and every half a second. */
+	function sound() {
+		bell.set(ringing.length ? 'ring' : cook.timers.length ? 'quiet' : 'off');
 	}
 
 	function notify(step: number) {
@@ -69,6 +57,7 @@
 
 	function tick() {
 		now = Date.now();
+		sound();
 		if (!ringing.length) return;
 		for (const timer of ringing) {
 			if (announced[timer.step] !== timer.end) {
@@ -79,7 +68,6 @@
 		// The signal repeats until it is switched off, so one missed while away is heard on return.
 		if (now - lastSignal >= 3000) {
 			lastSignal = now;
-			beep();
 			navigator.vibrate?.([400, 200, 400]);
 		}
 	}
@@ -90,14 +78,26 @@
 	}
 
 	function startTimer(step: number, seconds: number) {
-		wakeAudio();
-		cook = start(cook, step, seconds, Date.now());
+		now = Date.now();
+		cook = start(cook, step, seconds, now);
+		// Right at the touch: later a phone would not let it play.
+		sound();
 		save();
 	}
 
 	function dropTimer(step: number) {
 		cook = stop(cook, step);
+		sound();
 		save();
+	}
+
+	/** The dish is done: the next time starts from the first step, with nothing marked. */
+	function forget() {
+		try {
+			localStorage.removeItem(storageKey);
+		} catch {
+			// No storage.
+		}
 	}
 
 	function mark(line: number, on: boolean) {
@@ -139,7 +139,19 @@
 		};
 		document.addEventListener('visibilitychange', onVisible);
 		document.addEventListener('keydown', onKey);
-		document.addEventListener('pointerdown', wakeAudio);
+		// Not "pointerdown": for a finger only its end allows a sound.
+		const onTouch = () => bell.touched();
+		document.addEventListener('touchend', onTouch);
+		document.addEventListener('click', onTouch);
+		// Newer iPhones are told directly that this is to be heard with the sound switched off.
+		const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+		if (session) session.type = 'playback';
+		if (navigator.mediaSession && 'MediaMetadata' in window) {
+			// What the locked screen shows; "pause" there switches the signal off.
+			navigator.mediaSession.metadata = new MediaMetadata({ title: `Таймер: ${recipe.title}` });
+			navigator.mediaSession.setActionHandler('pause', () => ringing.forEach((timer) => dropTimer(timer.step)));
+			navigator.mediaSession.setActionHandler('play', () => bell.touched());
+		}
 		keepAwake();
 		tick();
 		const timer = setInterval(tick, 500);
@@ -147,7 +159,15 @@
 			clearInterval(timer);
 			document.removeEventListener('visibilitychange', onVisible);
 			document.removeEventListener('keydown', onKey);
-			document.removeEventListener('pointerdown', wakeAudio);
+			document.removeEventListener('touchend', onTouch);
+			document.removeEventListener('click', onTouch);
+			bell.close();
+			if (session) session.type = 'auto';
+			if (navigator.mediaSession) {
+				navigator.mediaSession.metadata = null;
+				navigator.mediaSession.setActionHandler('pause', null);
+				navigator.mediaSession.setActionHandler('play', null);
+			}
 		};
 	});
 </script>
@@ -176,6 +196,7 @@
 					</li>
 				{/each}
 			</ul>
+			{#if bell.blocked}<p class="cook-sound" role="alert">Звук пока выключен браузером: коснитесь экрана, чтобы услышать сигнал.</p>{/if}
 		{/if}
 
 		{#each steps as step, i (i)}
@@ -186,9 +207,10 @@
 					{#if step.photo_large}<img src={step.photo_large} alt="Шаг {i + 1}" />{/if}
 					{#if step.seconds}
 						<p><button type="button" class="btn btn-accent" onclick={() => startTimer(i, step.seconds ?? 0)}>Запустить таймер: {duration(step.seconds)}</button></p>
+						<p><button type="button" class="link-btn muted" onclick={() => bell.try()}>Проверить звук</button></p>
 					{/if}
 					{#if finish && i === steps.length - 1}
-						<div class="cook-finish"><p>Готово? Приятного аппетита!</p>{@render finish()}</div>
+						<div class="cook-finish"><p>Готово? Приятного аппетита!</p>{@render finish(cook.timers.length > 0, forget)}</div>
 					{/if}
 				</section>
 			{/if}
