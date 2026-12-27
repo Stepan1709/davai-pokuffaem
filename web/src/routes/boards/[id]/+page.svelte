@@ -4,6 +4,7 @@
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Check from '#lib/components/Check.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import InviteDialog from '#lib/components/InviteDialog.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
@@ -66,6 +67,7 @@
 				<ul class="board-people" aria-label="Участники">
 					{#each data.members as person (person.id)}<li><a href="/u/{person.handle}" title="{person.name} (@{person.handle})" aria-label={person.name}><Avatar face={person} size={36} /></a></li>{/each}
 				</ul>
+				{#if data.items.length}<a class="btn btn-secondary with-icon" href="/boards/{data.id}/shopping"><Icon name="basket" /> Список покупок</a>{/if}
 				{#if live}
 					<button class="btn" type="button" onclick={() => (picking = true)}>Добавить рецепт</button>
 					{#if own}<button class="btn btn-secondary" type="button" onclick={() => (inviting = true)}>Пригласить</button>{/if}

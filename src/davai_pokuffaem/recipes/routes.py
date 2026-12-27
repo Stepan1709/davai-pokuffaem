@@ -382,7 +382,7 @@ async def recipe_page(
     context["confirmed"] = viewer.email_confirmed_at is not None
     context["kept"] = await favorites.is_kept(db, viewer.id, slug)
     context["cooked"] = await cooked.state(db, viewer.id, found.recipe_id)
-    context["shopping"] = await shopping.servings_of(db, viewer.id, found.recipe_id)
+    context["shopping"] = await shopping.servings_of(db, shopping.Whose(viewer.id), found.recipe_id)
     context["can_report"] = (
         viewer.email_confirmed_at is not None
         and await moderation_reports.author_of(db, found.recipe_id) != viewer.id
