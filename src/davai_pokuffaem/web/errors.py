@@ -1,10 +1,14 @@
 """Errors as JSON: the site shows them in its own way."""
 
+import logging
+
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException
+
+logger = logging.getLogger(__name__)
 
 MESSAGES = {
     404: "Такой страницы нет.",
@@ -20,6 +24,8 @@ async def _http_error(request: Request, error: Exception) -> Response:
 
 
 async def _store_unavailable(request: Request, error: Exception) -> Response:
+    # Only the kind: the message may quote the command, and with it the id of a session.
+    logger.error("redis unavailable: %s", type(error).__name__)
     # Sign-in and limits need Redis: refuse rather than let requests through unchecked.
     return JSONResponse({"detail": MESSAGES[503]}, 503)
 

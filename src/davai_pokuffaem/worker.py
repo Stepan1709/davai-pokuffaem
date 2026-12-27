@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 
 from redis.asyncio import Redis
@@ -28,6 +29,14 @@ IDLE_SECONDS = 1.0
 VIEWS_SECONDS = 60.0
 TREND_SECONDS = 300.0
 CHALLENGES_SECONDS = 300.0
+
+Count = Callable[[AsyncSession], Awaitable[None]]
+COUNTED: Mapping[str, Count] = {
+    "challenges": challenges.recount_all,
+    "awards": awards.give_all,
+    "own streaks": streaks.tick,
+    "shared streaks": together.tick,
+}
 
 logger = logging.getLogger("davai_pokuffaem.worker")
 
@@ -72,6 +81,18 @@ class Popularity:
                 await feed.forget_old(db)
 
 
+async def count_all(
+    sessions: async_sessionmaker[AsyncSession], counted: Mapping[str, Count]
+) -> None:
+    """Each by itself: a failure of one does not leave the others uncounted."""
+    for name, count in counted.items():
+        try:
+            async with sessions() as db:
+                await count(db)
+        except Exception as error:
+            logger.error("%s not counted: %s", name, type(error).__name__)
+
+
 async def run(settings: Settings) -> None:
     engine = create_async_engine(
         settings.database_url.get_secret_value(), pool_pre_ping=True, hide_parameters=True
@@ -97,16 +118,9 @@ async def run(settings: Settings) -> None:
         except Exception as error:
             # Views wait in Redis until the next try.
             logger.error("popularity not updated: %s", type(error).__name__)
-        try:
-            if time.monotonic() - challenges_at >= CHALLENGES_SECONDS:
-                challenges_at = time.monotonic()
-                async with sessions() as db:
-                    await challenges.recount_all(db)
-                    await awards.give_all(db)
-                    await streaks.tick(db)
-                    await together.tick(db)
-        except Exception as error:
-            logger.error("challenges, awards or streaks not counted: %s", type(error).__name__)
+        if time.monotonic() - challenges_at >= CHALLENGES_SECONDS:
+            challenges_at = time.monotonic()
+            await count_all(sessions, COUNTED)
         if not busy:
             await asyncio.sleep(IDLE_SECONDS)
 

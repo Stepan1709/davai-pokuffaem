@@ -102,6 +102,10 @@ INVITES_PER_PERSON = Number(
     "invite_person_attempts", "Приглашений на доски одному человеку в сутки", 3, 1, 100
 )
 RECIPES_PER_USER = Number("recipe_attempts", "Новых рецептов в час", 20, 1, 1000)
+PHOTOS_PER_USER = Number("photo_attempts", "Загрузок фото к рецептам в час", 200, 1, 10000)
+LIKES_PER_USER = Number("like_attempts", "Лайков и голосов на досках в час", 300, 1, 10000)
+FOLLOWS_PER_USER = Number("follow_attempts", "Подписок в час", 100, 1, 10000)
+COOKED_PER_USER = Number("cooked_attempts", "Отметок «Я приготовил» в час", 60, 1, 1000)
 POSTS_PER_USER = Number("post_attempts", "Новых постов в час", 20, 1, 1000)
 COMMENTS_PER_USER = Number("comment_attempts", "Комментариев в час", 60, 1, 1000)
 AVATARS_PER_USER = Number("avatar_attempts", "Загрузок аватарки в час", 20, 1, 1000)
@@ -125,6 +129,10 @@ SETTINGS: tuple[Setting, ...] = (
     INVITES_PER_USER,
     INVITES_PER_PERSON,
     RECIPES_PER_USER,
+    PHOTOS_PER_USER,
+    LIKES_PER_USER,
+    FOLLOWS_PER_USER,
+    COOKED_PER_USER,
     POSTS_PER_USER,
     COMMENTS_PER_USER,
     AVATARS_PER_USER,

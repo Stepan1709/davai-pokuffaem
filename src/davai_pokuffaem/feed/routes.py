@@ -62,8 +62,7 @@ async def seen(
     if session.user_id is not None:
         await service.mark_seen(db, session.user_id, items)
     viewer = await views.viewer_of(request, session.user_id)
-    for id_ in await service.others_posts(
-        db, session.user_id, [id_ for kind, id_ in items if kind == "post"]
-    ):
+    posts = [id_ for kind, id_ in items if kind == "post"]
+    for id_ in await service.visible_posts(db, session.user_id, posts, own=False):
         await views.record(request.app.state.redis, "post", id_, viewer)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

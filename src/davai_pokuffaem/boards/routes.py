@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
+from davai_pokuffaem.accounts.limits import liking
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.boards import service
 from davai_pokuffaem.boards.models import INVITED, Board
@@ -207,6 +208,6 @@ async def remove(db: Db, user: Confirmed, board_id: int, item_id: int) -> Respon
     return await _done(db, await service.remove(db, user.id, board_id, item_id))
 
 
-@router.post("/boards/{board_id}/items/{item_id}/vote", dependencies=CSRF)
+@router.post("/boards/{board_id}/items/{item_id}/vote", dependencies=[Depends(liking)])
 async def vote(db: Db, user: Confirmed, board_id: int, item_id: int, on: Text = "") -> Response:
     return await _done(db, await service.vote(db, user.id, board_id, item_id, on=bool(on)))

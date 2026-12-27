@@ -22,6 +22,8 @@ from davai_pokuffaem.profiles import service as profiles
 # So much of the list is made at once; scrolling goes along it.
 LONGEST = 300
 KEEP_SECONDS = 60 * 60
+# All guests get the same list, made anew this often.
+GUESTS_SECONDS = 5 * 60
 # No author three times running, and something unfamiliar in every fifth place.
 IN_A_ROW = 2
 EXPLORE_EVERY = 5

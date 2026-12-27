@@ -162,8 +162,14 @@ async def _for_you(
     along = _ALONG.fullmatch(cursor)
     now = int(await db.scalar(text("SELECT extract(epoch FROM now())")) or 0)
     started, offset = (int(along[1]), int(along[2])) if along else (now, 0)
+    if viewer is None and not along:
+        started -= started % taste.GUESTS_SECONDS
     picks, cold = await taste.listed(
-        db, cache, viewer.id if viewer else 0, started, again=along is not None
+        db,
+        cache,
+        viewer.id if viewer else 0,
+        started,
+        again=along is not None or viewer is None,
     )
     shown = picks[offset : offset + PAGE]
     items = await _filled(db, storage, avatars, [(p.kind, p.id) for p in shown], viewer)
@@ -257,7 +263,9 @@ async def _filled(
     viewer: User | None,
 ) -> list[Item]:
     viewer_id = viewer.id if viewer else None
-    post_ids = [row[1] for row in rows if row[0] == "post"]
+    # The list may have been made a while ago: what was hidden since is left out.
+    listed = [row[1] for row in rows if row[0] == "post"]
+    post_ids = await visible_posts(db, viewer_id, listed, own=True) if listed else []
     recipe_ids = [row[1] for row in rows if row[0] == "recipe"]
     shown: dict[int, posts.Shown] = {}
     if post_ids:
@@ -333,15 +341,17 @@ async def suggestions(db: AsyncSession, avatars: Storage, viewer_id: int) -> lis
     return [people.face(user, avatars) for user in found]
 
 
-async def others_posts(db: AsyncSession, viewer_id: int | None, ids: list[int]) -> list[int]:
-    """Of these posts, those by other people that this viewer may see."""
+async def visible_posts(
+    db: AsyncSession, viewer_id: int | None, ids: list[int], *, own: bool
+) -> list[int]:
+    """Of these posts, those that this viewer may see now; their own ones only when asked for."""
     rows = await db.scalars(
         text(
             'SELECT p.id FROM post p JOIN "user" u ON u.id = p.author_id'  # noqa: S608 (constants)
             f" WHERE p.id = ANY(:ids) AND NOT p.hidden AND NOT u.hidden AND {_ALL_POSTS}"
-            " AND p.author_id <> :viewer"
+            " AND (:own OR p.author_id <> :viewer)"
         ),
-        {"ids": ids, "viewer": viewer_id or 0},
+        {"ids": ids, "viewer": viewer_id or 0, "own": own},
     )
     return list(rows)
 

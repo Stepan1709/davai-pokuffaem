@@ -17,7 +17,7 @@ from davai_pokuffaem.accounts.roles import ADMIN, MODERATOR
 from davai_pokuffaem.core import cache, notifications, site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
-from davai_pokuffaem.core.limits import Rule, enforce
+from davai_pokuffaem.core.limits import Rule, enforce, enforce_set
 from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
 from davai_pokuffaem.moderation import reports as moderation_reports
@@ -41,6 +41,7 @@ from davai_pokuffaem.recipes.slug import PATTERN
 from davai_pokuffaem.shopping import service as shopping
 from davai_pokuffaem.web.pages import render
 
+UPLOADS = Rule("recipe-photo-user", site_settings.PHOTOS_PER_USER, window_seconds=60 * 60)
 CREATIONS = Rule("recipe-user", site_settings.RECIPES_PER_USER, window_seconds=60 * 60)
 ROW_LIMIT = 100
 
@@ -126,6 +127,19 @@ def _file(form: FormData, key: str) -> UploadFile | None:
 async def _read_file(upload: UploadFile) -> bytes:
     # One byte over the limit is enough to know that it is too big.
     return await upload.read(photos.MAX_BYTES + 1)
+
+
+async def _too_many(
+    request: Request, db: AsyncSession, author_id: int, form: FormData
+) -> dict[str, str]:
+    """Photos over the limit of an hour are an error of the form, so that its text is kept."""
+    try:
+        for _, item in form.multi_items():
+            if isinstance(item, UploadFile) and item.filename:
+                await enforce_set(request.app.state.redis, db, UPLOADS, str(author_id))
+    except HTTPException:
+        return {"photos": "Слишком много фото за час. Сохраните рецепт без новых, их можно позже."}
+    return {}
 
 
 async def _uploads(form: FormData, storage: Storage, data: service.RecipeData) -> dict[str, str]:
@@ -277,7 +291,9 @@ async def edit(request: Request, db: Db, author: Author, recipe_id: int) -> Resp
     before = await photos.keys_of(db, draft.id)
     storage_down = False
     try:
-        problems = await _uploads(form, storage, data)
+        problems = await _too_many(request, db, author_id, form) or await _uploads(
+            form, storage, data
+        )
     except StorageError:
         problems, storage_down = {}, True
     stored = set(data.fresh)

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed
+from davai_pokuffaem.accounts.limits import liking
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core.csrf import verify_csrf
@@ -98,7 +99,7 @@ async def _snap(db: Db, user: Confirmed, snap_id: int) -> tuple[Snap, talk.Targe
 Found = Annotated[tuple[Snap, talk.Target], Depends(_snap)]
 
 
-@router.post("/snaps/{snap_id}/like", dependencies=CSRF)
+@router.post("/snaps/{snap_id}/like", dependencies=[Depends(liking)])
 async def like(db: Db, user: Confirmed, found: Found) -> Response:
     await service.like(db, user, *found)
     return JSONResponse(OK)

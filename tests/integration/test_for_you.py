@@ -1,7 +1,10 @@
 from itertools import pairwise
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+
+from davai_pokuffaem.feed import taste
 
 from .conftest import Database
 from .forms import login, logout
@@ -300,3 +303,36 @@ def test_one_recipe_does_not_come_back_at_once(client: TestClient, database: Dat
     ]  # fmt: skip
 
     assert all(later - earlier > 10 for earlier, later in pairwise(about))
+
+
+def test_guests_share_a_list_and_never_see_what_was_hidden_since(
+    client: TestClient, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kitchen(client, database)
+    author(client, database, "anna", ["Первый", "Второй", "Третий"])
+    logout(client)
+    made = []
+    ranked = taste.ranked
+
+    async def counting(*args: Any) -> Any:
+        made.append(1)
+        return await ranked(*args)
+
+    monkeypatch.setattr(taste, "ranked", counting)
+    # The clock may pass from one five minutes to the next in between.
+    monkeypatch.setattr(taste, "GUESTS_SECONDS", 10**9)
+
+    first = for_you(client)
+    client.cookies.clear()
+    assert for_you(client)["items"] == first["items"] and len(made) == 1
+
+    database.fetch("UPDATE post SET hidden = true WHERE text = 'Первый'")
+    database.fetch("UPDATE \"user\" SET closed = true WHERE handle = 'cook'")
+    texts = [i["post"]["text"] for i in for_you(client)["items"] if i["post"]]
+    assert sorted(texts) == ["Второй", "Третий"] and len(made) == 1
+
+    # A person has a list of their own, made for them.
+    reader(client, database)
+    for_you(client)
+    for_you(client)
+    assert len(made) == 3

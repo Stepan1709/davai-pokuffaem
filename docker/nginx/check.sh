@@ -54,10 +54,13 @@ expect "the bucket is not listed"                '^HTTP/1.1 404'                
 expect "other buckets are out of reach"          '!seen-by: s3'                  "$(ask --path-as-is http://proxy:8080/media/photos/../../secret/x)"
 expect "a missing photo is a plain 404"          '!seen-by'                      "$(ask http://proxy:8080/media/photos/missing.webp)"
 
+ask http://proxy:8080/boards/join/zq7zq1 >/dev/null; ask http://proxy:8080/year/zq7zq2/__data.json >/dev/null
 many="$(docker exec "$NET-echo" sh -c 'for i in $(seq 1 150); do echo "url = http://proxy:8080/"; echo "output = /dev/null"; done > /tmp/many; curl -s -Z --parallel-max 50 -w "%{http_code}\n" -K /tmp/many' | sort | uniq -c)"
 expect "a normal burst goes through"             '[0-9]+ 200'                    "$many"
 expect "a flood is refused with 429"             '[0-9]+ 429'                    "$many"
-expect "the log keeps no tokens from links"      '!q=1|acl'                      "$(docker logs "$NET-proxy" 2>/dev/null)"
+log="$(docker logs "$NET-proxy" 2>/dev/null)"
+expect "the log keeps no tokens from links"      '!q=1|acl|zq7zq'               "$log"
+expect "but tells that such a link was opened"   'GET /boards/join/\*\*\*"'      "$log"
 
 # The site made anew gets another address, as its former one is taken by now.
 docker rm -f "$NET-echo" >/dev/null
