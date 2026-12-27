@@ -384,6 +384,32 @@ def test_bad_quantity_is_rejected(client: TestClient, database: Database, qty: s
     assert database.fetch("SELECT 1 FROM recipe_ingredient") == []
 
 
+def test_the_timer_of_a_step_has_minutes_and_seconds(
+    client: TestClient, database: Database
+) -> None:
+    cook(client, database)
+    add_product(database, "Рис")
+    steps = ["Бланшировать.", "Варить.", "Подать.", "Остудить."]
+    data = form(database, [{"name": "Рис", "qty": "100"}], steps)
+    data |= {"step_minutes_0": "1", "step_seconds_0": "30", "step_seconds_1": "45"}
+    data |= {"step_minutes_2": "0", "step_minutes_3": "20"}
+    edit = new_recipe(client)
+
+    send(client, edit, data)
+
+    rows = database.fetch("SELECT timer_seconds FROM recipe_step ORDER BY position")
+    assert [row["timer_seconds"] for row in rows] == [90, 45, None, 1200]
+    values = client.get(edit).json()["values"]["steps"][:4]
+    assert [(s["minutes"], s["seconds"]) for s in values] == [
+        ("1", "30"),
+        ("", "45"),
+        ("", ""),
+        ("20", ""),
+    ]
+    for bad in ({"step_seconds_0": "60"}, {"step_seconds_0": "x"}, {"step_minutes_0": "-1"}):
+        assert "step_0" in send(client, edit, data | bad).text
+
+
 def test_to_taste_and_groups_and_optional_are_shown(client: TestClient, database: Database) -> None:
     cook(client, database)
     add_product(database, "Соль")

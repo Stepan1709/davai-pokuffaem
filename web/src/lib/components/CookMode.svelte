@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { duration } from '#lib/steptime.js';
 	/** One step at a time, several timers, marks on the ingredients; all kept in the browser. */
 	import { onMount, type Snippet } from 'svelte';
 	import { check, clock, due, empty, left, restore, start, stop, type CookState } from '#lib/cook.js';
@@ -88,9 +89,9 @@
 		navigator.wakeLock.request('screen').catch(() => {});
 	}
 
-	function startTimer(step: number, minutes: number) {
+	function startTimer(step: number, seconds: number) {
 		wakeAudio();
-		cook = start(cook, step, minutes, Date.now());
+		cook = start(cook, step, seconds, Date.now());
 		save();
 	}
 
@@ -183,8 +184,8 @@
 					<p class="cook-number">Шаг {i + 1} из {steps.length}</p>
 					<p class="cook-text">{step.text}</p>
 					{#if step.photo_large}<img src={step.photo_large} alt="Шаг {i + 1}" />{/if}
-					{#if step.minutes}
-						<p><button type="button" class="btn btn-accent" onclick={() => startTimer(i, step.minutes ?? 0)}>Запустить таймер: {step.minutes} мин</button></p>
+					{#if step.seconds}
+						<p><button type="button" class="btn btn-accent" onclick={() => startTimer(i, step.seconds ?? 0)}>Запустить таймер: {duration(step.seconds)}</button></p>
 					{/if}
 					{#if finish && i === steps.length - 1}
 						<div class="cook-finish"><p>Готово? Приятного аппетита!</p>{@render finish()}</div>

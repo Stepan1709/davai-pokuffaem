@@ -3126,3 +3126,26 @@ form[aria-busy='true'] button[type='submit'] {
 	object-fit: cover;
 	border-radius: 12px;
 }
+/* The timer of a step in the editor, and what is said of the time in its text. */
+.step-timer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+.step-timer .label {
+	flex-basis: 100%;
+}
+.step-timer input {
+	width: 5.5rem;
+}
+.step-took {
+	margin: 0;
+	font-size: 0.9rem;
+}
+.step-hint {
+	margin: 0;
+	padding: 0.7rem 0.9rem;
+	border-radius: 10px;
+	background: var(--accent-soft);
+}

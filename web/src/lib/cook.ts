@@ -31,9 +31,9 @@ export function stop(state: CookState, step: number): CookState {
 	return { ...state, timers: state.timers.filter((timer) => timer.step !== step) };
 }
 
-export function start(state: CookState, step: number, minutes: number, now: number): CookState {
+export function start(state: CookState, step: number, seconds: number, now: number): CookState {
 	const rest = stop(state, step);
-	return { ...rest, timers: [...rest.timers, { step, end: now + minutes * 60000 }] };
+	return { ...rest, timers: [...rest.timers, { step, end: now + seconds * 1000 }] };
 }
 
 export function left(timer: Timer, now: number): number {

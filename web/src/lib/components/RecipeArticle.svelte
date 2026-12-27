@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { duration } from '#lib/steptime.js';
 	/** The body of a recipe as readers and moderators see it. */
 	import type { Snippet } from 'svelte';
 	import Field from './Field.svelte';
@@ -68,7 +69,7 @@
 		<ol class="steps">
 			{#each r.steps as step, i (i)}
 				<li>
-					{step.text}{#if step.minutes}{' '}<em class="muted">(таймер: {step.minutes} мин)</em>{/if}
+					{step.text}{#if step.seconds}{' '}<em class="muted">(таймер: {duration(step.seconds)})</em>{/if}
 					{#if step.photo}<a href={step.photo_large}><img src={step.photo} alt="Шаг {i + 1}" loading="lazy" /></a>{/if}
 				</li>
 			{/each}

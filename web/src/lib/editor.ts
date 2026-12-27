@@ -24,7 +24,9 @@ export interface LineValues {
 
 export interface StepValues {
 	text: string;
+	/** The timer: minutes and the seconds over them. */
 	minutes: string;
+	seconds: string;
 	photo_key: string;
 }
 
@@ -63,5 +65,5 @@ export function blankLine(): LineValues {
 }
 
 export function blankStep(): StepValues {
-	return { text: '', minutes: '', photo_key: '' };
+	return { text: '', minutes: '', seconds: '', photo_key: '' };
 }
