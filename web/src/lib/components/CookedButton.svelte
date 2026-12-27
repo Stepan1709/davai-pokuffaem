@@ -2,8 +2,10 @@
 	/**
 	 * «Я приготовил»: at a press the button fills, its tick is drawn and small sparks fly out.
 	 * Then it waits: the same dish counts once in twelve hours. CookedNote says until when.
-	 * Pointed at again with a mouse, it offers to take the mark back.
+	 * Pointed at again with a mouse, it offers to take the mark back; a finger or a key asks first
+	 * by one press and takes it back by another.
 	 */
+	import { onDestroy } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { tellCooked } from '#lib/cooked.js';
 	import type { Cooked } from '#lib/types.js';
@@ -12,35 +14,50 @@
 		slug,
 		cooked,
 		confirmed,
-		next
+		next,
+		ondone
 	}: {
 		slug: string;
 		cooked?: Cooked;
 		confirmed?: boolean;
 		/** Where a guest returns after signing in. */
 		next: string;
+		/** Told once the server has the mark. */
+		ondone?: () => void;
 	} = $props();
 
 	const SPARKS = 10;
+	/** How long the question stays. */
+	const ASK_FOR = 4000;
 	/** What is on its way to the server: shown at once, put back if the server says no. */
 	let sending = $state<'mark' | 'undo' | null>(null);
 	let failed = $state(false);
 	let party = $state(false);
 	/** The mouse came to a button already marked: not right after the press, when it is still there. */
 	let pointed = $state(false);
+	let asking = $state(false);
+	let forgetting: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => clearTimeout(forgetting));
 	const done = $derived(sending ? sending === 'mark' : !!cooked?.recent);
-	const undoing = $derived(pointed && done && !sending && !!cooked?.undo);
+	const undoing = $derived((pointed || asking) && done && !sending && !!cooked?.undo);
 
 	async function press() {
-		if (sending || (done && !undoing)) return;
+		if (sending || (done && !cooked?.undo)) return;
+		clearTimeout(forgetting);
+		if (done && !undoing) {
+			asking = true;
+			forgetting = setTimeout(() => (asking = false), ASK_FOR);
+			return;
+		}
 		const on = !done;
 		sending = on ? 'mark' : 'undo';
-		pointed = false;
+		pointed = asking = false;
 		failed = false;
 		party = on;
 		try {
 			await tellCooked(slug, on);
 			await invalidateAll();
+			if (on) ondone?.();
 		} catch {
 			failed = true;
 			party = false;
@@ -62,7 +79,7 @@
 		<button
 			type="button"
 			class={['btn btn-secondary cooked-btn', done && 'on', undoing && 'undoing', party && 'party']}
-			aria-disabled={done && !undoing}
+			aria-disabled={done && !cooked?.undo}
 			onclick={press}
 			onpointerenter={(event) => (pointed = done && event.pointerType === 'mouse')}
 			onpointerleave={() => (pointed = false)}
@@ -75,7 +92,7 @@
 			<!-- The longer words keep their place, so that the button does not shrink under the mouse. -->
 			<span class="cooked-words">
 				{#if undoing}<span class="cooked-keep" aria-hidden="true">Приготовлено!</span>{/if}
-				<span>{undoing ? 'Отменить' : done ? 'Приготовлено!' : 'Я приготовил'}</span>
+				<span>{undoing ? (asking ? 'Отменить?' : 'Отменить') : done ? 'Приготовлено!' : 'Я приготовил'}</span>
 			</span>
 		</button>
 		{#if party}
