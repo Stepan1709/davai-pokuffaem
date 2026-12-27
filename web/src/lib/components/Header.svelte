@@ -97,6 +97,7 @@
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 					<div class="menu-list" onclick={chosen}>
 						<a href="/u/{user.face.handle}">Моя страница</a>
+						{#if user.year.season}<a href="/my/year">Итоги {user.year.season} года</a>{/if}
 						<a href="/my/recipes">Мои рецепты</a>
 						<a href="/my/shopping">Список покупок</a>
 						<a href="/my/together">Готовим вместе</a>

@@ -14,6 +14,7 @@ from davai_pokuffaem.core.sessions import create_session, load_session, renew_se
 from davai_pokuffaem.ingredients import service as products
 from davai_pokuffaem.people import service as people
 from davai_pokuffaem.streaks import service as streaks
+from davai_pokuffaem.year import service as year
 
 router = APIRouter(prefix="/api")
 Db = Annotated[AsyncSession, Depends(get_db)]
@@ -41,6 +42,7 @@ async def session(request: Request, db: Db) -> Response:
             "confirmed": user.email_confirmed_at is not None,
             "unread": await notifications.unread(db, user.id),
             "face": asdict(people.face(user, request.app.state.avatars)),
+            "year": asdict(year.offer(user)),
         },
         "providers": [
             {"name": p.name, "title": p.title} for p in request.app.state.providers.values()

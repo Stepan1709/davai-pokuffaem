@@ -4,6 +4,7 @@
 
 	let { data } = $props();
 	const home = $derived(data.home);
+	const year = $derived(data.session.user?.year.season);
 </script>
 
 <svelte:head><title>Что приготовить сегодня? — Давай покуфаем</title></svelte:head>
@@ -20,6 +21,13 @@
 		</div>
 		<div class="art-wrap"><Still variant="hero" /></div>
 	</section>
+
+	{#if year}
+		<section class="card year-call">
+			<div><h2>Ваш год у плиты</h2><p>Сколько блюд, какая кухня и что готовили чаще всего: итоги {year} года готовы.</p></div>
+			<a class="btn" href="/my/year">Смотреть итоги</a>
+		</section>
+	{/if}
 
 	{#each home.views as view (view.id)}
 		<Shelf {view} slots={home.slots} today={home.today} />

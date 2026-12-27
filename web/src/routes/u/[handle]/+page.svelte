@@ -52,6 +52,7 @@
 			<div class="row">
 				{#if data.own}
 					<a class="btn btn-secondary" href="/settings">Настроить профиль</a>
+					{#if user?.year.latest}<a class="btn btn-secondary" href="/my/year">Год у плиты {user.year.latest}</a>{/if}
 					{#if data.closed}<a class="btn btn-secondary" href="/my/requests">Заявки на подписку</a>{/if}
 				{:else if !user}
 					<a class="btn" href="/auth/login?next=/u/{person.handle}">Войдите, чтобы подписаться</a>
