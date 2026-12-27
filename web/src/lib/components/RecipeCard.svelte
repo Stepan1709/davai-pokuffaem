@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { num } from '#lib/format.js';
+	import { lasting, num } from '#lib/format.js';
 	import type { Card } from '#lib/types.js';
 
 	/** counts: false where the likes and views stand under the card (the feed). */
@@ -9,7 +9,7 @@
 <a class="dish" href="/recipe/{card.slug}/">
 	<h3>{card.title}</h3>
 	<div class="meta">
-		{#if card.minutes}<span>⏱ {card.minutes} мин</span>{/if}
+		{#if card.minutes}<span>⏱ {lasting(card.minutes)}</span>{/if}
 		{#if card.cuisine}<span>{card.cuisine}</span>{/if}
 		<span>{num(Math.round(card.kcal))} ккал на порцию</span>
 		{#if counts && card.likes}<span title="Лайков">♡ {card.likes}</span>{/if}

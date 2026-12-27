@@ -36,7 +36,7 @@
 
 {#snippet one(c: TalkComment, top: boolean)}
 	<li class="comment" id="comment-{c.id}">
-		<a href="/u/{c.author.handle}" class="comment-face"><Avatar face={c.author} size={top ? 36 : 28} /></a>
+		<a href="/u/{c.author.handle}" class="comment-face" aria-label={c.author.name}><Avatar face={c.author} size={top ? 36 : 28} /></a>
 		<div class="comment-body">
 			<div class="comment-head">
 				<a href="/u/{c.author.handle}"><strong>{c.author.name}</strong></a>

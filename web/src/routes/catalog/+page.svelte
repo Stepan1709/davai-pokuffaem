@@ -6,7 +6,7 @@
 	import Field from '#lib/components/Field.svelte';
 	import ProductPicker from '#lib/components/ProductPicker.svelte';
 	import { add, parse, remove, type Lists, type Which } from '#lib/products.js';
-	import { num } from '#lib/format.js';
+	import { lasting, num } from '#lib/format.js';
 	import { FOLD_COOKIE, active, address, joined, moreAddress } from '#lib/catalog.js';
 	import type { Card } from '#lib/types.js';
 
@@ -190,7 +190,7 @@
 			<a class="dish" href="/recipe/{card.slug}/">
 				<h3>{card.title}</h3>
 				<div class="meta">
-					{#if card.minutes}<span>⏱ {card.minutes} мин</span>{/if}
+					{#if card.minutes}<span>⏱ {lasting(card.minutes)}</span>{/if}
 					{#if card.cuisine}<span>{card.cuisine}</span>{/if}
 					<span>{num(Math.round(card.kcal))} ккал на порцию</span>
 					{#if card.have}<span>есть {card.have}</span>{/if}

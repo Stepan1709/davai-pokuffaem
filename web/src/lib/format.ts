@@ -63,6 +63,14 @@ export function plural(count: number, one: string, few: string, many: string): s
 	return `${whole.format(count)} ${word}`;
 }
 
+/** How long a dish takes: «90 мин», «2 ч 30 мин», «6 дн». Beyond a day minutes say nothing. */
+export function lasting(minutes: number): string {
+	if (minutes < 120) return `${minutes} мин`;
+	const [days, hours, rest] = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60), minutes % 60];
+	const parts: [number, string][] = days ? [[days, 'дн'], [hours, 'ч']] : [[hours, 'ч'], [rest, 'мин']];
+	return parts.filter(([count]) => count).map(([count, unit]) => `${count} ${unit}`).join(' ');
+}
+
 export const dishes = (count: number) => plural(count, 'блюдо', 'блюда', 'блюд');
 export const inWeeks = (count: number) => plural(count, 'неделя', 'недели', 'недель');
 export const inDays = (count: number) => plural(count, 'день', 'дня', 'дней');
