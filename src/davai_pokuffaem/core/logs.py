@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import sys
 import time
 import uuid
@@ -11,6 +12,9 @@ from datetime import UTC, datetime
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+# Whoever knows such an address may join the board or see the year, so it is not written down.
+_SECRET_PATH = re.compile(r"^/(boards/join|year)/[^/]+")
 
 ACCESS_FIELDS = ("method", "path", "status", "duration_ms")
 logger = logging.getLogger("davai_pokuffaem.access")
@@ -76,7 +80,7 @@ class RequestLogMiddleware:
                 "request",
                 extra={
                     "method": scope["method"],
-                    "path": scope["path"],
+                    "path": _SECRET_PATH.sub(r"/\1/***", scope["path"]),
                     "status": status,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 1),
                 },

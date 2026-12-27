@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed
+from davai_pokuffaem.accounts.limits import liking
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
@@ -97,7 +98,7 @@ async def _write(
     return _back(target, comment_id)
 
 
-@router.post("/recipe/{slug}/like", dependencies=CSRF)
+@router.post("/recipe/{slug}/like", dependencies=[Depends(liking)])
 async def like_recipe(db: Db, user: Confirmed, slug: str) -> Response:
     target = await _recipe(db, slug, user)
     await service.like(db, user, target)
@@ -126,7 +127,7 @@ async def switch_recipe_comments(db: Db, user: Confirmed, slug: str, state: str)
     return _back(target)
 
 
-@router.post("/p/{post_id}/like", dependencies=CSRF)
+@router.post("/p/{post_id}/like", dependencies=[Depends(liking)])
 async def like_post(db: Db, user: Confirmed, post_id: int) -> Response:
     target = await _post(db, post_id, user)
     await service.like(db, user, target)
@@ -145,7 +146,7 @@ async def comment_post(request: Request, db: Db, user: Confirmed, post_id: int) 
     return await _write(request, db, user, await _post(db, post_id, user))
 
 
-@router.post("/comments/{comment_id}/like", dependencies=CSRF)
+@router.post("/comments/{comment_id}/like", dependencies=[Depends(liking)])
 async def like_comment(db: Db, user: Confirmed, comment_id: int) -> Response:
     comment, target = await _comment(db, comment_id, user)
     await service.like_comment(db, user, comment, target)

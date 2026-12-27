@@ -7,6 +7,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
+from davai_pokuffaem.accounts import limits
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
 from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
 from davai_pokuffaem.awards import service as awards
@@ -120,7 +121,7 @@ async def report(request: Request, db: Db, user: Confirmed, handle: str) -> Resp
     return RedirectResponse(f"/u/{person.handle}?reported=1", status.HTTP_303_SEE_OTHER)
 
 
-@router.post("/u/{handle}/follow", dependencies=[Depends(verify_csrf)])
+@router.post("/u/{handle}/follow", dependencies=[Depends(limits.following)])
 async def follow(db: Db, user: Confirmed, handle: str) -> Response:
     person = await _person(db, handle)
     await follows.follow(db, user, person)

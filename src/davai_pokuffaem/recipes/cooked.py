@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.accounts import limits
 from davai_pokuffaem.accounts.dependencies import require_confirmed, require_user
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.clock import ZONE
@@ -182,7 +183,7 @@ async def _answer(db: AsyncSession, user_id: int, recipe_id: int) -> Response:
     return JSONResponse(plain(await state(db, user_id, recipe_id)))
 
 
-@router.post("/{slug}/add", dependencies=[Depends(verify_csrf)])
+@router.post("/{slug}/add", dependencies=[Depends(limits.cooking)])
 async def add(db: Db, user: Annotated[User, Depends(require_confirmed)], slug: str) -> Response:
     recipe_id = await published(db, slug, user.id)
     if recipe_id is None:

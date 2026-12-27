@@ -62,3 +62,12 @@ def test_each_request_gets_its_own_id_and_ignores_the_callers(collector: Collect
 
     assert first != second
     assert first != "forged"
+
+
+@pytest.mark.parametrize("path", ["/boards/join/sEcReT", "/year/sEcReT", "/year/sEcReT/more"])
+def test_a_link_that_opens_something_is_not_written_down(collector: Collector, path: str) -> None:
+    client().get(path)
+
+    [access] = collector.lines
+    assert "sEcReT" not in json.dumps(access)
+    assert str(access["path"]).startswith(("/boards/join/***", "/year/***"))

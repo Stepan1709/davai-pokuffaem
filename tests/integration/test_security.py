@@ -128,7 +128,7 @@ def test_limit_window_expires(client: TestClient, redis: Redis) -> None:
 
 
 def test_without_redis_pages_still_read_and_login_is_refused(
-    settings: Settings, database: Database
+    settings: Settings, database: Database, capsys: pytest.CaptureFixture[str]
 ) -> None:
     broken = settings.model_copy(update={"redis_url": SecretStr("redis://127.0.0.1:1/0")})
     with TestClient(create_app(broken), base_url="https://testserver") as client:
@@ -138,7 +138,10 @@ def test_without_redis_pages_still_read_and_login_is_refused(
         assert client.get("/collections/week").status_code == 200
         assert client.get("/catalog").status_code == 200
         assert client.get("/recipe/net-takogo/").status_code == 404
+        # Whoever looks after the site must see why.
+        capsys.readouterr()
         assert client.get("/api/session").status_code == 503
+        assert "redis unavailable: ConnectionError" in capsys.readouterr().out
         assert client.post("/auth/login", data={"email": "a@b.ru"}).status_code == 503
         assert client.post("/auth/register", data={"email": "a@b.ru"}).status_code == 503
 
