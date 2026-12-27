@@ -25,6 +25,7 @@ from davai_pokuffaem.recipes.models import (
 from davai_pokuffaem.shopping import service as shopping
 from davai_pokuffaem.streaks import service as streaks
 from davai_pokuffaem.together import service as together
+from davai_pokuffaem.year import service as year
 
 
 def _when(value: datetime | None) -> str | None:
@@ -139,6 +140,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "awards": await awards.exported(db, user.id),
         "streaks": await streaks.exported(db, user.id),
         "cooking_together": await together.exported(db, user.id),
+        "shared_years": await year.exported(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}
             for text, created in await db.execute(

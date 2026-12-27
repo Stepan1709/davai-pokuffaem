@@ -99,12 +99,17 @@ async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
     return State(True, times[-1] + PAUSE, marked is not None, len(times))
 
 
-async def cooking(db: AsyncSession, person_id: int, viewer_id: int | None) -> Cooking:
+async def moments(db: AsyncSession, person_id: int) -> dict[int, list[datetime]]:
+    """When each recipe was cooked, those times that count, in order."""
     told: dict[int, list[datetime]] = {}
     for recipe_id, at in await db.execute(_OF_PERSON, {"user": person_id}):
         told.setdefault(recipe_id, []).append(at)
-    times = {recipe_id: counted(moments) for recipe_id, moments in told.items()}
-    every = [at for moments in times.values() for at in moments]
+    return {recipe_id: counted(at) for recipe_id, at in told.items()}
+
+
+async def cooking(db: AsyncSession, person_id: int, viewer_id: int | None) -> Cooking:
+    times = await moments(db, person_id)
+    every = [at for found in times.values() for at in found]
     if not every:
         return Cooking(0, 0, 0, None, None)
 

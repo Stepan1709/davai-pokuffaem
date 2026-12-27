@@ -7,6 +7,8 @@ export interface User {
 	confirmed: boolean;
 	unread: number;
 	face: Face;
+	/** The year in the kitchen: offered on the pages now, and the last one there is. */
+	year: { season: number | null; latest: number | null };
 }
 
 /** How a person is shown next to what they made. */
@@ -30,6 +32,30 @@ export interface Card {
 	swaps: string[];
 	views: number;
 	likes: number;
+}
+
+/** What a year in the kitchen came to. */
+export interface YearSummary {
+	full: boolean;
+	dishes: number;
+	different: number;
+	minutes: number;
+	cuisines: { code: string; name: string; times: number }[];
+	favourite: { title: string; slug: string; times: number } | null;
+	month: { number: number; dishes: number } | null;
+	weeks: number;
+	post: { id: number; text: string; likes: number } | null;
+	challenges: { id: number; title: string; badge: string }[];
+	awards: { code: string; title: string; level: number; level_name: string }[];
+	author: {
+		recipes: number;
+		cooked: number;
+		followers: number;
+		views: number;
+		best: { title: string; slug: string; times: number } | null;
+	} | null;
+	/** For the owner of a short year. */
+	ideas?: { title: string; slug: string }[];
 }
 
 /** A comment with its replies, as a reader sees it. */
