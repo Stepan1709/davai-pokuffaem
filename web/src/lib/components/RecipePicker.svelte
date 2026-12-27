@@ -5,8 +5,17 @@
 	let {
 		open = $bindable(false),
 		chosen,
-		taken = []
-	}: { open?: boolean; chosen: (recipe: FoundRecipe) => void; taken?: string[] } = $props();
+		taken = [],
+		title = 'Прикрепить рецепт',
+		there = 'уже в посте'
+	}: {
+		open?: boolean;
+		chosen: (recipe: FoundRecipe) => void;
+		taken?: string[];
+		title?: string;
+		/** Said of the recipes that are taken. */
+		there?: string;
+	} = $props();
 
 	let query = $state('');
 	let found: FoundRecipe[] = $state([]);
@@ -66,7 +75,7 @@
 {#if open}
 	<dialog class="report-dialog picker-dialog" {@attach shown} onclick={backdrop} aria-labelledby="picker-title">
 		<div class="form">
-			<h2 id="picker-title">Прикрепить рецепт</h2>
+			<h2 id="picker-title">{title}</h2>
 			<label class="field">
 				<span class="label">Название, ссылка или адрес рецепта</span>
 				<!-- svelte-ignore a11y_autofocus -->
@@ -86,7 +95,7 @@
 								<button type="button" class="recipe-block found-item" onclick={() => pick(recipe)} disabled={taken.includes(recipe.slug)}>
 									{#if recipe.photo}<img src={recipe.photo} alt="" />{:else}<span class="recipe-block-empty" aria-hidden="true">🍲</span>{/if}
 									<span>
-										<strong>{recipe.title}{#if taken.includes(recipe.slug)}{' '}<span class="chip">уже в посте</span>{/if}</strong>
+										<strong>{recipe.title}{#if taken.includes(recipe.slug)}{' '}<span class="chip">{there}</span>{/if}</strong>
 										<span class="muted">@{recipe.author}{#if recipe.description}{' · '}{recipe.description}{/if}</span>
 									</span>
 								</button>

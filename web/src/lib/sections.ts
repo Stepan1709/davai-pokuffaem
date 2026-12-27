@@ -5,7 +5,7 @@ const PLACES: Record<string, string[]> = {
 	'/collections': ['collections'],
 	'/challenges': ['challenges'],
 	'/people': ['people', 'u'],
-	'/profile': ['profile', 'my', 'favorites', 'settings', 'account', 'ingredients', 'admin']
+	'/profile': ['profile', 'my', 'favorites', 'settings', 'account', 'ingredients', 'boards', 'admin']
 };
 
 /** The section that the address belongs to, or '' when it is in none. */

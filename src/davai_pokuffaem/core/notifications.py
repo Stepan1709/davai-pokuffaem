@@ -40,6 +40,8 @@ FOLLOW_ACCEPTED = "follow_accepted"
 STREAK_INVITE = "streak_invite"
 STREAK_ACCEPTED = "streak_accepted"
 STREAK_CHEER = "streak_cheer"
+BOARD_INVITE = "board_invite"
+BOARD_JOINED = "board_joined"
 
 Db = Annotated[AsyncSession, Depends(get_db)]
 router = APIRouter()
@@ -90,6 +92,9 @@ async def tell(
         Notification.kind == kind,
         Notification.read_at.is_(None),
     )
+    if kind in (BOARD_INVITE, BOARD_JOINED):
+        # One person may ask to several boards; the link tells them apart.
+        same = same.where(Notification.link == link)
     for column, value in targets.items():
         same = same.where(getattr(Notification, column) == value)
     if await db.scalar(same.limit(1)) is not None:

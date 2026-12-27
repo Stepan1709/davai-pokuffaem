@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from davai_pokuffaem.accounts import identities
 from davai_pokuffaem.accounts.models import Consent, User
 from davai_pokuffaem.awards import service as awards
+from davai_pokuffaem.boards import service as boards
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.feedback.models import Feedback
@@ -141,6 +142,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "streaks": await streaks.exported(db, user.id),
         "cooking_together": await together.exported(db, user.id),
         "shared_years": await year.exported(db, user.id),
+        "boards": await boards.exported(db, user.id),
         "feedback": [
             {"text": text, "created_at": _when(created)}
             for text, created in await db.execute(
@@ -157,6 +159,7 @@ async def delete_account(db: AsyncSession, user_id: int) -> set[str]:
 
     Returns the photo keys that may now be unused, for the caller to clean up in the storage.
     """
+    await boards.hand_over(db, user_id)
     own = select(Recipe.id).where(Recipe.author_id == user_id)
     # Drafts and texts waiting for a decision are personal until published.
     unpublished = select(RecipeRevision.id).where(

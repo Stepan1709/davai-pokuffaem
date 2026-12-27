@@ -10,6 +10,7 @@ from starlette.datastructures import UploadFile
 from davai_pokuffaem.accounts.dependencies import current_user, require_confirmed, require_user
 from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
 from davai_pokuffaem.awards import service as awards
+from davai_pokuffaem.boards import service as boards
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core import site_settings
@@ -101,6 +102,9 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
             await posts.of_author(db, person) if shown_to_viewer and not person.hidden else [],
             viewer_id,
         ),
+        "boards": await boards.open_of(db, storage, person.id, viewer_id)
+        if shown_to_viewer and not person.hidden
+        else [],
         "can_report": can_report,
         "report_reasons": reports.reasons_for(reports.PROFILE) if can_report else {},
         "post_reasons": reports.reasons_for(reports.POST),
