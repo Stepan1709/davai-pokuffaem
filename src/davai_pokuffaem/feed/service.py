@@ -333,6 +333,19 @@ async def suggestions(db: AsyncSession, avatars: Storage, viewer_id: int) -> lis
     return [people.face(user, avatars) for user in found]
 
 
+async def others_posts(db: AsyncSession, viewer_id: int | None, ids: list[int]) -> list[int]:
+    """Of these posts, those by other people that this viewer may see."""
+    rows = await db.scalars(
+        text(
+            'SELECT p.id FROM post p JOIN "user" u ON u.id = p.author_id'  # noqa: S608 (constants)
+            f" WHERE p.id = ANY(:ids) AND NOT p.hidden AND NOT u.hidden AND {_ALL_POSTS}"
+            " AND p.author_id <> :viewer"
+        ),
+        {"ids": ids, "viewer": viewer_id or 0},
+    )
+    return list(rows)
+
+
 async def mark_seen(db: AsyncSession, user_id: int, items: list[tuple[str, int]]) -> None:
     """What was shown on screen; the first time stays."""
     rows = [

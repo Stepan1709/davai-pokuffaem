@@ -38,5 +38,5 @@ def test_pages_are_cached_apart_from_sessions(
     # The cache may be thrown out at any time; the sessions may not.
     assert cache_store.keys("session:*") == [] and cache_store.dbsize() > 0
     kept = [key.decode() for key in redis.keys("*")]
-    assert [key for key in kept if key.startswith("session:")]
+    assert kept == ["guest:secret"]
     assert not [key for key in kept if key.startswith(("catalog", "listing", "recipe"))]

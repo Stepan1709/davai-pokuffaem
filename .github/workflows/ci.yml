@@ -48,7 +48,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy src
-      - run: uv run pytest --cov --cov-report= --cov-fail-under=90
+      # In four parts at once: one after another the tests take most of the ten minutes.
+      - run: bash .github/run-tests.sh
       - name: Coverage summary
         id: coverage
         run: |

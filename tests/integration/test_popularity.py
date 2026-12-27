@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 from fastapi.testclient import TestClient
+from redis import Redis
 from redis.asyncio import Redis as AsyncRedis
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -13,6 +14,7 @@ from .forms import login, logout
 from .test_catalog import make
 from .test_follows import post
 from .test_ingredients import sign_up
+from .test_people import settings
 from .test_posts import post_id, write
 from .test_substitutions import lines
 from .test_talk import a_recipe
@@ -64,16 +66,39 @@ def test_one_person_counts_once_a_day_and_the_author_not_at_all(
     assert recipe(database)["view_count"] == 1
 
 
-def test_a_guest_counts_by_the_session(client: TestClient, database: Database) -> None:
+def test_a_guest_counts_by_the_address(client: TestClient, database: Database) -> None:
     slug = a_recipe(client, database)
 
     seen(client, f"/views/recipe/{slug}")
     seen(client, f"/views/recipe/{slug}")
+    # A new session is easy to get, so it does not make a new visitor.
     client.cookies.clear()
     seen(client, f"/views/recipe/{slug}")
     worker(database)
 
-    assert recipe(database)["view_count"] == 2
+    assert recipe(database)["view_count"] == 1
+
+
+def test_the_address_of_a_guest_is_not_kept(
+    client: TestClient, database: Database, redis: Redis
+) -> None:
+    slug = a_recipe(client, database)
+    seen(client, f"/views/recipe/{slug}")
+
+    keys = [key.decode() for key in redis.keys("view:*")]
+    assert len(keys) == 1 and ":a" in keys[0] and "testclient" not in keys[0]
+
+
+def test_a_post_that_one_may_not_see_gets_no_view(client: TestClient, database: Database) -> None:
+    sign_up(client, database, "anna@example.com")
+    settings(client, handle="anna", closed="on")
+    created = post_id(write(client, "Только для своих"))
+    logout(client)
+
+    assert post(client, "/feed/seen", items=f"post:{created}").status_code == 204
+    worker(database)
+
+    assert database.fetch("SELECT view_count FROM post")[0]["view_count"] == 0
 
 
 def test_views_wait_in_redis_until_the_worker_moves_them(

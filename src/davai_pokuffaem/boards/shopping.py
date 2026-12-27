@@ -62,8 +62,8 @@ async def collect(
     # Two people may press at once: the second sees what the first has collected.
     await service.lock(db, whose)
     try:
-        for recipe_id in await boards.to_collect(db, board_id, user.id):
-            await service.add_recipe(db, whose, recipe_id, wanted)
+        dishes = await boards.to_collect(db, board_id, user.id)
+        await service.add_new(db, whose, dishes, wanted)
     except service.ShoppingError as error:
         await db.rollback()
         return refused(error)

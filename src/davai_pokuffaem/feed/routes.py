@@ -4,7 +4,6 @@ import re
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.dependencies import current_user
@@ -16,7 +15,6 @@ from davai_pokuffaem.core.sessions import Session
 from davai_pokuffaem.feed import service
 from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.popularity import views
-from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
@@ -63,11 +61,9 @@ async def seen(
             items.append((found[1], int(found[2])))
     if session.user_id is not None:
         await service.mark_seen(db, session.user_id, items)
-    viewer = f"u{session.user_id}" if session.user_id else f"s{session.id}"
-    for kind, id_ in items:
-        if kind != "post":
-            continue
-        author = await db.scalar(select(Post.author_id).where(Post.id == id_))
-        if author is not None and author != session.user_id:
-            await views.record(request.app.state.redis, "post", id_, viewer)
+    viewer = await views.viewer_of(request, session.user_id)
+    for id_ in await service.others_posts(
+        db, session.user_id, [id_ for kind, id_ in items if kind == "post"]
+    ):
+        await views.record(request.app.state.redis, "post", id_, viewer)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
