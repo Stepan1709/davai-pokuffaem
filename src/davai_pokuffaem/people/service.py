@@ -2,10 +2,12 @@
 
 from dataclasses import dataclass
 
-from sqlalchemy import func, or_, select, update
+from redis.asyncio import Redis
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
+from davai_pokuffaem.core.cache import adapter, cached
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.moderation import filters
 from davai_pokuffaem.people import avatars, handles
@@ -17,6 +19,10 @@ NAME_LIMIT = 50
 BIO_LIMIT = 300
 SEARCH_LIMIT = 30
 SUGGESTED = 12
+# So many first people of a ranking are kept, and for how long.
+KEPT_PEOPLE = 60
+PEOPLE_SECONDS = 5 * 60
+_IDS = adapter(list[int])
 
 
 class ProfileError(Exception):
@@ -140,7 +146,45 @@ async def drop_avatar(db: AsyncSession, storage: Storage, user: User) -> None:
         await avatars.remove(storage, old)
 
 
-async def suggested(db: AsyncSession, storage: Storage, viewer_id: int | None) -> list[Face]:
+async def first_of(
+    db: AsyncSession,
+    storage: Storage,
+    cache: Redis,
+    key: str,
+    ranked: Select[int],
+    viewer_id: int | None,
+    limit: int,
+) -> list[Face]:
+    """The first of a ranking of people, without the viewer and those the viewer follows.
+
+    The ranking is the same for everyone, so its beginning is kept for a while.
+    """
+
+    async def load() -> list[int]:
+        return list(await db.scalars(ranked.limit(KEPT_PEOPLE)))
+
+    ids = await cached(cache, _IDS, key, load, PEOPLE_SECONDS)
+    passed: set[int] = set()
+    if viewer_id is not None:
+        passed = {viewer_id} | set(
+            await db.scalars(select(Follow.followee_id).where(Follow.follower_id == viewer_id))
+        )
+    left = [id_ for id_ in ids if id_ not in passed]
+    if len(left) < limit and len(ids) == KEPT_PEOPLE:
+        # One who follows almost everyone known: look further than what is kept.
+        left = list(await db.scalars(ranked.where(User.id.not_in(passed)).limit(limit)))
+    found = {
+        user.id: user
+        for user in await db.scalars(
+            select(User).where(User.id.in_(left[: limit * 2]), User.hidden.is_(False))
+        )
+    }
+    return [face(found[id_], storage) for id_ in left if id_ in found][:limit]
+
+
+async def suggested(
+    db: AsyncSession, storage: Storage, cache: Redis, viewer_id: int | None
+) -> list[Face]:
     """Whom to read: people who have written something, the most followed first.
 
     Neither the viewer nor people the viewer follows or asked to follow are suggested.
@@ -164,14 +208,12 @@ async def suggested(db: AsyncSession, storage: Storage, viewer_id: int | None) -
         .where(Post.author_id == User.id, Post.hidden.is_(False))
         .scalar_subquery()
     )
-    query = select(User).where(User.hidden.is_(False), (recipes + posts) > 0)
-    if viewer_id is not None:
-        followed = select(Follow.followee_id).where(Follow.follower_id == viewer_id)
-        query = query.where(User.id != viewer_id, User.id.not_in(followed))
-    people = await db.scalars(
-        query.order_by(followers.desc(), recipes.desc(), User.id).limit(SUGGESTED)
+    ranked = (
+        select(User.id)
+        .where(User.hidden.is_(False), (recipes + posts) > 0)
+        .order_by(followers.desc(), recipes.desc(), User.id)
     )
-    return [face(person, storage) for person in people]
+    return await first_of(db, storage, cache, "people:writing", ranked, viewer_id, SUGGESTED)
 
 
 async def search(

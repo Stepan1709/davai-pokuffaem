@@ -189,7 +189,13 @@ async def people(request: Request, db: Db, viewer: Viewer, q: str = "") -> Respo
     storage = request.app.state.avatars
     found = await service.search(db, storage, q)
     # Before a search the page is not empty: it suggests whom to read.
-    hints = [] if q.strip() else await service.suggested(db, storage, viewer.id if viewer else None)
+    hints = (
+        []
+        if q.strip()
+        else await service.suggested(
+            db, storage, request.app.state.cache, viewer.id if viewer else None
+        )
+    )
     context: dict[str, object] = {"q": q, "people": found, "suggested": hints}
     return await render(request, "people.html", context, headers=PRIVATE)
 

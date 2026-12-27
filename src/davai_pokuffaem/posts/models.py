@@ -20,7 +20,11 @@ from davai_pokuffaem.core.db import Base
 
 class Post(Base):
     __tablename__ = "post"
-    __table_args__ = (Index("ix_post_author_id_id", "author_id", "id"),)
+    __table_args__ = (
+        Index("ix_post_author_id_id", "author_id", "id"),
+        # The feed goes along it from the newest.
+        Index("ix_post_created_at_id", "created_at", "id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     author_id: Mapped[int] = mapped_column(ForeignKey("user.id", ondelete="CASCADE"))

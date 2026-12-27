@@ -21,6 +21,20 @@ router = APIRouter(prefix="/api")
 Db = Annotated[AsyncSession, Depends(get_db)]
 
 
+@router.get("/token")
+async def token(request: Request) -> Response:
+    """Only the token for forms: a like need not learn everything about the person."""
+    current = await load_session(request)
+    cookie = Response()
+    if current is None:
+        current = await create_session(request.app.state.redis, cookie)
+    response = JSONResponse(
+        {"csrf_token": current.csrf_token}, headers={"Cache-Control": "private, no-store"}
+    )
+    response.raw_headers.extend(h for h in cookie.raw_headers if h[0] == b"set-cookie")
+    return response
+
+
 @router.get("/session")
 async def session(request: Request, db: Db) -> Response:
     """The session of this browser. A new visitor gets one, so that forms have a token."""
