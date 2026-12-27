@@ -13,7 +13,7 @@
 		<h1>Подтверждение почты</h1>
 		{#if data.done}
 			<Notice kind="ok">Почта подтверждена.</Notice>
-			<a class="btn" href="/">На главную</a>
+			<a class="btn" href={data.next}>{data.next === '/' ? 'На главную' : 'Продолжить'}</a>
 		{:else}
 			{#if error}
 				<Notice>{error}</Notice>

@@ -26,7 +26,7 @@
 			<div class="divider">или</div>
 			<ExternalLogin {providers} widget={form?.widget} />
 		{/if}
-		<p class="muted" style="margin: 1.2rem 0 0">Нет аккаунта? <a href="/auth/register">Зарегистрироваться</a></p>
+		<p class="muted" style="margin: 1.2rem 0 0">Нет аккаунта? <a href="/auth/register{data.next ? '?next=' + encodeURIComponent(data.next) : ''}">Зарегистрироваться</a></p>
 	</div>
 	<div style="max-width: 11rem; margin: 2rem auto 0"><Still variant="corner" /></div>
 </main>
