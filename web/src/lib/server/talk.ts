@@ -7,12 +7,12 @@ const comment = (form: FormData) => {
 	return /^[0-9]{1,12}$/.test(id) ? id : '0';
 };
 
-/** A refused form says it came from here, so the page shows its error by the comments. */
-function tagged(action: Action): Action {
+/** A refused form says where it came from, so the page shows its error in that place. */
+export function tagged(action: Action, name: string): Action {
 	return async (event) => {
 		const result = await action(event);
 		if (isActionFailure(result) && result.data && typeof result.data === 'object') {
-			(result.data as Record<string, unknown>).talk = true;
+			(result.data as Record<string, unknown>)[name] = true;
 		}
 		return result;
 	};
@@ -29,5 +29,5 @@ export function talkActions(base: (event: RequestEvent) => string): Actions {
 		commentDelete: forward((_event, form) => `/comments/${comment(form)}/delete`),
 		commentReport: forward((_event, form) => `/comments/${comment(form)}/report`)
 	};
-	return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, tagged(action)]));
+	return Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, tagged(action, 'talk')]));
 }

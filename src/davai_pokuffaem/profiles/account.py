@@ -24,6 +24,7 @@ from davai_pokuffaem.recipes.models import (
     RecipeStep,
 )
 from davai_pokuffaem.shopping import service as shopping
+from davai_pokuffaem.snaps import service as snaps
 from davai_pokuffaem.streaks import service as streaks
 from davai_pokuffaem.together import service as together
 from davai_pokuffaem.year import service as year
@@ -136,6 +137,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "posts": posts,
         "favorites": await favorites.slugs(db, user.id),
         "cooked": await cooked.exported(db, user.id),
+        "cooked_photos": await snaps.exported(db, user.id),
         "shopping": await shopping.exported(db, shopping.Whose(user.id)),
         "challenges": await challenges.exported(db, user.id),
         "awards": await awards.exported(db, user.id),

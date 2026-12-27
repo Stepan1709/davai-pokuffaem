@@ -21,5 +21,6 @@
 	{#snippet finish()}
 		<CookedButton slug={data.slug} cooked={data.cooked} confirmed={data.confirmed} next="/cook/{data.slug}?servings={data.recipe.servings}" />
 		<CookedNote slug={data.slug} cooked={data.cooked} />
+		{#if data.cooked?.recent}<p><a href="/recipe/{data.slug}/?tab=cooked&photo=1">Показать, что получилось</a></p>{/if}
 	{/snippet}
 </CookMode>

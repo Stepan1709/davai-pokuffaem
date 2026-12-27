@@ -30,6 +30,7 @@ from davai_pokuffaem.profiles import models as profile_models  # noqa: F401
 from davai_pokuffaem.recipes import models as recipe_models  # noqa: F401
 from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.shopping import models as shopping_models  # noqa: F401
+from davai_pokuffaem.snaps import models as snap_models  # noqa: F401
 from davai_pokuffaem.streaks import models as streak_models  # noqa: F401
 from davai_pokuffaem.together import models as together_models  # noqa: F401
 from davai_pokuffaem.year import models as year_models  # noqa: F401

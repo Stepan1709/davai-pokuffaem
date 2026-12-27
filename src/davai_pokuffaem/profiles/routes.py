@@ -19,6 +19,7 @@ from davai_pokuffaem.people import avatars
 from davai_pokuffaem.posts.models import Post, PostPhoto
 from davai_pokuffaem.profiles import account, service
 from davai_pokuffaem.recipes import photos
+from davai_pokuffaem.snaps import service as snaps
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter(prefix="/profile")
@@ -138,8 +139,9 @@ async def delete(request: Request, db: Db, user: SignedIn) -> Response:
             .where(Post.author_id == user_id)
         )
     )
+    snap_photos = await snaps.keys_of(db, user_id)
     keys = await account.delete_account(db, user_id)
-    for key in post_photos:
+    for key in post_photos | snap_photos:
         await photos.remove(request.app.state.storage, key)
     for key in await photos.unused(db, keys):
         await photos.remove(request.app.state.storage, key)

@@ -31,6 +31,7 @@ from davai_pokuffaem.recipes import favorites as favorite_routes
 from davai_pokuffaem.recipes import routes as recipe_routes
 from davai_pokuffaem.settings import Settings
 from davai_pokuffaem.shopping import routes as shopping_routes
+from davai_pokuffaem.snaps import routes as snap_routes
 from davai_pokuffaem.stats import routes as stats_routes
 from davai_pokuffaem.streaks import routes as streak_routes
 from davai_pokuffaem.talk import routes as talk_routes
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(people_routes.router)
     app.include_router(post_routes.router)
     app.include_router(talk_routes.router)
+    app.include_router(snap_routes.router)
     app.include_router(popularity_routes.router)
     app.include_router(feed_routes.router)
     app.include_router(stats_routes.router)

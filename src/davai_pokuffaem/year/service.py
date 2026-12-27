@@ -18,9 +18,11 @@ from davai_pokuffaem.awards import service as awards
 from davai_pokuffaem.awards.models import Award
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.clock import ZONE
+from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.people import visibility
-from davai_pokuffaem.recipes import cooked
+from davai_pokuffaem.recipes import cooked, photos
 from davai_pokuffaem.recipes.models import Cuisine, Recipe, RecipeRevision
+from davai_pokuffaem.snaps.service import POST_PHOTOS, SNAP_PHOTOS
 from davai_pokuffaem.streaks.weeks import WEEK, monday
 from davai_pokuffaem.year.models import YearShare
 
@@ -33,6 +35,7 @@ CUISINES = 3
 # One time says nothing of a favourite.
 FAVOURITE_FROM = 2
 SNIPPET = 140
+PHOTOS = 6
 
 
 def now() -> datetime:
@@ -116,6 +119,15 @@ class Author:
 
 
 @dataclass
+class Photo:
+    """A dish of one's own, by whoever's recipe."""
+
+    photo: str
+    title: str
+    slug: str
+
+
+@dataclass
 class Summary:
     full: bool
     dishes: int = 0
@@ -132,6 +144,7 @@ class Summary:
     challenges: list[Won] = field(default_factory=list)
     awards: list[awards.Earned] = field(default_factory=list)
     author: Author | None = None
+    photos: list[Photo] = field(default_factory=list)
 
 
 async def _shown(db: AsyncSession, recipe: Recipe, viewer_id: int | None) -> bool:
@@ -260,19 +273,46 @@ async def _author(
     return author
 
 
-async def summary(db: AsyncSession, person: User, year: int, *, own: bool) -> Summary:
+_PHOTOS = text(
+    f"SELECT g.key, g.recipe_id FROM ({SNAP_PHOTOS} UNION ALL {POST_PHOTOS}) g"  # noqa: S608
+    " WHERE g.author_id = :person AND g.created_at >= :since AND g.created_at < :till"
+    " ORDER BY g.like_count DESC, g.created_at DESC LIMIT 30"
+)
+
+
+async def _photos(
+    db: AsyncSession, storage: Storage, viewer_id: int | None, moments: dict[str, object]
+) -> list[Photo]:
+    """The most liked ones, of recipes that the viewer may open."""
+    found: list[Photo] = []
+    for key, recipe_id in (await db.execute(_PHOTOS, moments)).all():
+        recipe = await db.get_one(Recipe, recipe_id)
+        if len(found) < PHOTOS and await _shown(db, recipe, viewer_id):
+            title = await db.scalar(
+                select(RecipeRevision.title).where(
+                    RecipeRevision.id == recipe.published_revision_id
+                )
+            )
+            found.append(Photo(photos.url(storage, key, "s"), title or "", recipe.slug or ""))
+    return found
+
+
+async def summary(
+    db: AsyncSession, storage: Storage, person: User, year: int, *, own: bool
+) -> Summary:
     """For the owner, or for anyone who has the link."""
     viewer_id = person.id if own else None
     first, following = date(year, 1, 1), date(year + 1, 1, 1)
     since = datetime(year, 1, 1, tzinfo=ZONE)
     till = datetime(year + 1, 1, 1, tzinfo=ZONE)
-    moments = {"person": person.id, "since": since, "till": till}
+    moments: dict[str, object] = {"person": person.id, "since": since, "till": till}
 
     found = Summary(full=False)
     await _cooking(db, found, person, viewer_id, year)
     found.full = found.dishes >= FULL_FROM
-    # Posts of a closed profile are for its followers.
+    # Posts and photos of a closed profile are for its followers.
     if own or not person.closed:
+        found.photos = await _photos(db, storage, viewer_id, moments)
         row = (await db.execute(_POST, moments)).first()
         if row is not None:
             words = " ".join(row.text.split())

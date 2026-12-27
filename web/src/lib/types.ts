@@ -91,6 +91,7 @@ export interface YearSummary {
 		views: number;
 		best: { title: string; slug: string; times: number } | null;
 	} | null;
+	photos: { photo: string; title: string; slug: string }[];
 	/** For the owner of a short year. */
 	ideas?: { title: string; slug: string }[];
 }
@@ -106,6 +107,33 @@ export interface TalkComment {
 	can_delete: boolean;
 	can_report: boolean;
 	replies: TalkComment[];
+}
+
+/** A photo of a dish cooked by a recipe: added to «Я приготовил», or of a post about it. */
+export interface Snap {
+	kind: 'snap' | 'post';
+	id: number;
+	author: Face;
+	text: string;
+	photo: string;
+	large: string;
+	width: number;
+	height: number;
+	likes: number;
+	liked: boolean;
+	liked_by_author: boolean;
+	created_at: string;
+	can_delete: boolean;
+	can_report: boolean;
+}
+
+export interface Gallery {
+	count: number;
+	items: Snap[];
+	/** Where the next page begins; empty on the last one. */
+	next: string;
+	can_add: boolean;
+	reasons: Record<string, string>;
 }
 
 /** Likes and comments under a recipe or a post. */

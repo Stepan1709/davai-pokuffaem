@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { forward, loadPage } from '#lib/server/page.js';
 
 type Data = {
-	reported: { target_type: 'recipe' | 'post' | 'profile'; target_id: number; title: string; link: string; reasons: string[] }[];
+	reported: { target_type: 'recipe' | 'post' | 'profile' | 'comment' | 'snap'; target_id: number; title: string; link: string; reasons: string[] }[];
 };
 
 const target = (form: FormData) =>

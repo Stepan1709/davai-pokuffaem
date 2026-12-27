@@ -3,8 +3,8 @@
 	import Notice from '#lib/components/Notice.svelte';
 
 	let { data, form } = $props();
-	const KINDS = { recipe: 'Рецепт', post: 'Пост', profile: 'Профиль' };
-	const BACK = { recipe: 'Вернуть рецепт', post: 'Вернуть пост', profile: 'Вернуть профиль' };
+	const KINDS = { recipe: 'Рецепт', post: 'Пост', profile: 'Профиль', comment: 'Комментарий', snap: 'Фото блюда' };
+	const BACK = { recipe: 'Вернуть рецепт', post: 'Вернуть пост', profile: 'Вернуть профиль', comment: 'Вернуть комментарий', snap: 'Вернуть фото' };
 </script>
 
 <svelte:head><title>Модерация — Давай покуфаем</title></svelte:head>

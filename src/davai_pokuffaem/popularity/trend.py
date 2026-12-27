@@ -10,6 +10,8 @@ again, and likes of long ago do nothing.
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.snaps.service import POST_PHOTOS, SNAP_PHOTOS
+
 DAYS = 7
 VIEW, LIKE, COMMENT, COOK = 1.0, 3.0, 4.0, 5.0
 # One point of the last hour is worth so many of the last day.
@@ -21,12 +23,20 @@ FRESH_DAYS = 7.0
 # From how many points on it is said to be popular over the hour, the day, the week.
 HOT = {"hour": 10, "day": 20, "week": 40}
 
+# A photo of the dish counts as much as the mark itself, one a week from each person.
+_PHOTOS = f"{SNAP_PHOTOS} UNION ALL {POST_PHOTOS}"
 _COOKED = """
     UNION ALL
     SELECT c.recipe_id, min(c.cooked_at), {cook}
       FROM cooked c JOIN recipe t ON t.id = c.recipe_id
      WHERE c.cooked_at > now() - interval '{days} days' AND c.user_id IS DISTINCT FROM t.author_id
-     GROUP BY c.recipe_id, c.user_id, c.cooked_at::date"""
+     GROUP BY c.recipe_id, c.user_id, c.cooked_at::date
+    UNION ALL
+    SELECT g.recipe_id, min(g.created_at), {cook}
+      FROM ({photos}) g JOIN recipe t ON t.id = g.recipe_id
+     WHERE g.created_at > now() - interval '{days} days'
+       AND g.author_id IS DISTINCT FROM t.author_id
+     GROUP BY g.recipe_id, g.author_id"""
 _SCORE = """
 WITH events AS (
     SELECT target_id AS id, hour AS at, views * {view} AS points
@@ -68,7 +78,7 @@ UPDATE {kind} t
 
 async def recount(db: AsyncSession) -> None:
     for kind in ("recipe", "post"):
-        cooked = _COOKED.format(cook=COOK, days=DAYS) if kind == "recipe" else ""
+        cooked = _COOKED.format(cook=COOK, days=DAYS, photos=_PHOTOS) if kind == "recipe" else ""
         await db.execute(
             text(
                 _SCORE.format(

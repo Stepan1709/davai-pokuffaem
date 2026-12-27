@@ -4,7 +4,7 @@ import { facts, slides, wrap } from './year.js';
 
 const empty: YearSummary = {
 	full: false, dishes: 0, different: 0, minutes: 0, cuisines: [], favourite: null, month: null, weeks: 0,
-	post: null, challenges: [], awards: [], author: null
+	post: null, challenges: [], awards: [], author: null, photos: []
 };
 const rich: YearSummary = {
 	full: true, dishes: 42, different: 30, minutes: 1500,
@@ -14,21 +14,22 @@ const rich: YearSummary = {
 	post: { id: 3, text: 'Вот это ужин', likes: 11 },
 	challenges: [{ id: 1, title: 'Неделя супов', badge: 'soup' }],
 	awards: [{ code: 'cooked', title: 'Повар', level: 2, level_name: 'серебро' }],
-	author: { recipes: 3, cooked: 21, followers: 2, views: 1200, best: { title: 'Щи', slug: 'shchi', times: 9 } }
+	author: { recipes: 3, cooked: 21, followers: 2, views: 1200, best: { title: 'Щи', slug: 'shchi', times: 9 } },
+	photos: [{ photo: '/p.webp', title: 'Плов', slug: 'plov' }]
 };
 const ids = (summary: YearSummary, name?: string) => slides(summary, 2026, name).map((slide) => slide.id);
 
 describe('the story of a year', () => {
 	it('tells everything that a full year has', () => {
-		expect(ids(rich)).toEqual(['start', 'dishes', 'time', 'cuisine', 'favourite', 'month', 'post', 'wins', 'author']);
+		expect(ids(rich)).toEqual(['start', 'dishes', 'time', 'cuisine', 'favourite', 'month', 'post', 'wins', 'photos', 'author']);
 	});
 	it('leaves out what did not happen', () => {
-		const plain = { ...rich, minutes: 30, cuisines: [], favourite: null, post: null, challenges: [], awards: [], author: null };
+		const plain = { ...rich, minutes: 30, cuisines: [], favourite: null, post: null, challenges: [], awards: [], author: null, photos: [] };
 		expect(ids(plain)).toEqual(['start', 'dishes', 'month']);
 	});
 	it('is short after a few dishes, with something to cook next', () => {
 		const idea = { title: 'Борщ', slug: 'borsch' };
-		expect(ids({ ...rich, full: false, dishes: 3, author: null, ideas: [idea] })).toEqual(['start', 'dishes', 'ideas']);
+		expect(ids({ ...rich, full: false, dishes: 3, author: null, ideas: [idea] })).toEqual(['start', 'dishes', 'photos', 'ideas']);
 		expect(ids({ ...empty, ideas: [idea] })).toEqual(['start', 'ideas']);
 	});
 	it('speaks to the owner and tells others whose year it is', () => {

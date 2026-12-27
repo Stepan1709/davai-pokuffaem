@@ -10,7 +10,7 @@
 		quiet = false,
 		refresh = false
 	}: {
-		kind: 'post' | 'recipe' | 'comment';
+		kind: 'post' | 'recipe' | 'comment' | 'snap';
 		target: string | number;
 		likes: number;
 		liked: boolean;
