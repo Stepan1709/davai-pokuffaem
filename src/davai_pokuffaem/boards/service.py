@@ -26,6 +26,7 @@ from davai_pokuffaem.boards.models import (
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core import notifications
 from davai_pokuffaem.core.storage import Storage
+from davai_pokuffaem.moderation import filters
 from davai_pokuffaem.people import follows, handles, visibility
 from davai_pokuffaem.people import service as people
 from davai_pokuffaem.recipes.favorites import published
@@ -52,6 +53,9 @@ def _title(value: str) -> str:
     title = " ".join(value.split())
     if not title or len(title) > TITLE_LIMIT or not title.isprintable():
         raise BoardError(f"Назовите доску: до {TITLE_LIMIT} символов, без служебных знаков.")
+    # It goes to strangers with an invitation.
+    if problems := filters.check({"title": title}):
+        raise BoardError(f"Название не подходит: {problems[0].reason}.")
     return title
 
 

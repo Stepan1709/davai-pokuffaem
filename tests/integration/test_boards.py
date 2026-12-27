@@ -421,3 +421,24 @@ def test_deleting_a_board_and_the_download(
     assert client.get(f"/boards/{party}").status_code == 404
     for table in ("board", "board_member", "board_recipe", "board_vote"):
         assert database.fetch(f"SELECT 1 FROM {table}") == []
+
+
+def test_the_name_of_a_board_is_checked_as_any_text(
+    client: TestClient, database: Database, party: int
+) -> None:
+    for title in ("Купи на casino.com", "Пишите +7 912 345-67-89"):
+        assert post(client, "/my/boards", title=title).status_code == 422
+        assert post(client, f"/boards/{party}/rename", title=title).status_code == 422
+
+
+def test_a_person_is_not_called_again_and_again(
+    client: TestClient, database: Database, party: int
+) -> None:
+    answers = []
+    for n in range(4):
+        board_id = create(client, f"Доска {n}")
+        answers.append(post(client, f"/boards/{board_id}/invite", handle="vera").status_code)
+
+    assert answers == [200, 200, 200, 429]
+    # Others may still be called.
+    assert post(client, f"/boards/{board_id}/invite", handle="boris").status_code == 200

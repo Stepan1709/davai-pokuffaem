@@ -1,4 +1,5 @@
 import asyncio
+import time
 from collections.abc import Awaitable, Callable
 
 import pytest
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 from redis import Redis
 from redis.asyncio import Redis as AsyncRedis
 
+from davai_pokuffaem.core import sessions
 from davai_pokuffaem.core.sessions import USER_TTL_SECONDS, Session, renew_session
 from davai_pokuffaem.settings import Settings
 
@@ -59,13 +61,15 @@ def test_it_is_renewed_once_a_day_at_most(
     assert redis.ttl(session) <= USER_TTL_SECONDS - DAY + 600
 
 
-def test_a_guest_keeps_a_day(client: TestClient, database: Database, redis: Redis) -> None:
-    client.get("/api/session")
-    [key] = redis.keys("session:*")
-    redis.expire(key, 600)
+def test_a_guest_keeps_a_day(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    token = client.get("/api/session").json()["csrf_token"]
+    now = time.time()
+    monkeypatch.setattr(sessions.time, "time", lambda: now + DAY - 60)
 
-    assert "set-cookie" not in client.get("/api/session").headers
-    assert redis.ttl(key) <= 600
+    again = client.get("/api/session")
+
+    # The same session until its day is over, and a visit does not prolong it.
+    assert again.json()["csrf_token"] == token and "set-cookie" not in again.headers
 
 
 def test_sign_out_after_a_renewal_ends_it(
@@ -95,3 +99,42 @@ def test_a_session_closed_meanwhile_does_not_come_back(settings: Settings, redis
     asyncio.run(scenario(renew))
 
     assert redis.keys("*session*") == []
+
+
+def test_guests_take_no_memory(client: TestClient, redis: Redis) -> None:
+    for _ in range(20):
+        client.cookies.clear()
+        assert client.get("/api/session").json()["user"] is None
+
+    assert redis.keys("*") == [b"guest:secret"]
+
+
+def test_a_guest_session_cannot_be_made_up(client: TestClient, redis: Redis) -> None:
+    token = client.get("/api/session").json()["csrf_token"]
+    real = client.cookies["session"]
+    kind, at, name, sign = real.split(".")
+    # It is the same visitor while the cookie is whole.
+    assert client.get("/api/session").json()["csrf_token"] == token
+
+    for made_up in (
+        f"{kind}.{at}.{name}x.{sign}",
+        f"{kind}.{int(at) + 9}.{name}.{sign}",
+        f"{kind}.{at}.{name}.",
+        f"{kind}.{at}",
+        "guest.",
+        "guest.x.y.z",
+    ):
+        client.cookies.clear()
+        client.cookies.set("session", made_up)
+        reply = client.get("/api/session")
+        assert reply.json()["csrf_token"] != token and "set-cookie" in reply.headers, made_up
+
+
+def test_a_guest_session_ends_in_a_day(
+    client: TestClient, redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = client.get("/api/session").json()["csrf_token"]
+    now = time.time()
+    monkeypatch.setattr(sessions.time, "time", lambda: now + DAY + 1)
+
+    assert client.get("/api/session").json()["csrf_token"] != token

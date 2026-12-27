@@ -7,11 +7,13 @@ page view costs no write to it.
 import logging
 from datetime import timedelta
 
+from fastapi import Request
 from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.core.clock import ZONE
+from davai_pokuffaem.core.sessions import anonymous
 
 DAY = 24 * 60 * 60
 PENDING = "views:pending"
@@ -21,6 +23,14 @@ KINDS = ("recipe", "post")
 ZONE_INTERVAL = ZONE.utcoffset(None) or timedelta()
 
 logger = logging.getLogger(__name__)
+
+
+async def viewer_of(request: Request, user_id: int | None) -> str:
+    """Whose view it is. Guests are told apart by address: a session of theirs is easy to renew."""
+    if user_id is not None:
+        return f"u{user_id}"
+    address = request.client.host if request.client else "unknown"
+    return "a" + await anonymous(request.app.state.redis, address)
 
 
 async def record(redis: Redis, kind: str, target_id: int, viewer: str) -> bool:

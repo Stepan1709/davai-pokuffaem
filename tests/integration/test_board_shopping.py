@@ -3,6 +3,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from davai_pokuffaem.shopping import service
 
@@ -225,3 +227,35 @@ def test_the_list_of_a_board_has_a_limit(
     assert reply.status_code == 422 and "2" in reply.json()["error"]
     # All or nothing: half a feast would go unnoticed.
     assert rows(client, board) == {}
+
+
+def test_many_dishes_are_collected_at_once(
+    client: TestClient, database: Database, board: int
+) -> None:
+    cook = user_id(database, "anna")
+    database.fetch(
+        "WITH r AS (INSERT INTO recipe (author_id, slug)"
+        f" SELECT {cook}, 'many-' || n FROM generate_series(1, 60) n RETURNING id),"
+        " v AS (INSERT INTO recipe_revision (recipe_id, number, status, title, servings)"
+        " SELECT id, 1, 'published', 'Блюдо', 2 FROM r RETURNING id, recipe_id), l AS"
+        " (INSERT INTO recipe_ingredient (revision_id, position, ingredient_id, quantity, unit_id,"
+        " grams, line_key) SELECT v.id, 0, i.id, q.much, u.id, q.much, gen_random_uuid()"
+        " FROM v, ingredient i, unit u, (VALUES (100), (NULL)) q (much)"
+        " WHERE i.name = 'Рис' AND u.code = 'g')"
+        f" INSERT INTO board_recipe (board_id, recipe_id) SELECT {board}, id FROM r"
+    )
+    database.fetch(
+        "UPDATE recipe r SET published_revision_id = v.id FROM recipe_revision v"
+        " WHERE v.recipe_id = r.id AND r.published_revision_id IS NULL"
+    )
+    asked = []
+    count = lambda *_: asked.append(1)  # noqa: E731
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        collect(client, board)
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+
+    assert rows(client, board)["Рис"] == "6,3 кг"
+    # As many questions to the database as for two dishes.
+    assert len(asked) < 30

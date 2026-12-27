@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import DEFAULT_AVATARS, User
 from davai_pokuffaem.core.storage import Storage
+from davai_pokuffaem.moderation import filters
 from davai_pokuffaem.people import avatars, handles
 from davai_pokuffaem.people.models import ACTIVE, PENDING, Follow
 from davai_pokuffaem.posts.models import Post
@@ -101,6 +102,10 @@ async def save(db: AsyncSession, user: User, form: ProfileForm) -> None:
     bio = form.bio.strip()
     if len(bio) > BIO_LIMIT:
         errors["bio"] = f"Не длиннее {BIO_LIMIT} символов."
+    # What was there before the rule stays until it is changed.
+    for key, new, old in (("display_name", name, user.display_name), ("bio", bio, user.bio)):
+        if new != (old or "") and key not in errors and (problems := filters.check({key: new})):
+            errors[key] = f"Не подходит: {problems[0].reason}."
     picture = int(form.default_avatar) if form.default_avatar.isdigit() else 0
     if not 1 <= picture <= DEFAULT_AVATARS:
         errors["default_avatar"] = "Выберите одну из картинок."

@@ -11,8 +11,11 @@ from davai_pokuffaem.accounts.dependencies import current_user, require_confirme
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.boards import service
 from davai_pokuffaem.boards.models import INVITED, Board
+from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.core.limits import Rule, enforce_set
+from davai_pokuffaem.people import handles
 from davai_pokuffaem.web.pages import render
 from davai_pokuffaem.web.plain import plain
 
@@ -23,6 +26,8 @@ SignedIn = Annotated[User, Depends(require_user)]
 Confirmed = Annotated[User, Depends(require_confirmed)]
 Text = Annotated[str, Form()]
 CSRF = [Depends(verify_csrf)]
+INVITING = Rule("board-invite", site_settings.INVITES_PER_USER, window_seconds=60 * 60)
+CALLING = Rule("board-call", site_settings.INVITES_PER_PERSON, window_seconds=24 * 60 * 60)
 PRIVATE = {"Cache-Control": "private, no-store"}
 
 
@@ -149,7 +154,13 @@ async def delete(db: Db, board: Own, confirm: Text = "") -> Response:
 
 
 @router.post("/boards/{board_id}/invite", dependencies=CSRF)
-async def invite(db: Db, user: Confirmed, board: Own, handle: Text = "") -> Response:
+async def invite(
+    request: Request, db: Db, user: Confirmed, board: Own, handle: Text = ""
+) -> Response:
+    redis = request.app.state.redis
+    await enforce_set(redis, db, INVITING, str(user.id))
+    # A person is not called again and again from one board after another.
+    await enforce_set(redis, db, CALLING, f"{user.id}:{handles.normalize(handle)}")
     try:
         await service.invite(db, user, board, handle)
     except service.BoardError as error:

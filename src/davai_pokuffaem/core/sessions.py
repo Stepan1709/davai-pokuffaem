@@ -1,8 +1,15 @@
-"""Server-side sessions: the cookie holds a random id, the data lives in Redis."""
+"""Sessions. Of a signed-in person the cookie holds a random id and the data lives in Redis.
 
+A guest has nothing to keep but a token for forms, so their session is all in the cookie, signed:
+however many visitors come, they take no memory.
+"""
+
+import hashlib
+import hmac
 import json
 import logging
 import secrets
+import time
 from collections.abc import Awaitable
 from dataclasses import dataclass, field
 from typing import cast
@@ -16,6 +23,8 @@ GUEST_TTL_SECONDS = 24 * 60 * 60
 # From the last visit, not from signing in; a visit is noted once a day.
 USER_TTL_SECONDS = 30 * 24 * 60 * 60
 RENEW_SECONDS = 24 * 60 * 60
+_GUEST = "guest"
+_SIGNED_WITH = "guest:secret"
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +44,43 @@ def _index_key(user_id: int) -> str:
     return f"user_sessions:{user_id}"
 
 
+async def _secret(redis: Redis) -> bytes:
+    """What guests are signed with. Made once and shared by all processes of the site."""
+    while (found := await redis.get(_SIGNED_WITH)) is None:
+        await redis.set(_SIGNED_WITH, secrets.token_hex(32), nx=True)
+    return found if isinstance(found, bytes) else found.encode()
+
+
+def _signed(secret: bytes, what: str) -> str:
+    return hmac.new(secret, what.encode(), hashlib.sha256).hexdigest()
+
+
+async def anonymous(redis: Redis, address: str) -> str:
+    """The address of a guest as a sign that tells one from another and does not name them."""
+    return _signed(await _secret(redis), f"address:{address}")[:24]
+
+
+def _guest(secret: bytes, body: str) -> Session:
+    return Session(f"{body}.{_signed(secret, body)}", _signed(secret, f"csrf:{body}"))
+
+
+async def _load_guest(redis: Redis, session_id: str) -> Session | None:
+    body, _, _ = session_id.rpartition(".")
+    parts = body.split(".")
+    if len(parts) != 3 or not parts[1].isascii() or not parts[1].isdecimal():
+        return None
+    session = _guest(await _secret(redis), body)
+    if not hmac.compare_digest(session.id.encode(), session_id.encode()):
+        return None
+    return session if time.time() - int(parts[1]) < GUEST_TTL_SECONDS else None
+
+
 async def load_session(request: Request) -> Session | None:
     session_id = request.cookies.get(COOKIE_NAME)
     if not session_id:
         return None
+    if session_id.startswith(f"{_GUEST}."):
+        return await _load_guest(request.app.state.redis, session_id)
     raw = await request.app.state.redis.get(_key(session_id))
     if raw is None:
         return None
@@ -55,17 +97,20 @@ async def current_session(request: Request) -> Session | None:
 
 
 async def create_session(redis: Redis, response: Response, user_id: int | None = None) -> Session:
+    if user_id is None:
+        body = f"{_GUEST}.{int(time.time())}.{secrets.token_urlsafe(16)}"
+        guest = _guest(await _secret(redis), body)
+        _give_cookie(response, guest.id, GUEST_TTL_SECONDS)
+        return guest
     session = Session(id=secrets.token_urlsafe(32), user_id=user_id)
-    ttl = GUEST_TTL_SECONDS if user_id is None else USER_TTL_SECONDS
     data = json.dumps({"csrf_token": session.csrf_token, "user_id": session.user_id})
     async with redis.pipeline() as pipeline:
-        pipeline.set(_key(session.id), data, ex=ttl)
-        if user_id is not None:
-            # Lets a password change sign the user out everywhere.
-            pipeline.sadd(_index_key(user_id), session.id)
-            pipeline.expire(_index_key(user_id), ttl)
+        pipeline.set(_key(session.id), data, ex=USER_TTL_SECONDS)
+        # Lets a password change sign the user out everywhere.
+        pipeline.sadd(_index_key(user_id), session.id)
+        pipeline.expire(_index_key(user_id), USER_TTL_SECONDS)
         await pipeline.execute()
-    _give_cookie(response, session.id, ttl)
+    _give_cookie(response, session.id, USER_TTL_SECONDS)
     return session
 
 

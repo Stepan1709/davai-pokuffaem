@@ -20,7 +20,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 async def _record(request: Request, session: Session, target: talk.Target | None) -> Response:
     # Nothing to see, or the author looking at their own page: not a view.
     if target is not None and (session.user_id is None or session.user_id != target.owner_id):
-        viewer = f"u{session.user_id}" if session.user_id else f"s{session.id}"
+        viewer = await views.viewer_of(request, session.user_id)
         await views.record(request.app.state.redis, target.kind, target.id, viewer)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

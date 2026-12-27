@@ -102,6 +102,8 @@ def test_settings_page_shows_every_setting_with_its_default(
         "forgot_email_attempts": "3",
         "resend_attempts": "3",
         "proposal_attempts": "20",
+        "invite_attempts": "60",
+        "invite_person_attempts": "3",
         "recipe_attempts": "20",
         "post_attempts": "20",
         "comment_attempts": "60",

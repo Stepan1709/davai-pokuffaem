@@ -273,3 +273,15 @@ def test_a_new_account_gets_one_of_the_default_pictures_at_random(
     assert all(1 <= picture <= 16 for picture in pictures)
     # Twelve accounts with the same picture out of sixteen would happen about once in 10^13.
     assert len(set(pictures)) > 1
+
+
+def test_names_and_words_about_oneself_are_checked(client: TestClient, database: Database) -> None:
+    sign_up(client, database, "anna@example.com")
+    for field in ("display_name", "bio"):
+        reply = settings(client, handle="anna", **{field: "Пиши на casino.com"})
+        assert reply.status_code == 422 and field in reply.json()["errors"]
+
+    # What was written before the rule does not stand in the way of other changes.
+    database.fetch("UPDATE \"user\" SET bio = 'Мой блог casino.com'")
+    reply = settings(client, handle="annushka", bio="Мой блог casino.com")
+    assert reply.status_code == 303

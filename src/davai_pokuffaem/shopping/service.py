@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, delete, exists, func, select, update
+from sqlalchemy import ColumnElement, delete, exists, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts.models import User
@@ -18,7 +18,7 @@ from davai_pokuffaem.ingredients.grams import MASS, VOLUME
 from davai_pokuffaem.ingredients.models import Ingredient, Unit
 from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes import service as recipes
-from davai_pokuffaem.recipes.models import Recipe, RecipeRevision
+from davai_pokuffaem.recipes.models import Recipe, RecipeIngredient, RecipeRevision
 from davai_pokuffaem.recipes.page import number
 from davai_pokuffaem.shopping.models import ShoppingLine, ShoppingRecipe
 
@@ -191,41 +191,74 @@ async def _room_for(db: AsyncSession, whose: Whose, more: int) -> None:
 
 async def add_recipe(db: AsyncSession, whose: Whose, recipe_id: int, servings: int | None) -> None:
     """Put the products of a published recipe in the list, instead of what it had there."""
-    revision_id = await db.scalar(
-        select(Recipe.published_revision_id).where(Recipe.id == recipe_id)
+    usual = await db.scalar(
+        select(RecipeRevision.servings)
+        .join(Recipe, Recipe.published_revision_id == RecipeRevision.id)
+        .where(Recipe.id == recipe_id)
     )
-    revision = await recipes.load_revision(db, revision_id) if revision_id else None
-    if revision is None:
+    if usual is None:
         raise ShoppingError("Этого рецепта больше нет.")
-    if not servings or not 1 <= servings <= recipes.MAX_SERVINGS:
-        servings = revision.servings
     await lock(db, whose)
-    if await servings_of(db, whose, recipe_id) == servings:
+    if await servings_of(db, whose, recipe_id) == _wanted(servings, usual):
         return
     await _remove_recipe(db, whose, recipe_id)
-    await _room_for(db, whose, len(revision.ingredients))
-    names = {
-        found.id: found.name
-        for found in await db.execute(
-            select(Ingredient.id, Ingredient.name).where(
-                Ingredient.id.in_([line.ingredient_id for line in revision.ingredients])
-            )
+    await add_new(db, whose, [recipe_id], servings)
+
+
+def _wanted(servings: int | None, usual: int) -> int:
+    return servings if servings and 1 <= servings <= recipes.MAX_SERVINGS else usual
+
+
+async def add_new(
+    db: AsyncSession, whose: Whose, recipe_ids: Sequence[int], servings: int | None
+) -> None:
+    """Put in the products of recipes that are not in the list, all of them at once.
+
+    The caller holds the lock of the list.
+    """
+    usual = {
+        recipe_id: count
+        for recipe_id, count in await db.execute(
+            select(Recipe.id, RecipeRevision.servings)
+            .join(RecipeRevision, Recipe.published_revision_id == RecipeRevision.id)
+            .where(Recipe.id.in_(recipe_ids))
         )
     }
-    factor = Decimal(servings) / revision.servings
-    db.add(ShoppingRecipe(**whose.values, recipe_id=recipe_id, servings=servings))
-    db.add_all(
-        ShoppingLine(
-            **whose.values,
-            recipe_id=recipe_id,
-            ingredient_id=line.ingredient_id,
-            name=names[line.ingredient_id],
-            quantity=line.quantity * factor if line.quantity is not None else None,
-            unit_id=line.unit_id,
-            grams=line.grams * factor if line.grams is not None else None,
+    rows = (
+        await db.execute(
+            select(Recipe.id, RecipeIngredient, Ingredient.name)
+            .join(RecipeIngredient, RecipeIngredient.revision_id == Recipe.published_revision_id)
+            .join(Ingredient, Ingredient.id == RecipeIngredient.ingredient_id)
+            .where(Recipe.id.in_(recipe_ids))
+            .order_by(RecipeIngredient.position)
         )
-        for line in revision.ingredients
-    )
+    ).all()
+    await _room_for(db, whose, len(rows))
+    lines: dict[int, list[dict[str, object]]] = {recipe_id: [] for recipe_id in recipe_ids}
+    for recipe_id, line, name in rows:
+        factor = Decimal(_wanted(servings, usual[recipe_id])) / usual[recipe_id]
+        lines[recipe_id].append(
+            {
+                **whose.values,
+                "recipe_id": recipe_id,
+                "ingredient_id": line.ingredient_id,
+                "name": name,
+                "quantity": line.quantity * factor if line.quantity is not None else None,
+                "unit_id": line.unit_id,
+                "grams": line.grams * factor if line.grams is not None else None,
+            }
+        )
+    put = [
+        {**whose.values, "recipe_id": id_, "servings": _wanted(servings, usual[id_])}
+        for id_ in recipe_ids
+        if id_ in usual
+    ]
+    if put:
+        await db.execute(insert(ShoppingRecipe), put)
+    # In the order of the recipes, so that the list reads as they were chosen.
+    if every := [line for found in lines.values() for line in found]:
+        # Without the option a line with no amount would go by a statement of its own.
+        await db.execute(insert(ShoppingLine), every, execution_options={"render_nulls": True})
 
 
 async def _remove_recipe(db: AsyncSession, whose: Whose, recipe_id: int) -> None:
