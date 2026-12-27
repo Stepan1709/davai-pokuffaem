@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from davai_pokuffaem.accounts import external
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import notifications
 from davai_pokuffaem.core.db import get_db
@@ -44,9 +45,7 @@ async def session(request: Request, db: Db) -> Response:
             "face": asdict(people.face(user, request.app.state.avatars)),
             "year": asdict(year.offer(user)),
         },
-        "providers": [
-            {"name": p.name, "title": p.title} for p in request.app.state.providers.values()
-        ],
+        "providers": [asdict(offer) for offer in external.offered(request.app.state.providers)],
     }
     response = JSONResponse(body, headers={"Cache-Control": "private, no-store"})
     response.raw_headers.extend(h for h in cookie.raw_headers if h[0] == b"set-cookie")

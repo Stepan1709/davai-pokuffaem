@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import service
 from davai_pokuffaem.accounts.dependencies import require_user
+from davai_pokuffaem.accounts.external import offered
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core import site_settings
 from davai_pokuffaem.core.csrf import verify_csrf
@@ -58,7 +59,7 @@ async def _form_page(
     """Render a form, giving a new visitor a session to hold the CSRF token."""
     context = {
         **context,
-        "providers": [(p.name, p.title) for p in request.app.state.providers.values()],
+        "providers": [(p.name, p.title) for p in offered(request.app.state.providers)],
     }
     session = await load_session(request)
     cookie = Response()

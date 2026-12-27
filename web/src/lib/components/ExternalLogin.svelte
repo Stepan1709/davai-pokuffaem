@@ -21,7 +21,7 @@
 {#if providers.length}
 	<form class="form" method="post" {action}>
 		{#if error}<p class="alert" role="alert">{error}</p>{/if}
-		{#if consent}
+		{#if consent && providers.some((provider) => provider.ready)}
 			<Check name="consent">Согласен с <a href="/policy">политикой обработки персональных данных</a> (нужно для нового аккаунта)</Check>
 		{/if}
 		<div class="row">

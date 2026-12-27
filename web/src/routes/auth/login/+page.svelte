@@ -15,7 +15,7 @@
 		<h1>Вход</h1>
 		{#if data.reset}<Notice kind="ok">Пароль изменён. Войдите с новым.</Notice>{/if}
 		<form class="form" method="post" action="?/login{data.next ? '&next=' + encodeURIComponent(data.next) : ''}">
-			{#if form?.error && !form?.widget}<Notice>{form.error}</Notice>{/if}
+			{#if form?.error && !form?.widget && !form?.provider}<Notice>{form.error}</Notice>{/if}
 			<Field label="Почта" name="email" type="email" autocomplete="email" value={form?.email ?? ''} required />
 			<Field label="Пароль" name="password" type="password" autocomplete="current-password" required />
 			<button class="btn btn-block" type="submit">Войти</button>
@@ -24,7 +24,7 @@
 
 		{#if providers.length}
 			<div class="divider">или</div>
-			<ExternalLogin {providers} widget={form?.widget} />
+			<ExternalLogin {providers} widget={form?.widget} error={form?.provider ? form.error : ''} />
 		{/if}
 		<p class="muted" style="margin: 1.2rem 0 0">Нет аккаунта? <a href="/auth/register{data.next ? '?next=' + encodeURIComponent(data.next) : ''}">Зарегистрироваться</a></p>
 	</div>

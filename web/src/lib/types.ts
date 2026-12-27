@@ -169,6 +169,8 @@ export interface Post {
 export interface Provider {
 	name: string;
 	title: string;
+	/** Without its keys a service has a button that says it does not work yet. */
+	ready: boolean;
 }
 
 export interface Session {

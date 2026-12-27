@@ -1,7 +1,7 @@
 """Sign-in through other services: Yandex ID, VK ID, Telegram.
 
 A provider is one class with the same few methods, so a new way to sign in needs no change in
-the user model. A provider without keys in the settings does not exist for the site.
+the user model. A provider without keys in the settings has a button that says it does not work yet.
 """
 
 import base64
@@ -249,8 +249,26 @@ class Fake:
         return ExternalIdentity(self.name, subject, email, verified, name)
 
 
+# Every service the site is made for, in the order of the buttons.
+SERVICES = {p.name: p.title for p in (Yandex, Vk, Telegram)}
+
+
+@dataclass(frozen=True)
+class Offer:
+    """A button: a service whose keys are not there yet has one too, and says so when pressed."""
+
+    name: str
+    title: str
+    ready: bool
+
+
+def offered(providers: Mapping[str, Provider]) -> list[Offer]:
+    titles = SERVICES | {p.name: p.title for p in providers.values()}
+    return [Offer(name, title, name in providers) for name, title in titles.items()]
+
+
 def build(settings: Settings) -> dict[str, Provider]:
-    """The providers that have their keys; the others are not shown and cannot be started."""
+    """The providers that have their keys; the others are shown as not working yet."""
     base = settings.public_url.rstrip("/")
     found: dict[str, Provider] = {}
     if settings.yandex_client_id and settings.yandex_client_secret.get_secret_value():
