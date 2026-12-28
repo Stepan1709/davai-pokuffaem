@@ -17,6 +17,13 @@ from .test_substitutions import lines
 
 pytestmark = pytest.mark.integration
 
+
+@pytest.fixture(autouse=True)
+def made_anew(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests change what the list is made of and look at once."""
+    monkeypatch.setattr(taste, "MEMBERS_SECONDS", 0)
+
+
 ITALIAN = ("Паста с курицей", "Ризотто", "Лазанья")
 RUSSIAN = ("Щи", "Борщ", "Окрошка")
 
@@ -336,3 +343,44 @@ def test_guests_share_a_list_and_never_see_what_was_hidden_since(
     for_you(client)
     for_you(client)
     assert len(made) == 3
+
+
+def test_a_list_is_kept_for_a_while_but_not_what_became_forbidden(
+    client: TestClient, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    known = kitchen(client, database)
+    person = reader(client, database)
+    # The clock may pass from one ten minutes to the next in between.
+    monkeypatch.setattr(taste, "MEMBERS_SECONDS", 10**9)
+    first = titles(for_you(client))
+    assert "Паста с курицей" in first
+
+    cooked(database, person, known["Щи"])
+    assert titles(for_you(client)) == first
+
+    # Hidden is hidden at once, and so is what the questionnaire forbids from now on.
+    database.fetch(f"UPDATE recipe SET hidden = true WHERE id = {known['Борщ']}")
+    assert "Борщ" not in titles(for_you(client))
+    database.fetch(
+        f"INSERT INTO consent (user_id, kind, version) VALUES ({person}, 'health_data', 'v1')"
+    )
+    database.fetch(f"INSERT INTO health_profile (user_id) VALUES ({person})")
+    database.fetch(
+        "INSERT INTO dietary_exclusion (user_id, ingredient_id, reason)"
+        f" SELECT {person}, id, 'dislike' FROM ingredient WHERE name = 'Курица'"
+    )
+    assert "Паста с курицей" not in titles(for_you(client))
+
+
+def test_of_the_posts_the_newest_and_the_popular_are_considered(
+    client: TestClient, database: Database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    author(client, database, "anna", ["Старый", "Старый, но популярный", "Новый", "Новее"])
+    database.fetch("UPDATE post SET created_at = now() - (10 - id) * interval '1 day'")
+    database.fetch("UPDATE post SET trend_score = 5 WHERE text LIKE '%популярный'")
+    monkeypatch.setattr(taste, "RECENT_POSTS", 2)
+    reader(client, database)
+
+    texts = {i["post"]["text"] for i in for_you(client)["items"] if i["post"]}
+
+    assert texts == {"Старый, но популярный", "Новый", "Новее"}

@@ -7,6 +7,7 @@ come attention now and freshness, so that there is something to show before a ta
 What the questionnaire forbids and what is known already is left out.
 """
 
+import hashlib
 import json
 from dataclasses import dataclass
 from typing import Any
@@ -22,8 +23,14 @@ from davai_pokuffaem.profiles import service as profiles
 # So much of the list is made at once; scrolling goes along it.
 LONGEST = 300
 KEEP_SECONDS = 60 * 60
+# Posts are chosen among so many of the newest and of those that gain attention now: the older
+# ones would hardly get into the list, and to weigh them all is dear.
+RECENT_POSTS = 3000
+TRENDING_POSTS = 1000
 # All guests get the same list, made anew this often.
 GUESTS_SECONDS = 5 * 60
+# The list of a person is made anew this often: it is the dearest question to the database.
+MEMBERS_SECONDS = 10 * 60
 # No author three times running, and something unfamiliar in every fifth place.
 IN_A_ROW = 2
 EXPLORE_EVERY = 5
@@ -71,7 +78,8 @@ def _leaning(weight: str, count: str) -> str:
         f" / ((SELECT coalesce(sum(weight), 0) FROM signal) + {PRIOR}))"
     )
     lift = f"(({chosen} + 0.01) / ({usual} + 0.01))"
-    return f"greatest(0, ({lift} - 1) / ({lift} + 1))"
+    # Exact decimals are several times slower and of no use here.
+    return f"greatest(0, ({lift} - 1) / ({lift} + 1))::float8"
 
 
 # Leanings to a cuisine, a kind of dish and an author are against the strongest one. A rare
@@ -102,12 +110,12 @@ site AS MATERIALIZED (
       LEFT JOIN (SELECT dish_type_id, sum(weight) AS weight FROM chosen GROUP BY 1) w
         ON w.dish_type_id = n.dish_type_id
 ), authors AS (
-    SELECT author_id AS id, sum(weight) / max(sum(weight)) OVER () AS share
+    SELECT author_id AS id, (sum(weight) / max(sum(weight)) OVER ())::float8 AS share
       FROM chosen WHERE author_id IS NOT NULL AND author_id <> :viewer GROUP BY author_id
 ), lines AS MATERIALIZED (
     SELECT recipe_id, unnest(ingredient_ids) AS id FROM recipe_search
 ), products AS MATERIALIZED (
-    SELECT n.id, ln(((SELECT total FROM site) + 1) / n.count::numeric) AS idf,
+    SELECT n.id, ln(((SELECT total FROM site) + 1) / n.count::float8) AS idf,
            {_leaning("w.weight", "n.count")} AS leaning
       FROM (SELECT id, count(*) FROM lines GROUP BY id) n
       LEFT JOIN (SELECT l.id, sum(c.weight) AS weight
@@ -134,11 +142,16 @@ site AS MATERIALIZED (
                  UNION SELECT recipe_id FROM favorite WHERE user_id = :viewer
                  UNION SELECT recipe_id FROM recipe_like WHERE user_id = :viewer) k
         ON k.recipe_id = r.id
+), recent AS MATERIALIZED (
+    (SELECT id FROM post WHERE NOT hidden ORDER BY created_at DESC, id DESC LIMIT :recent)
+    UNION
+    (SELECT id FROM post WHERE NOT hidden AND trend_score > 0
+      ORDER BY trend_score DESC, id DESC LIMIT :trending)
 ), attached AS MATERIALIZED (
     -- A post is as near as the nearest of its recipes, and half as near when that is known.
     SELECT DISTINCT ON (pr.post_id) pr.post_id, r.*, CASE WHEN r.known THEN 0.5 ELSE 1 END AS new,
            bool_or(r.forbidden) OVER (PARTITION BY pr.post_id) AS any_forbidden
-      FROM post_recipe pr JOIN recipes r ON r.id = pr.recipe_id
+      FROM recent n JOIN post_recipe pr ON pr.post_id = n.id JOIN recipes r ON r.id = pr.recipe_id
      ORDER BY pr.post_id, r.cuisine + r.product DESC, r.id
 ), items AS (
     SELECT 'recipe' AS kind, r.id, r.id AS recipe_id, r.author_id, r.created_at, r.trend_score,
@@ -152,7 +165,7 @@ site AS MATERIALIZED (
            coalesce(b.strange, false), coalesce(b.cuisine * b.new, 0),
            coalesce(b.type * b.new, 0), coalesce(b.product * b.new, 0),
            greatest(coalesce(b.author, 0), coalesce(a.share, 0))
-      FROM post p JOIN "user" u ON u.id = p.author_id
+      FROM recent n JOIN post p ON p.id = n.id JOIN "user" u ON u.id = p.author_id
       LEFT JOIN authors a ON a.id = p.author_id
       LEFT JOIN attached b ON b.post_id = p.id
      WHERE NOT p.hidden AND NOT u.hidden AND p.author_id <> :viewer AND {{posts_seen_by}}
@@ -160,9 +173,11 @@ site AS MATERIALIZED (
        AND NOT EXISTS (SELECT 1 FROM post_like k WHERE k.user_id = :viewer AND k.post_id = p.id)
 ), scored AS (
     SELECT i.*, (s.seen_at IS NOT NULL AND s.seen_at < to_timestamp(:started)) AS seen,
-           0.30 * cuisine + 0.20 * type + 0.30 * product + 0.05 * author
-           + 0.10 * trend_score / (trend_score + (SELECT hot FROM site))
-           + 0.15 * exp(-extract(epoch FROM now() - i.created_at) / 86400 / 14) AS score
+           0.30::float8 * cuisine + 0.20::float8 * type + 0.30::float8 * product
+           + 0.05::float8 * author
+           + 0.10::float8 * trend_score / (trend_score + (SELECT hot FROM site))
+           + 0.15::float8
+             * exp(-extract(epoch FROM now() - i.created_at)::float8 / 86400 / 14) AS score
       FROM items i LEFT JOIN feed_seen s
         ON s.user_id = :viewer AND s.target_type = i.kind AND s.target_id = i.id
 ), best AS MATERIALIZED (
@@ -213,16 +228,23 @@ def arrange(rows: list[Any]) -> list[Pick]:
     return picks
 
 
-async def ranked(db: AsyncSession, viewer_id: int, started: int) -> tuple[list[Pick], bool]:
+async def ranked(
+    db: AsyncSession, viewer_id: int, started: int, own: profiles.Exclusions | None
+) -> tuple[list[Pick], bool]:
     """The list for this person as of now, and whether nothing is known of their taste."""
-    own = await profiles.exclusions(db, viewer_id or None)
     rows = (
         await db.execute(
             text(_RANKED.format(recipes_seen_by=_RECIPES, posts_seen_by=_POSTS)).bindparams(
                 bindparam("own_tags", sorted(own.tags) if own else [], type_=ARRAY(String)),
                 bindparam("own_ids", sorted(own.products) if own else [], type_=ARRAY(Integer)),
             ),
-            {"viewer": viewer_id, "started": started, "longest": LONGEST},
+            {
+                "viewer": viewer_id,
+                "started": started,
+                "longest": LONGEST,
+                "recent": RECENT_POSTS,
+                "trending": TRENDING_POSTS,
+            },
         )
     ).all()
     # What was seen stays below, each part arranged by itself.
@@ -235,11 +257,16 @@ async def listed(
     db: AsyncSession, cache: Redis, viewer_id: int, started: int, *, again: bool
 ) -> tuple[list[Pick], bool]:
     """The same list for all the pages of one scrolling, kept for an hour."""
-    key = f"picks:{viewer_id}:{started}"
+    own = await profiles.exclusions(db, viewer_id or None)
+    # A changed questionnaire must tell at once: what it forbids is not shown even from a list
+    # made before. Only its trace is in the key, not the answers.
+    banned = json.dumps([sorted(own.tags), sorted(own.products)] if own else [])
+    trace = hashlib.sha256(f"{viewer_id}:{banned}".encode()).hexdigest()[:16]
+    key = f"picks:{viewer_id}:{started}:{trace}"
     if again and (kept := await cache.get(key)) is not None:
         picks, cold = json.loads(kept)
         return [Pick(*pick) for pick in picks], cold
-    picks, cold = await ranked(db, viewer_id, started)
+    picks, cold = await ranked(db, viewer_id, started, own)
     body = json.dumps([[[p.kind, p.id] for p in picks], cold])
     await cache.set(key, body, ex=KEEP_SECONDS)
     return picks, cold

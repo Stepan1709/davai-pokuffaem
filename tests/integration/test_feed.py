@@ -1,5 +1,9 @@
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
+
+from davai_pokuffaem.feed import service
 
 from .conftest import Database
 from .forms import login, logout
@@ -219,3 +223,52 @@ def test_a_card_in_the_feed_knows_the_readers_like(client: TestClient, database:
     [recipe] = [i for i in found["items"] if i["kind"] == "recipe"]
     assert recipe["at"]
     assert "spam" in client.get("/feed").json()["post_reasons"]
+
+
+@pytest.mark.parametrize("tab", ["all", "popular"])
+def test_pages_of_posts_and_recipes_of_one_moment_miss_and_repeat_nothing(
+    client: TestClient, database: Database, tab: str
+) -> None:
+    shelf(client, database)
+    make(client, database, "Рисовая каша", lines(("Рис", "100")))
+    logout(client)
+    author(client, database, "anna", ["Пост"])
+    # Many equal moments and trends, on both sides of the edges of pages.
+    database.fetch(
+        "INSERT INTO post (author_id, text) SELECT author_id, 'Ещё'"
+        " FROM post, generate_series(1, 44)"
+    )
+    database.fetch(
+        "INSERT INTO recipe (author_id, slug, published_revision_id)"
+        " SELECT author_id, 'r-' || n, published_revision_id FROM recipe, generate_series(1, 20) n"
+    )
+    for table in ("post", "recipe"):
+        database.fetch(
+            f"UPDATE {table} SET trend_score = 1 + id % 3 / 3.0, created_at ="
+            " timestamptz '2026-01-01 10:00:00.123456+00' + id % 4 * interval '1 microsecond'"
+        )
+    database.fetch("UPDATE recipe_revision SET submitted_at = NULL")
+    order = "created_at" if tab == "all" else "round(trend_score::numeric, 6)"
+    expected = [
+        (row["kind"], row["id"])
+        for row in database.fetch(
+            f"SELECT 'post' AS kind, id, {order} AS at FROM post UNION ALL"
+            f" SELECT 'recipe', id, {order} FROM recipe ORDER BY at DESC, kind, id DESC"
+        )
+    ]
+    asked: list[tuple[str, int]] = []
+
+    async def note(_db: Any, _s: Any, _a: Any, rows: Any, _v: Any) -> list[Any]:
+        asked.extend((row[0], row[1]) for row in rows)
+        return []
+
+    with pytest.MonkeyPatch.context() as patch:
+        # What the pages are made of; copies of a recipe have no card of their own.
+        patch.setattr(service, "_filled", note)
+        cursor, pages = "", 0
+        while pages == 0 or cursor:
+            cursor = feed(client, tab, cursor=cursor)["next_cursor"]
+            pages += 1
+
+    assert len(expected) == 66 and pages == 4
+    assert asked == expected

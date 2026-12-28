@@ -45,7 +45,11 @@ def adapter[T](kind: type[T]) -> TypeAdapter[T]:
 
 
 async def cached[T](
-    redis: Redis, codec: TypeAdapter[T], key: str, load: Callable[[], Awaitable[T]]
+    redis: Redis,
+    codec: TypeAdapter[T],
+    key: str,
+    load: Callable[[], Awaitable[T]],
+    ttl: int = TTL_SECONDS,
 ) -> T:
     """The stored value, or the loaded one. None is not stored. Without Redis, just load."""
     try:
@@ -60,7 +64,7 @@ async def cached[T](
     value = await load()
     if value is not None:
         try:
-            await redis.set(key, codec.dump_json(value), ex=TTL_SECONDS)
+            await redis.set(key, codec.dump_json(value), ex=ttl)
         except RedisError as error:
             logger.warning("cache write failed: %s", type(error).__name__)
     return value

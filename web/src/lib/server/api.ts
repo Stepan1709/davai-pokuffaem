@@ -108,7 +108,7 @@ export function createApi(event: RequestEvent, fetcher: typeof fetch = event.fet
 		get: <T>(path: string) => call<T>('GET', path),
 		/** A form is sent with the token of the session, which is asked for again every time. */
 		async post<T>(path: string, form: Body | FormData = {}): Promise<Reply<T>> {
-			token ??= (await call<Session>('GET', '/api/session')).data.csrf_token;
+			token ??= (await call<Pick<Session, 'csrf_token'>>('GET', '/api/token')).data.csrf_token;
 			return call<T>('POST', path, { form, token });
 		},
 		/** Never fails on a missing session: a new visitor gets one. */

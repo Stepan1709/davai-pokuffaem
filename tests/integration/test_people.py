@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from redis import Redis
 
 from davai_pokuffaem.core.storage import MemoryStorage
+from davai_pokuffaem.people import service
 
 from .conftest import Database
 from .forms import csrf_token, logout, register
@@ -285,3 +286,34 @@ def test_names_and_words_about_oneself_are_checked(client: TestClient, database:
     database.fetch("UPDATE \"user\" SET bio = 'Мой блог casino.com'")
     reply = settings(client, handle="annushka", bio="Мой блог casino.com")
     assert reply.status_code == 303
+
+
+def test_whom_to_read_looks_past_those_one_follows(
+    client: TestClient, database: Database, redis: Redis, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(service, "KEPT_PEOPLE", 2)
+    sign_up(client, database, "reader@example.com")
+    settings(client, handle="reader")
+    database.fetch(
+        'INSERT INTO "user" (handle, email_confirmed_at)'
+        " SELECT 'author' || n, now() FROM generate_series(1, 4) n"
+    )
+    database.fetch(
+        "INSERT INTO post (author_id, text) SELECT id, 'Пост' FROM \"user\""
+        " WHERE handle LIKE 'author%'"
+    )
+
+    def suggested() -> list[str]:
+        return [p["handle"] for p in client.get("/people").json()["suggested"]]
+
+    assert suggested() == ["author1", "author2", "author3", "author4"]
+    database.fetch(
+        "INSERT INTO follow (follower_id, followee_id, status) SELECT r.id, a.id, 'active'"
+        ' FROM "user" r, "user" a WHERE r.handle = \'reader\''
+        " AND a.handle IN ('author1', 'author2')"
+    )
+    # Followed a moment ago, hidden a moment ago: gone at once, though the ranking is kept.
+    assert suggested() == ["author3", "author4"]
+    database.fetch("UPDATE \"user\" SET hidden = true WHERE handle = 'author3'")
+    assert suggested() == ["author4"]
+    assert redis.exists("people:writing")

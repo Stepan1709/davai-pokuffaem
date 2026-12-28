@@ -116,11 +116,70 @@ _ALL_RECIPES = (
 _POPULAR_POSTS = "NOT u.closed AND p.trend_score > 0 AND p.author_id <> :viewer"
 _POPULAR_RECIPES = "r.visibility = 'public' AND r.trend_score > 0 AND r.author_id <> :viewer"
 
+# One page of a tab where only the order matters: the first rows of each kind are enough, so
+# the database need not put everything in order. `after` is the place where the last page ended.
+_FIRST = """
+SELECT o.kind, o.id, o.author_id, 0 AS seen, o.key FROM (
+    (SELECT 'post' AS kind, p.id, p.author_id, {post_key} AS key
+       FROM post p JOIN "user" u ON u.id = p.author_id
+      WHERE NOT p.hidden AND NOT u.hidden AND {post_authors} {post_after}
+      ORDER BY {post_order} DESC, p.id DESC LIMIT :limit)
+    UNION ALL
+    (SELECT 'recipe', r.id, r.author_id, {recipe_key}
+       FROM recipe r JOIN recipe_revision v ON v.id = r.published_revision_id
+       JOIN "user" u ON u.id = r.author_id
+      WHERE NOT r.hidden AND r.slug IS NOT NULL AND NOT u.hidden AND {recipe_authors}
+            {recipe_after}
+      ORDER BY {recipe_order} DESC, r.id DESC LIMIT :limit)
+) o ORDER BY o.key DESC, o.kind, o.id DESC LIMIT :limit"""
+_EPOCH = "round(extract(epoch FROM {})::numeric, 6)"
+_TREND = "round({}.trend_score::numeric, 6)"
+# Back from the key of a cursor to the moment, to the microsecond.
+_MOMENT = (
+    "('epoch'::timestamptz + (CAST(:c_key AS numeric) * 1000000)::bigint"
+    " * interval '1 microsecond')"
+)
+_PUBLISHED = "coalesce(v.submitted_at, r.created_at)"
+
+
+def _after(kind: str, order: str, place: str) -> str:
+    """Rows of a kind that go after the cursor: by the order, then by the kind, then by the id."""
+    alias = "p" if kind == "post" else "r"
+    return (
+        f"AND {order} <= {place} AND ({order} < {place} OR '{kind}' > CAST(:c_kind AS text)"
+        f" OR ('{kind}' = CAST(:c_kind AS text) AND {alias}.id < CAST(:c_id AS int)))"
+    )
+
+
+def _first(tab: str, *, along: bool) -> str:
+    """The query of a page of "all" or "popular"; `along` when it goes on from a cursor."""
+    if tab == "popular":
+        post_order, recipe_order, place = (
+            _TREND.format("p"),
+            _TREND.format("r"),
+            "CAST(:c_key AS numeric)",
+        )
+        keys, seen_by = (post_order, recipe_order), (_POPULAR_POSTS, _POPULAR_RECIPES)
+    else:
+        post_order, recipe_order, place = "p.created_at", _PUBLISHED, _MOMENT
+        keys = (_EPOCH.format(post_order), _EPOCH.format(recipe_order))
+        seen_by = (_ALL_POSTS, _ALL_RECIPES)
+    return _FIRST.format(
+        post_key=keys[0],
+        recipe_key=keys[1],
+        post_authors=seen_by[0],
+        recipe_authors=seen_by[1],
+        post_order=post_order,
+        recipe_order=recipe_order,
+        post_after=_after("post", post_order, place) if along else "",
+        recipe_after=_after("recipe", recipe_order, place) if along else "",
+    )
+
+
 _KEYS = {
     "new": "extract(epoch FROM i.at)",
     "popular": "i.views",
     "liked": "i.likes",
-    "trend": "i.trend",
 }
 
 
@@ -146,8 +205,9 @@ async def page(
     else:
         feed = await _ordered(db, storage, avatars, viewer, tab, sort, cursor)
     feed.follows = following
-    if not following and not cursor:
-        feed.suggestions = await suggestions(db, avatars, viewer_id)
+    # The first tab does not show them.
+    if not following and not cursor and tab != "all":
+        feed.suggestions = await suggestions(db, avatars, cache, viewer_id)
     return feed
 
 
@@ -162,14 +222,17 @@ async def _for_you(
     along = _ALONG.fullmatch(cursor)
     now = int(await db.scalar(text("SELECT extract(epoch FROM now())")) or 0)
     started, offset = (int(along[1]), int(along[2])) if along else (now, 0)
-    if viewer is None and not along:
-        started -= started % taste.GUESTS_SECONDS
+    # Everyone has a list of their own that is made anew once in a while; that of guests is one.
+    every = taste.GUESTS_SECONDS if viewer is None else taste.MEMBERS_SECONDS
+    if every and not along:
+        # The moments differ, so that the lists of all people are not made at the same time.
+        started -= (started + (viewer.id * 37 if viewer else 0)) % every
     picks, cold = await taste.listed(
         db,
         cache,
         viewer.id if viewer else 0,
         started,
-        again=along is not None or viewer is None,
+        again=along is not None or every > 0,
     )
     shown = picks[offset : offset + PAGE]
     items = await _filled(db, storage, avatars, [(p.kind, p.id) for p in shown], viewer)
@@ -190,21 +253,14 @@ async def _ordered(
 ) -> Feed:
     """The tabs that go by one number: the time, the trend, the views or the likes."""
     viewer_id = viewer.id if viewer else 0
-    # Only among those one follows does the seen go below: the others are what they say.
-    lowers_seen = tab == "follows"
-    if tab == "popular":
-        sort = "trend"
-        items_sql = _ITEMS.format(post_authors=_POPULAR_POSTS, recipe_authors=_POPULAR_RECIPES)
-    elif tab == "all":
-        sort = "new"
-        items_sql = _ITEMS.format(post_authors=_ALL_POSTS, recipe_authors=_ALL_RECIPES)
-    else:
-        sort = sort if sort in SORTS else "new"
-        items_sql = _ITEMS.format(
-            post_authors=_FOLLOWED.format(alias="p"),
-            # A followed author's recipes for followers are for us too.
-            recipe_authors=_FOLLOWED.format(alias="r") + " AND r.visibility <> 'hidden'",
-        )
+    if tab != "follows":
+        return await _by_order(db, storage, avatars, viewer, tab, cursor)
+    sort = sort if sort in SORTS else "new"
+    items_sql = _ITEMS.format(
+        post_authors=_FOLLOWED.format(alias="p"),
+        # A followed author's recipes for followers are for us too.
+        recipe_authors=_FOLLOWED.format(alias="r") + " AND r.visibility <> 'hidden'",
+    )
     after = parse(cursor)
     # The clock of the database: "seen before" is compared with its own times.
     now = await db.scalar(text("SELECT extract(epoch FROM now())"))
@@ -214,7 +270,7 @@ async def _ordered(
     ordered = f"""
 SELECT * FROM (
     SELECT i.kind, i.id, i.author_id,
-           (:lowers AND s.seen_at IS NOT NULL AND s.seen_at < to_timestamp(:started))::int
+           (s.seen_at IS NOT NULL AND s.seen_at < to_timestamp(:started))::int
              AS seen,
            round(({key})::numeric, 6) AS key
       FROM ({items_sql}) i
@@ -226,7 +282,6 @@ SELECT * FROM (
     params: dict[str, object] = {
         "viewer": viewer_id,
         "started": started,
-        "lowers": lowers_seen,
         "limit": PAGE + 1,
     }
     if after is not None:
@@ -246,6 +301,39 @@ SELECT * FROM (
             )
         ).all()
     ]
+    return await _cut(db, storage, avatars, viewer, tab, sort, started, rows)
+
+
+async def _by_order(
+    db: AsyncSession,
+    storage: Storage,
+    avatars: Storage,
+    viewer: User | None,
+    tab: str,
+    cursor: str,
+) -> Feed:
+    """A page of "all" or "popular"."""
+    after = parse(cursor)
+    params: dict[str, object] = {"viewer": viewer.id if viewer else 0, "limit": PAGE + 1}
+    if after is not None:
+        params |= {"c_key": after.key, "c_kind": after.kind, "c_id": after.id}
+    found = await db.execute(text(_first(tab, along=after is not None)), params)
+    rows: list[tuple[Any, ...]] = [tuple(row) for row in found.all()]
+    sort = "trend" if tab == "popular" else "new"
+    return await _cut(db, storage, avatars, viewer, tab, sort, 0, rows)
+
+
+async def _cut(
+    db: AsyncSession,
+    storage: Storage,
+    avatars: Storage,
+    viewer: User | None,
+    tab: str,
+    sort: str,
+    started: int,
+    rows: list[tuple[Any, ...]],
+) -> Feed:
+    """The page itself: one row more than fits says that there is a next one."""
     more = len(rows) > PAGE
     rows = rows[:PAGE]
     feed = Feed(await _filled(db, storage, avatars, rows, viewer), tab, sort, follows=False)
@@ -324,21 +412,19 @@ async def _filled(
     return items
 
 
-async def suggestions(db: AsyncSession, avatars: Storage, viewer_id: int) -> list[people.Face]:
+async def suggestions(
+    db: AsyncSession, avatars: Storage, cache: Redis, viewer_id: int
+) -> list[people.Face]:
     """Authors most followed, except oneself and those one already follows or asked."""
-    asked = select(Follow.followee_id).where(Follow.follower_id == viewer_id)
     followers = (
         select(func.count())
         .where(Follow.followee_id == User.id, Follow.status == ACTIVE)
         .scalar_subquery()
     )
-    found = await db.scalars(
-        select(User)
-        .where(User.id != viewer_id, User.id.not_in(asked), User.hidden.is_(False))
-        .order_by(followers.desc(), User.id)
-        .limit(SUGGESTED)
+    ranked = select(User.id).where(User.hidden.is_(False)).order_by(followers.desc(), User.id)
+    return await people.first_of(
+        db, avatars, cache, "people:followed", ranked, viewer_id or None, SUGGESTED
     )
-    return [people.face(user, avatars) for user in found]
 
 
 async def visible_posts(

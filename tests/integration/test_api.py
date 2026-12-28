@@ -78,3 +78,15 @@ def test_a_refused_form_gives_its_errors_as_json(client: TestClient) -> None:
 
     body = response.json()
     assert response.status_code == 422 and set(body["errors"]) >= {"email", "password", "consent"}
+
+
+def test_the_token_alone_is_that_of_the_session(client: TestClient, database: Database) -> None:
+    # A new visitor gets a session with it, as with the whole answer.
+    given = client.get("/api/token")
+    assert "set-cookie" in given.headers and set(given.json()) == {"csrf_token"}
+    assert client.get("/api/session").json()["csrf_token"] == given.json()["csrf_token"]
+
+    register(client)
+    token = client.get("/api/token").json()["csrf_token"]
+    assert token == client.get("/api/session").json()["csrf_token"]
+    assert token != given.json()["csrf_token"]
