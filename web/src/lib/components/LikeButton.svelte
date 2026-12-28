@@ -1,5 +1,6 @@
 <script lang="ts">
 	/** A like: given or taken back at once, the count follows; a guest is sent to sign in. */
+	import { goal } from '#lib/metrika.js';
 	import { invalidateAll } from '$app/navigation';
 	let {
 		kind,
@@ -46,6 +47,7 @@
 				body: JSON.stringify({ kind, target: String(target), on })
 			});
 			if (!reply.ok) throw new Error(String(reply.status));
+			if (on) goal('like', { kind });
 			if (refresh) await invalidateAll();
 		} catch {
 			mine = !on;

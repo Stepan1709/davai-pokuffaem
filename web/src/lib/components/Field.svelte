@@ -14,7 +14,8 @@
 		as = 'input',
 		maxlength,
 		placeholder,
-		inputmode
+		inputmode,
+		seen = false
 	}: {
 		label: string;
 		name: string;
@@ -30,6 +31,8 @@
 		maxlength?: number;
 		placeholder?: string;
 		inputmode?: 'numeric' | 'decimal' | 'text' | 'email' | 'search';
+		/** What is typed may be seen in the replay of a visit; by default it is not. */
+		seen?: boolean;
 	} = $props();
 	const id = $derived(`f-${name}`);
 </script>
@@ -37,7 +40,7 @@
 <div class="field">
 	<label for={id}>{label}</label>
 	{#if as === 'textarea'}
-		<textarea {id} {name} {rows} {required} {maxlength} {placeholder}>{value ?? ''}</textarea>
+		<textarea class={{ 'ym-disable-keys': !seen }} {id} {name} {rows} {required} {maxlength} {placeholder}>{value ?? ''}</textarea>
 	{:else if as === 'select'}
 		<select {id} {name} {required}>
 			{#each options ?? [] as [optionValue, optionLabel] (optionValue)}
@@ -45,7 +48,7 @@
 			{/each}
 		</select>
 	{:else}
-		<input {id} {name} {type} value={value ?? ''} {required} {autocomplete} {maxlength} {placeholder} {inputmode} />
+		<input class={{ 'ym-disable-keys': !seen }} {id} {name} {type} value={value ?? ''} {required} {autocomplete} {maxlength} {placeholder} {inputmode} />
 	{/if}
 	{#if hint}<small class="muted">{hint}</small>{/if}
 	{#if error}<p class="field-error" role="alert">{error}</p>{/if}

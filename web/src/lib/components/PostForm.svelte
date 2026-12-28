@@ -85,7 +85,7 @@
 			<fieldset class="field plain-recipes">
 				<legend class="label">Рецепты, о которых пост: ссылка или адрес, до {data.max_recipes}</legend>
 				{#each Array.from({ length: data.max_recipes }, (_, i) => i) as i (i)}
-					<input id="post-recipe-{i}" name="recipe" value={values.recipes[i] ?? ''} maxlength={200} aria-label="Рецепт {i + 1}" />
+					<input class="ym-disable-keys" id="post-recipe-{i}" name="recipe" value={values.recipes[i] ?? ''} maxlength={200} aria-label="Рецепт {i + 1}" />
 				{/each}
 				{#if errors.recipe}<p class="field-error">{errors.recipe}</p>{/if}
 			</fieldset>

@@ -17,5 +17,5 @@
 		{#if counts && card.likes}<span title="Лайков">♡ {card.likes}</span>{/if}
 		{#if counts && card.views}<span title="Просмотров">👁 {card.views}</span>{/if}
 	</div>
-	{#if card.problems.length}<span class="field-error">Вам не подходит: {card.problems.join('; ')}</span>{/if}
+	{#if card.problems.length}<span class="field-error ym-hide-content">Вам не подходит: {card.problems.join('; ')}</span>{/if}
 </a>

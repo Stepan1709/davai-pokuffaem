@@ -6,7 +6,7 @@
 	const leaveOut = $derived(verdict.problems.every((problem) => problem.optional));
 </script>
 
-<section class="warning" aria-label="Предупреждение">
+<section class="ym-hide-content warning" aria-label="Предупреждение">
 	<h2>{leaveOut ? 'Подойдёт, если не класть то, что по желанию' : 'Вам не подходит'}</h2>
 	<ul>
 		{#each verdict.problems as problem (problem.line)}

@@ -93,7 +93,7 @@
 		<label class="field">
 			<span class="label">Ник или имя</span>
 			<!-- svelte-ignore a11y_autofocus -->
-			<input type="search" bind:value={query} oninput={typed} placeholder="например, маша" autocomplete="off" autofocus />
+			<input class="ym-disable-keys" type="search" bind:value={query} oninput={typed} placeholder="например, маша" autocomplete="off" autofocus />
 		</label>
 		<label class="check"><input type="checkbox" bind:checked={followers} onchange={search} /> <span>Только мои подписчики</span></label>
 		<div class="picker-results" aria-live="polite">
@@ -115,7 +115,7 @@
 		{#if error}<p class="field-error" role="alert">{error}</p>{/if}
 		<div class="invite-link">
 			<button class="btn btn-block" type="button" onclick={byLink}>{copied ? 'Скопировано' : 'Пригласить по ссылке'}</button>
-			{#if link}<input readonly value={link} aria-label="Ссылка-приглашение" onfocus={(event) => event.currentTarget.select()} />{/if}
+			{#if link}<input class="ym-disable-keys" readonly value={link} aria-label="Ссылка-приглашение" onfocus={(event) => event.currentTarget.select()} />{/if}
 			<p class="muted">Кто откроет ссылку, войдёт или зарегистрируется и сможет вступить. Закрыть её можно в настройках доски.</p>
 		</div>
 		<div><button class="btn btn-secondary" type="button" onclick={() => (open = false)}>Закрыть</button></div>

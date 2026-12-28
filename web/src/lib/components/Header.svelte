@@ -89,7 +89,7 @@
 			</details>
 			{#if user}
 				{#if user.confirmed}<Bell unread={user.unread} />{/if}
-				<details class="menu" bind:this={menu} bind:open>
+				<details class="menu ym-hide-content" bind:this={menu} bind:open>
 					<summary aria-current={here === '/profile' ? 'true' : undefined}>
 						<Avatar face={user.face} size={28} />
 						<span class="menu-label">Профиль</span>

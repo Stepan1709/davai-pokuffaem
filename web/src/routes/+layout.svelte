@@ -8,6 +8,7 @@
 	import Backdrop from '#lib/art/Backdrop.svelte';
 	import Header from '#lib/components/Header.svelte';
 	import Footer from '#lib/components/Footer.svelte';
+	import Analytics from '#lib/components/Analytics.svelte';
 	import FeedbackPrompt from '#lib/components/FeedbackPrompt.svelte';
 
 	let { data, children } = $props();
@@ -27,7 +28,8 @@
 	<div class="page">
 		<Header session={data.session} theme={data.theme} path={page.url.pathname + page.url.search} />
 		{@render children()}
-		<Footer />
+		<Footer analytics={!!data.metrika} />
 	</div>
 	{#if data.session.user}<FeedbackPrompt />{/if}
 {/if}
+{#if data.metrika}<Analytics id={data.metrika.id} choice={data.metrika.choice} />{/if}

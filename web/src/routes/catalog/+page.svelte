@@ -132,7 +132,7 @@
 	<form class="card form catalog-form" method="get" action="/catalog" bind:this={form} oninput={typed} onchange={chose}
 		onsubmit={(event) => { event.preventDefault(); search(0); }}>
 		<div class="catalog-search">
-			<Field label="Поиск по названию, продуктам и тегам" name="q" value={q.q} maxlength={200} />
+			<Field label="Поиск по названию, продуктам и тегам" name="q" value={q.q} maxlength={200} seen />
 			{#if live}
 				<button class="btn btn-secondary filters-toggle" type="button" aria-expanded={open} aria-controls="catalog-filters" onclick={fold}>
 					{open ? 'Свернуть фильтры' : count ? `Фильтры · ${count}` : 'Фильтры'}
@@ -144,7 +144,7 @@
 			<Field label="Кухня" name="cuisine" as="select" value={q.cuisine} options={choices(data.cuisines, 'любая')} />
 			<Field label="Тип блюда" name="dish_type" as="select" value={q.dish_type} options={choices(data.dish_types, 'любой')} />
 			<Field label="Сложность" name="difficulty" as="select" value={q.difficulty} options={choices(data.difficulties, 'любая')} />
-			<Field label="Тип питания" name="diet" as="select" value={q.diet} options={choices(data.diets, 'любой')} />
+			<div class="ym-hide-content"><Field label="Тип питания" name="diet" as="select" value={q.diet} options={choices(data.diets, 'любой')} /></div>
 			<Field label="Есть вариант" name="without" as="select" value={q.without} options={choices(data.kinds, 'любой')} />
 			<Field label="Готовить не дольше, минут" name="max_minutes" inputmode="numeric" value={q.max_minutes ?? ''} />
 			<div class="sporty-filter">
@@ -180,7 +180,7 @@
 	</form>
 
 	{#if data.found.personal}
-		<p style="margin-top: 1rem">
+		<p class="ym-hide-content" style="margin-top: 1rem">
 			Рецепты, которые вам не подходят по анкете, скрыты. <a href={data.show_all_link}>Показать всё</a>
 			{#if data.query.have}<br /><span class="muted">Продукты из «Что приготовить из того, что есть» анкета не запрещает: вдруг вы готовите не для себя.</span>{/if}
 		</p>
@@ -204,8 +204,8 @@
 					{#if card.likes}<span title="Лайков">♡ {card.likes}</span>{/if}
 					{#if card.views}<span title="Просмотров">👁 {card.views}</span>{/if}
 				</div>
-				{#if card.swaps.length}<span class="swap-note">С заменой: {card.swaps.join('; ')}</span>{/if}
-				{#if card.problems.length}<span class="field-error">Вам не подходит: {card.problems.join('; ')}</span>{/if}
+				{#if card.swaps.length}<span class="swap-note ym-hide-content">С заменой: {card.swaps.join('; ')}</span>{/if}
+				{#if card.problems.length}<span class="field-error ym-hide-content">Вам не подходит: {card.problems.join('; ')}</span>{/if}
 			</a>
 		{:else}
 			<p class="muted">Ничего не нашлось.</p>
@@ -213,7 +213,7 @@
 	</div>
 	{#if nextUrl}
 		<p style="margin-top: 1.5rem">
-			<a class="btn btn-secondary" href={nextUrl} onclick={showMore} aria-busy={adding}>{adding ? 'Загружаем…' : 'Показать ещё'}</a>
+			<a class="btn btn-secondary" href={nextUrl} onclick={showMore} data-goal="catalog_more" aria-busy={adding}>{adding ? 'Загружаем…' : 'Показать ещё'}</a>
 		</p>
 	{/if}
 </main>

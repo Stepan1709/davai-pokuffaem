@@ -102,6 +102,8 @@ services:
       target: dev
     environment:
       API_URL: http://api:8000
+      # Yandex Metrica: the number of the counter; empty means neither a counter nor a question.
+      METRIKA_ID: ${METRIKA_ID:-}
       POLL_FILES: "1"
     ports: ["127.0.0.1:8000:8000"]
     volumes:
