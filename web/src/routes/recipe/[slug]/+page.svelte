@@ -95,7 +95,7 @@
 					{:else if data.confirmed}
 						<form method="post" action="?/keep"><button class="icon-btn" type="submit" aria-label="В избранное" data-tip="В избранное"><Icon name="bookmark" /></button></form>
 					{/if}
-					<button class={["icon-btn", copied && "tip-shown"]} type="button" onclick={share} aria-label="Поделиться ссылкой" data-tip={copied ? 'Ссылка скопирована' : 'Поделиться ссылкой'}><Icon name={copied ? 'done' : 'share'} /></button>
+					<button class={["icon-btn", copied && "tip-shown"]} type="button" data-goal="share" onclick={share} aria-label="Поделиться ссылкой" data-tip={copied ? 'Ссылка скопирована' : 'Поделиться ссылкой'}><Icon name={copied ? 'done' : 'share'} /></button>
 					{#if data.confirmed}<a class="icon-btn" href="/posts/new?recipe={data.slug}" aria-label="Написать пост о рецепте" data-tip="Написать пост о рецепте"><Icon name="pen" /></a>{/if}
 					{#if data.confirmed}<button class="icon-btn" type="button" onclick={() => (boarding = true)} aria-label="Добавить на доску" data-tip="Добавить на доску"><Icon name="board" /></button>{/if}
 					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное и отмечать приготовленное.</span>{/if}

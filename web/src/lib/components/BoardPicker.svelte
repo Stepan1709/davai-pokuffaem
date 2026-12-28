@@ -42,7 +42,7 @@
 	}
 </script>
 
-<dialog class="report-dialog picker-dialog" {@attach shown} onclick={backdrop} aria-labelledby="board-title">
+<dialog class="ym-hide-content report-dialog picker-dialog" {@attach shown} onclick={backdrop} aria-labelledby="board-title">
 	<div class="form">
 		<h2 id="board-title">Добавить на доску</h2>
 		<div class="picker-results" aria-live="polite">
@@ -62,7 +62,7 @@
 			{/if}
 		</div>
 		<form class="row board-new" onsubmit={(event) => { event.preventDefault(); void send({ title }); }}>
-			<input bind:value={title} maxlength="60" required placeholder="Новая доска, например «Новогодний стол»" aria-label="Название новой доски" />
+			<input class="ym-disable-keys" bind:value={title} maxlength="60" required placeholder="Новая доска, например «Новогодний стол»" aria-label="Название новой доски" />
 			<button class="btn" type="submit" disabled={busy}>Создать</button>
 		</form>
 		{#if error}<p class="field-error" role="alert">{error}</p>{/if}

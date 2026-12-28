@@ -79,7 +79,7 @@
 			<label class="field">
 				<span class="label">Название, ссылка или адрес рецепта</span>
 				<!-- svelte-ignore a11y_autofocus -->
-				<input type="search" bind:value={query} oninput={typed} placeholder="например, шарлотка" autocomplete="off" autofocus />
+				<input class="ym-disable-keys" type="search" bind:value={query} oninput={typed} placeholder="например, шарлотка" autocomplete="off" autofocus />
 			</label>
 			<div class="picker-results" aria-live="polite">
 				{#if searching}

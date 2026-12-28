@@ -6,7 +6,7 @@
 	let { match, fit }: { match: Match; fit?: Fit | null } = $props();
 </script>
 
-<section class="match-block" aria-label="Подойдёт ли вам">
+<section class="ym-hide-content match-block" aria-label="Подойдёт ли вам">
 	{#if match.percent === null}
 		<p class="match-line">{missing(match.left)}, и мы подскажем, насколько вам подойдёт рецепт. <a href="/my/taste">Рассказать о вкусе сразу</a></p>
 	{:else if match.percent === 0}

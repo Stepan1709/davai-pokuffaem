@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Still from '#lib/art/Still.svelte';
+
+	let { analytics = false }: { analytics?: boolean } = $props();
 </script>
 
 <footer class="footer">
@@ -8,5 +10,6 @@
 		<span>© Давай покуфаем</span>
 		<a href="/feedback">Обратная связь</a>
 		<a href="/policy">Политика обработки данных</a>
+		{#if analytics}<button class="link-btn" type="button" onclick={() => dispatchEvent(new Event('analytics:ask'))}>Настройки аналитики</button>{/if}
 	</div>
 </footer>

@@ -55,7 +55,7 @@
 	{/if}
 </div>
 {#if cooked?.times}
-	<div class="opinion" role="group" aria-label="Понравилось?">
+	<div class="ym-hide-content opinion" role="group" aria-label="Понравилось?">
 		<span>Понравилось?</span>
 		{#each ANSWERS as [value, label] (value)}
 			<button type="button" class="opinion-btn" aria-pressed={opinion === value} onclick={() => say(value)}>{label}</button>

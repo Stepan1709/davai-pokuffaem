@@ -3245,3 +3245,30 @@ form[aria-busy='true'] button[type='submit'] {
 	flex-wrap: wrap;
 	gap: 0.5rem;
 }
+
+/* The question about analytics: over the page, not in the way of reading. */
+.analytics {
+	position: fixed;
+	z-index: 60;
+	right: 1rem;
+	bottom: 1rem;
+	left: 1rem;
+	max-width: 34rem;
+	margin-inline: auto;
+	padding: 1rem 1.2rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow);
+}
+.analytics p {
+	margin: 0 0 0.8rem;
+}
+.analytics p:last-child {
+	margin: 0.6rem 0 0;
+}
+.footer-links .link-btn {
+	color: var(--link);
+	font: inherit;
+	text-decoration: underline;
+}

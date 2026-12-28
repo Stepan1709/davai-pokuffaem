@@ -1,6 +1,8 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 import { homeAddress } from '#lib/server/home.js';
-import { secure } from '#lib/server/headers.js';
+import { mode } from '#lib/metrika.js';
+import { letMetrika, secure } from '#lib/server/headers.js';
+import { METRIKA_ID } from '#lib/server/metrika.js';
 import { parseTheme, THEME_COOKIE } from '#lib/theme.js';
 
 export const handle: Handle = async ({ event, resolve }) => {
@@ -14,5 +16,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		transformPageChunk: ({ html }) => html.replace('%theme%', event.locals.theme)
 	});
 	secure(response.headers);
+	if (METRIKA_ID) letMetrika(response.headers, mode(event.route.id, event.url) === 'full');
 	return response;
 };

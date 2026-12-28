@@ -33,7 +33,7 @@
 			<h2 id="feedback-title">Помогите сделать сайт лучше</h2>
 			<p>Напишите, что вам нравится, а что нет, что добавить на платформу, а что убрать.</p>
 			<form class="form" onsubmit={send}>
-				<textarea bind:value={text} rows="4" maxlength="2000" required aria-label="Ваш отзыв"></textarea>
+				<textarea class="ym-disable-keys" bind:value={text} rows="4" maxlength="2000" required aria-label="Ваш отзыв"></textarea>
 				{#if error}<p class="field-error">{error}</p>{/if}
 				<div class="row">
 					<button class="btn" type="submit">Отправить</button>

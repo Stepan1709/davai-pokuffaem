@@ -59,7 +59,7 @@
 			{#if replying === c.id}
 				<form class="comment-form" method="post" action="?/comment" data-reset>
 					<input type="hidden" name="reply_to" value={c.id} />
-					<textarea name="text" rows="2" maxlength="1000" required aria-label="Ответ" placeholder="Ответ @{c.author.handle}"></textarea>
+					<textarea class="ym-disable-keys" name="text" rows="2" maxlength="1000" required aria-label="Ответ" placeholder="Ответ @{c.author.handle}"></textarea>
 					<button class="btn" type="submit">Ответить</button>
 				</form>
 			{/if}
@@ -97,7 +97,7 @@
 		{/if}
 		{#if talk.can_write}
 			<form class="comment-form" method="post" action="?/comment" data-reset>
-				<textarea name="text" rows="3" maxlength="1000" required aria-label="Комментарий" placeholder="Ваш комментарий"></textarea>
+				<textarea class="ym-disable-keys" name="text" rows="3" maxlength="1000" required aria-label="Комментарий" placeholder="Ваш комментарий"></textarea>
 				<button class="btn" type="submit">Отправить</button>
 			</form>
 		{:else if !signedIn}

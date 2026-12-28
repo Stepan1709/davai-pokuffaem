@@ -77,9 +77,9 @@
 	<label for={id}>{label}</label>
 	<div class="picker-box">
 		{#each items as item (item)}
-			<span class="product-chip">{item}<button type="button" aria-label="Убрать {item}" onclick={() => onremove(item)}>×</button></span>
+			<span class="product-chip ym-hide-content">{item}<button type="button" aria-label="Убрать {item}" onclick={() => onremove(item)}>×</button></span>
 		{/each}
-		<input
+		<input class="ym-disable-keys"
 			{id}
 			type="text"
 			role="combobox"

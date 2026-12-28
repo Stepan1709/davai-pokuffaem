@@ -4,6 +4,7 @@
 	import { onMount, type Snippet } from 'svelte';
 	import { Bell } from '#lib/bell.svelte.js';
 	import { check, clock, due, empty, left, restore, start, stop, type CookState } from '#lib/cook.js';
+	import { goal } from '#lib/metrika.js';
 	import type { RecipePage } from '#lib/types.js';
 
 	let { recipe, storageKey, back, finish }: { recipe: RecipePage; storageKey: string; back: string; /** Shown under the last step. */ finish?: Snippet<[busy: boolean, forget: () => void]> } = $props();
@@ -29,8 +30,13 @@
 		}
 	}
 
+	let finished = false;
 	function go(step: number) {
 		cook = { ...cook, step: Math.min(Math.max(step, 0), steps.length - 1) };
+		if (cook.step === steps.length - 1 && !finished) {
+			finished = true;
+			goal('cook_last_step');
+		}
 		save();
 	}
 
@@ -206,7 +212,7 @@
 					<p class="cook-text">{step.text}</p>
 					{#if step.photo_large}<img src={step.photo_large} alt="Шаг {i + 1}" />{/if}
 					{#if step.seconds}
-						<p><button type="button" class="btn btn-accent" onclick={() => startTimer(i, step.seconds ?? 0)}>Запустить таймер: {duration(step.seconds)}</button></p>
+						<p><button type="button" class="btn btn-accent" data-goal="timer" onclick={() => startTimer(i, step.seconds ?? 0)}>Запустить таймер: {duration(step.seconds)}</button></p>
 						<p><button type="button" class="link-btn muted" onclick={() => bell.try()}>Проверить звук</button></p>
 					{/if}
 					{#if finish && i === steps.length - 1}
