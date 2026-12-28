@@ -18,9 +18,9 @@ MAX_WORDS = 6
 MAX_PRODUCTS = 15
 MIN_TYPO_LENGTH = 4
 HAVE_LIMIT = 300
-SORTS = ("new", "fast", "relevance", "popular", "liked")
+SORTS = ("new", "fast", "relevance", "popular", "liked", "match")
 # Sorts by a counter of the recipe: the column it reads, biggest first.
-_COUNTED = {"popular": "vk", "liked": "lk"}
+_COUNTED = {"popular": "vk", "liked": "lk", "match": "pk"}
 _CURSOR = re.compile(r"[0-9]{1,10}(\.[0-9]{1,10})?:[0-9]{1,10}|[0-9]{1,10}")
 _WORD = re.compile(r"[a-zа-яё0-9]+")
 
@@ -73,6 +73,8 @@ class Card:
     swaps: list[str] = field(default_factory=list)
     views: int = 0
     likes: int = 0
+    # How well it suits the reader, in percent; personal, so added after the shared cache.
+    match: int | None = None
 
 
 @dataclass
@@ -157,7 +159,10 @@ def _cursor(sort: str, cursor: str) -> dict[str, object] | None:
     return {"ck": Decimal(key) if sort == "relevance" else int(key), "cid": int(last)}
 
 
-async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
+async def run(
+    db: AsyncSession, query: Query, user_id: int | None, percents: dict[int, int] | None = None
+) -> Result:
+    """`percents` tells how well each recipe suits the reader, for the order "match"."""
     conditions = [
         "NOT r.hidden",
         "r.published_revision_id = rs.revision_id",
@@ -266,8 +271,14 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
         sort = "have"
     else:
         sort = query.sort if query.sort in SORTS else ("relevance" if stems else "new")
-        if sort == "relevance" and not stems:
+        if (sort == "relevance" and not stems) or (sort == "match" and percents is None):
             sort = "new"
+        suits = "0"
+        if sort == "match" and percents is not None:
+            params["suit_ids"], params["suits"] = list(percents), list(percents.values())
+            arrays |= {"suit_ids": int, "suits": int}
+            source += " LEFT JOIN unnest(:suit_ids, :suits) AS m (id, pk) ON m.id = rs.recipe_id"
+            suits = "coalesce(m.pk, 0)"
         rank = (
             "round(ts_rank(rs.document, to_tsquery('simple', :tsq))::numeric, 4)"
             if stems
@@ -283,6 +294,7 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
                 "relevance": "WHERE (t.rk < :ck OR (t.rk = :ck AND t.recipe_id < :cid))",
                 "popular": "WHERE (t.vk < :ck OR (t.vk = :ck AND t.recipe_id < :cid))",
                 "liked": "WHERE (t.lk < :ck OR (t.lk = :ck AND t.recipe_id < :cid))",
+                "match": "WHERE (t.pk < :ck OR (t.pk = :ck AND t.recipe_id < :cid))",
             }[sort]
         order = {
             "new": "t.recipe_id DESC",
@@ -290,9 +302,10 @@ async def run(db: AsyncSession, query: Query, user_id: int | None) -> Result:
             "relevance": "t.rk DESC, t.recipe_id DESC",
             "popular": "t.vk DESC, t.recipe_id DESC",
             "liked": "t.lk DESC, t.recipe_id DESC",
+            "match": "t.pk DESC, t.recipe_id DESC",
         }[sort]
         sql = text(
-            f"SELECT * FROM (SELECT {columns}, {rank} AS rk,"
+            f"SELECT * FROM (SELECT {columns}, {rank} AS rk, {suits} AS pk,"
             " coalesce(rs.total_minutes, 1000000) AS mk "
             f"{source} WHERE {where}) t {outer} ORDER BY {order} LIMIT :limit"
         )

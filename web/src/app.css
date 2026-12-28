@@ -3149,3 +3149,99 @@ form[aria-busy='true'] button[type='submit'] {
 	border-radius: 10px;
 	background: var(--accent-soft);
 }
+
+/* «Подойдёт вам»: the percent on cards and on a recipe, the opinion of a cooked dish, the taste. */
+.match-chip {
+	display: inline-block;
+	padding: 0.1rem 0.55rem;
+	border: 1px solid currentcolor;
+	border-radius: 999px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+.match-great {
+	color: var(--ok);
+}
+.match-fair {
+	color: var(--heading-2);
+}
+.match-low {
+	color: var(--muted);
+}
+.match-none {
+	color: var(--danger);
+}
+.match-block {
+	margin-top: 1rem;
+	padding: 0.8rem 1rem;
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	background: var(--surface);
+}
+.match-block p {
+	margin: 0;
+}
+.match-reasons {
+	margin: 0.5rem 0;
+	padding: 0;
+	list-style: none;
+}
+.match-reasons li {
+	color: var(--ok);
+}
+.match-reasons li.against {
+	color: var(--muted);
+}
+.match-more {
+	font-size: 0.9rem;
+}
+.match-block .match-fit {
+	margin-top: 0.6rem;
+	padding-top: 0.6rem;
+	border-top: 1px dashed var(--border);
+}
+.opinion {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 0.7rem;
+}
+.opinion-btn,
+.taste-chip {
+	min-height: 2.6rem;
+	padding: 0.35rem 1rem;
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	background: var(--surface-2);
+	color: var(--text);
+	font: inherit;
+	cursor: pointer;
+}
+.opinion-btn[aria-pressed='true'],
+.taste-chip.yes {
+	border-color: transparent;
+	background: var(--btn-bg);
+	color: var(--btn-text);
+}
+.taste-chip.no {
+	border-color: var(--danger);
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+.opinion-who {
+	font-size: 0.9rem;
+}
+.taste-group {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.taste-group legend h2 {
+	margin: 0.6rem 0;
+}
+.taste-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}

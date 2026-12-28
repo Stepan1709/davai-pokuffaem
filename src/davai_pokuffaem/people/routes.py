@@ -19,6 +19,7 @@ from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce_set
 from davai_pokuffaem.core.storage import StorageError
+from davai_pokuffaem.match import service as match
 from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.moderation.routes import file_report
 from davai_pokuffaem.people import avatars, follows, service
@@ -64,6 +65,7 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         ),
         viewer.id if viewer else None,
     )
+    await match.mark(db, request.app.state.cache, viewer_id, result.cards)
     context: dict[str, object] = {
         "person": service.face(person, storage),
         "bio": "" if person.hidden else person.bio or "",

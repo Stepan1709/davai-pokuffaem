@@ -315,6 +315,8 @@ def test_number_of_queries_does_not_grow_with_the_number_of_recipes(
         "all": lambda: search(client, sort="fast"),
         "have": lambda: search(client, have="рис"),
     }
+    # The taste of the reader is learnt once and kept: not a part of the searches.
+    search(client, q="рис")
     before = {name: counted(client, action) for name, action in scenarios.items()}
     bulk(database, 2950, start=51)
     database.reindex()

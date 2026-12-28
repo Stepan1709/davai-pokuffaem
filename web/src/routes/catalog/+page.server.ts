@@ -18,6 +18,9 @@ type Data = {
 	kinds: Record<string, string>;
 	diets: Record<string, string>;
 	show_all_link: string;
+	signed_in: boolean;
+	/** Marks missing before the site can tell what suits. */
+	taste_left: number;
 };
 
 // The cookie is written by the page's script: with it the page is drawn as it will look once alive.

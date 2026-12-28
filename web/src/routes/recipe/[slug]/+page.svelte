@@ -7,6 +7,7 @@
 	import CookedNote from '#lib/components/CookedNote.svelte';
 	import Gallery from '#lib/components/Gallery.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import MatchBlock from '#lib/components/MatchBlock.svelte';
 	import LikeButton from '#lib/components/LikeButton.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import MoreMenu from '#lib/components/MoreMenu.svelte';
@@ -81,6 +82,7 @@
 					<span>{data.author.name}</span>
 				</a>
 			{/if}
+				{#if data.match}<MatchBlock match={data.match} fit={data.fit} />{/if}
 				<div class="row" style="margin-top: 1rem">
 					<a class="btn" href="/cook/{data.slug}?servings={r.servings}">Готовить по шагам</a>
 					<CookedButton slug={data.slug} cooked={data.cooked} confirmed={data.confirmed} next="/recipe/{data.slug}/" />

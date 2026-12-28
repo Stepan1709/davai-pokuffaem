@@ -1,7 +1,7 @@
 """Pages of recipes: the public one and the author's editor."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -20,6 +20,7 @@ from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce, enforce_set
 from davai_pokuffaem.core.storage import Storage, StorageError
 from davai_pokuffaem.ingredients.models import Unit
+from davai_pokuffaem.match import service as match
 from davai_pokuffaem.moderation import reports as moderation_reports
 from davai_pokuffaem.moderation import service as moderation
 from davai_pokuffaem.people import service as people
@@ -407,7 +408,15 @@ async def recipe_page(
     )
     if context["can_report"]:
         context["report_reasons"] = moderation_reports.reasons_for(moderation_reports.RECIPE)
-    context["verdict"] = await _verdict(db, viewer, found)
+    verdict = await _verdict(db, viewer, found)
+    context["verdict"] = verdict
+    context["match"] = await match.of_recipe(
+        db, request.app.state.cache, viewer.id, found.recipe_id, verdict
+    )
+    # Without the numbers of some product the share of the day would be wrong.
+    context["fit"] = (
+        None if found.missing else await match.fit(db, viewer.id, asdict(found.per_serving))
+    )
     return await render(request, "recipes/page.html", context, headers=_PERSONAL)
 
 
