@@ -13,6 +13,7 @@ from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.feedback.models import Feedback
 from davai_pokuffaem.ingredients.models import Ingredient
+from davai_pokuffaem.match import service as match
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.profiles import service
 from davai_pokuffaem.recipes import cooked, favorites, photos
@@ -137,6 +138,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "posts": posts,
         "favorites": await favorites.slugs(db, user.id),
         "cooked": await cooked.exported(db, user.id),
+        "taste": await match.exported(db, user.id),
         "cooked_photos": await snaps.exported(db, user.id),
         "shopping": await shopping.exported(db, shopping.Whose(user.id)),
         "challenges": await challenges.exported(db, user.id),

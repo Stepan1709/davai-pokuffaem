@@ -258,7 +258,7 @@ def test_pages_of_posts_and_recipes_of_one_moment_miss_and_repeat_nothing(
     ]
     asked: list[tuple[str, int]] = []
 
-    async def note(_db: Any, _s: Any, _a: Any, rows: Any, _v: Any) -> list[Any]:
+    async def note(_db: Any, _s: Any, _a: Any, _c: Any, rows: Any, _v: Any) -> list[Any]:
         asked.extend((row[0], row[1]) for row in rows)
         return []
 

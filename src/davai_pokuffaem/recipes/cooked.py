@@ -10,9 +10,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import delete, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from davai_pokuffaem.accounts import limits
@@ -21,6 +22,7 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.match.models import DishOpinion
 from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes.favorites import published
 from davai_pokuffaem.recipes.models import Cooked, Cuisine, Recipe, RecipeRevision
@@ -33,6 +35,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 PAUSE = timedelta(hours=12)
 # The average is of the last days, so that it follows how one cooks now.
 AVERAGE_DAYS = 30
+OPINIONS = {"yes": 1, "ok": 0, "no": -1}
 # One time says nothing of a favourite.
 FAVOURITE_FROM = 2
 
@@ -56,6 +59,8 @@ class State:
     # Told by the button, so it can be taken back; a post is deleted as a post.
     undo: bool
     times: int
+    # What the person said of the dish: "yes", "ok" or "no"; nobody else sees it.
+    opinion: str | None = None
 
 
 @dataclass
@@ -89,8 +94,14 @@ async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
     rows = await db.execute(_OF_RECIPE, {"user": user_id, "recipe": recipe_id})
     times = counted(row.at for row in rows)
     now = datetime.now(UTC)
+    liked = await db.scalar(
+        select(DishOpinion.liked).where(
+            DishOpinion.user_id == user_id, DishOpinion.recipe_id == recipe_id
+        )
+    )
+    opinion = next((word for word, value in OPINIONS.items() if value == liked), None)
     if not times or now - times[-1] >= PAUSE:
-        return State(False, None, False, len(times))
+        return State(False, None, False, len(times), opinion)
     marked = await db.scalar(
         select(func.min(Cooked.cooked_at)).where(
             Cooked.user_id == user_id,
@@ -99,7 +110,7 @@ async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
         )
     )
     undo = marked is not None and not await _shown_since(db, user_id, recipe_id, marked)
-    return State(True, times[-1] + PAUSE, undo, len(times))
+    return State(True, times[-1] + PAUSE, undo, len(times), opinion)
 
 
 async def _shown_since(db: AsyncSession, user_id: int, recipe_id: int, at: datetime) -> bool:
@@ -210,5 +221,42 @@ async def remove(db: Db, user: Annotated[User, Depends(require_user)], slug: str
                 Cooked.cooked_at > datetime.now(UTC) - PAUSE,
             )
         )
+        if not (await state(db, user.id, recipe_id)).times:
+            # Of a dish never cooked there is nothing to say.
+            await _forget_opinion(db, user.id, recipe_id)
         await db.commit()
+    return await _answer(db, user.id, recipe_id)
+
+
+async def _forget_opinion(db: AsyncSession, user_id: int, recipe_id: int) -> None:
+    await db.execute(
+        delete(DishOpinion).where(
+            DishOpinion.user_id == user_id, DishOpinion.recipe_id == recipe_id
+        )
+    )
+
+
+@router.post("/{slug}/opinion", dependencies=[Depends(verify_csrf)])
+async def say(
+    db: Db,
+    user: Annotated[User, Depends(require_confirmed)],
+    slug: str,
+    value: Annotated[str, Form()] = "",
+) -> Response:
+    """«Понравилось?» about a dish one has cooked; an empty answer takes the former one back."""
+    recipe_id = await published(db, slug, user.id)
+    if recipe_id is None or not (await state(db, user.id, recipe_id)).times:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    if value and value not in OPINIONS:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Выберите один из ответов.")
+    if value:
+        said = {"liked": OPINIONS[value], "created_at": func.now()}
+        await db.execute(
+            insert(DishOpinion)
+            .values(user_id=user.id, recipe_id=recipe_id, **said)
+            .on_conflict_do_update(index_elements=["user_id", "recipe_id"], set_=said)
+        )
+    else:
+        await _forget_opinion(db, user.id, recipe_id)
+    await db.commit()
     return await _answer(db, user.id, recipe_id)

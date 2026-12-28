@@ -18,6 +18,8 @@ from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.types import Integer, String
 
+from davai_pokuffaem.match import service as match
+from davai_pokuffaem.match.scoring import Choices
 from davai_pokuffaem.profiles import service as profiles
 
 # So much of the list is made at once; scrolling goes along it.
@@ -60,9 +62,18 @@ SELECT recipe_id, sum(weight * power(0.5, extract(epoch FROM now() - at) / 86400
       JOIN post_recipe pr ON pr.post_id = l.post_id WHERE l.user_id = :viewer
     UNION ALL
     SELECT id, 2, created_at FROM recipe WHERE author_id = :viewer
+    UNION ALL
+    SELECT recipe_id, 3, created_at FROM dish_opinion WHERE user_id = :viewer AND liked > 0
   ) s
- WHERE at > now() - interval '180 days' GROUP BY recipe_id"""
-_FORBIDDEN = "(rs.required_tags && :own_tags OR rs.required_ingredient_ids && :own_ids)"
+ WHERE at > now() - interval '180 days' AND NOT EXISTS (SELECT 1 FROM dish_opinion o
+    WHERE o.user_id = :viewer AND o.recipe_id = s.recipe_id AND o.liked < 0)
+ GROUP BY recipe_id"""
+# By the questionnaire, or marked as not liked on the page of taste.
+_FORBIDDEN = (
+    "(rs.required_tags && :own_tags OR rs.required_ingredient_ids && :own_ids"
+    " OR coalesce(rs.cuisine_id = ANY(:no_cuisines), false)"
+    " OR coalesce(rs.dish_type_id = ANY(:no_kinds), false))"
+)
 
 
 def _leaning(weight: str, count: str) -> str:
@@ -116,7 +127,8 @@ site AS MATERIALIZED (
     SELECT recipe_id, unnest(ingredient_ids) AS id FROM recipe_search
 ), products AS MATERIALIZED (
     SELECT n.id, ln(((SELECT total FROM site) + 1) / n.count::float8) AS idf,
-           {_leaning("w.weight", "n.count")} AS leaning
+           CASE WHEN n.id = ANY(:yes_ids) THEN 1
+                ELSE {_leaning("w.weight", "n.count")} END AS leaning
       FROM (SELECT id, count(*) FROM lines GROUP BY id) n
       LEFT JOIN (SELECT l.id, sum(c.weight) AS weight
                    FROM chosen c JOIN lines l ON l.recipe_id = c.recipe_id GROUP BY l.id) w
@@ -127,9 +139,12 @@ site AS MATERIALIZED (
 ), recipes AS MATERIALIZED (
     SELECT r.id, r.author_id, r.created_at, r.trend_score, r.hidden, r.visibility, r.slug,
            coalesce(c.strange, false) AS strange,
-           coalesce(c.leaning / greatest((SELECT max(leaning) FROM cuisines), {CLEAR}), 0)
+           CASE WHEN rs.cuisine_id = ANY(:yes_cuisines) THEN 1 ELSE
+             coalesce(c.leaning / greatest((SELECT max(leaning) FROM cuisines), {CLEAR}), 0) END
              AS cuisine,
-           coalesce(t.leaning / greatest((SELECT max(leaning) FROM types), {CLEAR}), 0) AS type,
+           CASE WHEN rs.dish_type_id = ANY(:yes_kinds) THEN 1 ELSE
+             coalesce(t.leaning / greatest((SELECT max(leaning) FROM types), {CLEAR}), 0) END
+             AS type,
            coalesce(a.share, 0) AS author,
            coalesce(n.product / nullif((SELECT max(product) FROM nearness), 0), 0) AS product,
            {_FORBIDDEN} AS forbidden, k.recipe_id IS NOT NULL AS known
@@ -228,15 +243,33 @@ def arrange(rows: list[Any]) -> list[Pick]:
     return picks
 
 
+def _marked(marks: dict[int, int], mark: int) -> set[int]:
+    return {id_ for id_, value in marks.items() if value == mark}
+
+
 async def ranked(
-    db: AsyncSession, viewer_id: int, started: int, own: profiles.Exclusions | None
+    db: AsyncSession,
+    viewer_id: int,
+    started: int,
+    own: profiles.Exclusions | None,
+    said: Choices,
 ) -> tuple[list[Pick], bool]:
     """The list for this person as of now, and whether nothing is known of their taste."""
     rows = (
         await db.execute(
             text(_RANKED.format(recipes_seen_by=_RECIPES, posts_seen_by=_POSTS)).bindparams(
                 bindparam("own_tags", sorted(own.tags) if own else [], type_=ARRAY(String)),
-                bindparam("own_ids", sorted(own.products) if own else [], type_=ARRAY(Integer)),
+                *[
+                    bindparam(name, sorted(ids), type_=ARRAY(Integer))
+                    for name, ids in {
+                        "own_ids": {*(own.products if own else ()), *_marked(said.products, -1)},
+                        "yes_ids": _marked(said.products, 1),
+                        "yes_cuisines": _marked(said.cuisines, 1),
+                        "no_cuisines": _marked(said.cuisines, -1),
+                        "yes_kinds": _marked(said.kinds, 1),
+                        "no_kinds": _marked(said.kinds, -1),
+                    }.items()
+                ],
             ),
             {
                 "viewer": viewer_id,
@@ -250,7 +283,8 @@ async def ranked(
     # What was seen stays below, each part arranged by itself.
     parts = [[row for row in rows if row.seen is seen] for seen in (False, True)]
     picks = [pick for part in parts for pick in arrange(part)]
-    return picks, not any(row.known for row in rows)
+    # Marks made by hand tell of the taste before anything is cooked.
+    return picks, not said and not any(row.known for row in rows)
 
 
 async def listed(
@@ -260,13 +294,16 @@ async def listed(
     own = await profiles.exclusions(db, viewer_id or None)
     # A changed questionnaire must tell at once: what it forbids is not shown even from a list
     # made before. Only its trace is in the key, not the answers.
-    banned = json.dumps([sorted(own.tags), sorted(own.products)] if own else [])
+    said = await match.choices(db, viewer_id)
+    banned = json.dumps([sorted(own.tags), sorted(own.products)] if own else []) + json.dumps(
+        [sorted(m.items()) for m in (said.cuisines, said.kinds, said.products)]
+    )
     trace = hashlib.sha256(f"{viewer_id}:{banned}".encode()).hexdigest()[:16]
     key = f"picks:{viewer_id}:{started}:{trace}"
     if again and (kept := await cache.get(key)) is not None:
         picks, cold = json.loads(kept)
         return [Pick(*pick) for pick in picks], cold
-    picks, cold = await ranked(db, viewer_id, started, own)
+    picks, cold = await ranked(db, viewer_id, started, own, said)
     body = json.dumps([[[p.kind, p.id] for p in picks], cold])
     await cache.set(key, body, ex=KEEP_SECONDS)
     return picks, cold

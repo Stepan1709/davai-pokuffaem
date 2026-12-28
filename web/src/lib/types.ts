@@ -32,6 +32,8 @@ export interface Card {
 	swaps: string[];
 	views: number;
 	likes: number;
+	/** How well it suits the reader, in percent; nothing for a guest or before there are enough marks. */
+	match: number | null;
 }
 
 /** A shared board in a list. */
@@ -229,6 +231,26 @@ export interface Cooked {
 	/** Marked by the button, so it can be taken back. */
 	undo: boolean;
 	times: number;
+	/** What the person said of the dish; nobody else sees it. */
+	opinion: Opinion | null;
+}
+
+export type Opinion = 'yes' | 'ok' | 'no';
+
+/** How well a recipe suits the reader. */
+export interface Match {
+	/** Nothing until there are enough marks; `left` says how many are missing. */
+	percent: number | null;
+	left: number;
+	reasons: { good: boolean; text: string }[];
+	/** With the replacements, when something in the dish does not suit. */
+	instead: number | null;
+}
+
+/** A portion against the daily goals of the questionnaire, in percent of the day. */
+export interface Fit {
+	parts: [string, number][];
+	fits: boolean;
 }
 
 /** What a profile tells of a person's cooking. */

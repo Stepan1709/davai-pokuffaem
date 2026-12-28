@@ -23,6 +23,7 @@ from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.storage import Storage
 from davai_pokuffaem.feed import taste
 from davai_pokuffaem.feed.models import FeedSeen
+from davai_pokuffaem.match import service as match
 from davai_pokuffaem.people import follows
 from davai_pokuffaem.people import service as people
 from davai_pokuffaem.people.models import ACTIVE, Follow
@@ -203,7 +204,7 @@ async def page(
     if tab == "for_you":
         feed = await _for_you(db, storage, avatars, cache, viewer, cursor)
     else:
-        feed = await _ordered(db, storage, avatars, viewer, tab, sort, cursor)
+        feed = await _ordered(db, storage, avatars, cache, viewer, tab, sort, cursor)
     feed.follows = following
     # The first tab does not show them.
     if not following and not cursor and tab != "all":
@@ -235,7 +236,7 @@ async def _for_you(
         again=along is not None or every > 0,
     )
     shown = picks[offset : offset + PAGE]
-    items = await _filled(db, storage, avatars, [(p.kind, p.id) for p in shown], viewer)
+    items = await _filled(db, storage, avatars, cache, [(p.kind, p.id) for p in shown], viewer)
     feed = Feed(items, "for_you", "", follows=False, cold=cold)
     if offset + PAGE < len(picks):
         feed.next_cursor = f"fy_{started}_{offset + PAGE}"
@@ -246,6 +247,7 @@ async def _ordered(
     db: AsyncSession,
     storage: Storage,
     avatars: Storage,
+    cache: Redis,
     viewer: User | None,
     tab: str,
     sort: str,
@@ -254,7 +256,7 @@ async def _ordered(
     """The tabs that go by one number: the time, the trend, the views or the likes."""
     viewer_id = viewer.id if viewer else 0
     if tab != "follows":
-        return await _by_order(db, storage, avatars, viewer, tab, cursor)
+        return await _by_order(db, storage, avatars, cache, viewer, tab, cursor)
     sort = sort if sort in SORTS else "new"
     items_sql = _ITEMS.format(
         post_authors=_FOLLOWED.format(alias="p"),
@@ -301,13 +303,14 @@ SELECT * FROM (
             )
         ).all()
     ]
-    return await _cut(db, storage, avatars, viewer, tab, sort, started, rows)
+    return await _cut(db, storage, avatars, cache, viewer, tab, sort, started, rows)
 
 
 async def _by_order(
     db: AsyncSession,
     storage: Storage,
     avatars: Storage,
+    cache: Redis,
     viewer: User | None,
     tab: str,
     cursor: str,
@@ -320,13 +323,14 @@ async def _by_order(
     found = await db.execute(text(_first(tab, along=after is not None)), params)
     rows: list[tuple[Any, ...]] = [tuple(row) for row in found.all()]
     sort = "trend" if tab == "popular" else "new"
-    return await _cut(db, storage, avatars, viewer, tab, sort, 0, rows)
+    return await _cut(db, storage, avatars, cache, viewer, tab, sort, 0, rows)
 
 
 async def _cut(
     db: AsyncSession,
     storage: Storage,
     avatars: Storage,
+    cache: Redis,
     viewer: User | None,
     tab: str,
     sort: str,
@@ -336,7 +340,7 @@ async def _cut(
     """The page itself: one row more than fits says that there is a next one."""
     more = len(rows) > PAGE
     rows = rows[:PAGE]
-    feed = Feed(await _filled(db, storage, avatars, rows, viewer), tab, sort, follows=False)
+    feed = Feed(await _filled(db, storage, avatars, cache, rows, viewer), tab, sort, follows=False)
     if more and rows:
         kind, id_, _, seen, key_value = rows[-1]
         feed.next_cursor = str(Cursor(started, seen, key_value, kind, id_))
@@ -347,6 +351,7 @@ async def _filled(
     db: AsyncSession,
     storage: Storage,
     avatars: Storage,
+    cache: Redis,
     rows: list[tuple[Any, ...]],
     viewer: User | None,
 ) -> list[Item]:
@@ -373,6 +378,7 @@ async def _filled(
         result = await search.run(
             db, search.Query(recipe_ids=tuple(recipe_ids), show_all=True), viewer_id
         )
+        await match.mark(db, cache, viewer_id, result.cards)
         by_slug = {card.slug: card for card in result.cards}
         for recipe_id, slug, author, at in (
             await db.execute(

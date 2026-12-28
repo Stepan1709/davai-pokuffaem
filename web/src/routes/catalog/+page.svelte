@@ -4,9 +4,11 @@
 	import { navigating, page } from '$app/state';
 	import Check from '#lib/components/Check.svelte';
 	import Field from '#lib/components/Field.svelte';
+	import MatchChip from '#lib/components/MatchChip.svelte';
 	import ProductPicker from '#lib/components/ProductPicker.svelte';
 	import { add, parse, remove, type Lists, type Which } from '#lib/products.js';
 	import { lasting, num } from '#lib/format.js';
+	import { missing } from '#lib/match.js';
 	import { FOLD_COOKIE, active, address, joined, moreAddress } from '#lib/catalog.js';
 	import type { Card } from '#lib/types.js';
 
@@ -170,7 +172,7 @@
 		{#if data.found.unknown_have.length}<p class="field-error">Не нашли в справочнике: {data.found.unknown_have.join(', ')}.</p>{/if}
 		<div class="row" style="align-items: end">
 			<div style="min-width: 14rem"><Field label="Порядок" name="sort" as="select" value={q.sort}
-				options={[['', 'по умолчанию'], ['new', 'новое'], ['fast', 'быстрее приготовить'], ['relevance', 'по совпадению'], ['popular', 'популярные'], ['liked', 'любимые']]} /></div>
+				options={[['', 'по умолчанию'], ['new', 'новое'], ['fast', 'быстрее приготовить'], ['relevance', 'по совпадению'], ['popular', 'популярные'], ['liked', 'любимые'], ...(data.signed_in ? [['match', 'сначала подходящие вам'] as [string, string]] : [])]} /></div>
 			{#if !live}<button class="btn" type="submit">Найти</button>{/if}
 			<a class="btn btn-secondary" href="/catalog">Сбросить</a>
 		</div>
@@ -184,12 +186,17 @@
 		</p>
 	{/if}
 
+	{#if data.signed_in && data.taste_left && q.sort === 'match'}
+		<p style="margin-top: 1rem" role="status">{missing(data.taste_left)}, и сможем поставить подходящие вам вперёд. Пока показываем новое. <a href="/my/taste">Рассказать о вкусе сразу</a></p>
+	{/if}
+
 	<p class="muted catalog-status" role="status" aria-live="polite">{busy ? 'Ищем…' : `Найдено: ${cards.length}${nextUrl ? '+' : ''}`}</p>
 	<div class={['grid', 'catalog-results', { loading: busy }]} style="margin-top: 0.75rem">
 		{#each cards as card (card.slug)}
 			<a class="dish" href="/recipe/{card.slug}/">
 				<h3>{card.title}</h3>
 				<div class="meta">
+					<MatchChip percent={card.match} />
 					{#if card.minutes}<span>⏱ {lasting(card.minutes)}</span>{/if}
 					{#if card.cuisine}<span>{card.cuisine}</span>{/if}
 					<span>{num(Math.round(card.kcal))} ккал на порцию</span>

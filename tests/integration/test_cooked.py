@@ -46,7 +46,13 @@ def stats(client: TestClient, handle: str) -> dict | None:  # type: ignore[type-
 def test_pressing_many_times_counts_once(client: TestClient, database: Database) -> None:
     slug = recipe(client, database)
     sign_up(client, database, "reader@example.com")
-    assert state(client, slug) == {"recent": False, "until": None, "undo": False, "times": 0}
+    assert state(client, slug) == {
+        "recent": False,
+        "until": None,
+        "undo": False,
+        "times": 0,
+        "opinion": None,
+    }
 
     answers = [cook(client, slug) for _ in range(3)]
 

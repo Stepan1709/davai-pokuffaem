@@ -2,11 +2,13 @@ import type { Actions, PageServerLoad } from './$types';
 import { createApi } from '#lib/server/api.js';
 import { forward, loadPage } from '#lib/server/page.js';
 import { tagged, talkActions } from '#lib/server/talk.js';
-import type { Cooked, Face, Gallery, RecipePage, Talk, Verdict } from '#lib/types.js';
+import type { Cooked, Face, Gallery, RecipePage, Talk, Fit, Match, Verdict } from '#lib/types.js';
 
 type Data = {
 	recipe: RecipePage;
 	verdict: Verdict | null;
+	match?: Match | null;
+	fit?: Fit | null;
 	slug: string;
 	author: Face | null;
 	can_report?: boolean;

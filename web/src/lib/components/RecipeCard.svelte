@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { lasting, num } from '#lib/format.js';
+	import MatchChip from './MatchChip.svelte';
 	import type { Card } from '#lib/types.js';
 
 	/** counts: false where the likes and views stand under the card (the feed). */
@@ -9,6 +10,7 @@
 <a class="dish" href="/recipe/{card.slug}/">
 	<h3>{card.title}</h3>
 	<div class="meta">
+		<MatchChip percent={card.match} />
 		{#if card.minutes}<span>⏱ {lasting(card.minutes)}</span>{/if}
 		{#if card.cuisine}<span>{card.cuisine}</span>{/if}
 		<span>{num(Math.round(card.kcal))} ккал на порцию</span>
