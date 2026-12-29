@@ -67,6 +67,14 @@ export function slides(summary: YearSummary, year: number, name?: string): Slide
 			note: ENOUGH.findLast(([from]) => summary.dishes >= from)?.[1] ?? 'Начало положено.'
 		});
 	}
+	if (summary.goal)
+		told.push({
+			id: 'goal',
+			label: `Кулинарная цель ${year}`,
+			big: `${num(summary.goal.count)} из ${num(summary.goal.target)}`,
+			text: 'Новых блюд за год',
+			note: summary.goal.done ? 'Цель достигнута!' : summary.goal.over ? 'Не всё сразу: каждое новое блюдо уже победа.' : 'Год ещё не закончился.'
+		});
 	if (summary.full) {
 		const films = Math.round(summary.minutes / 120);
 		if (summary.minutes >= 60)
@@ -108,7 +116,7 @@ export function slides(summary: YearSummary, year: number, name?: string): Slide
 				label: 'Пост года',
 				big: plural(summary.post.likes, 'лайк', 'лайка', 'лайков'),
 				text: summary.post.text,
-				link: { href: `/posts/${summary.post.id}`, text: 'Открыть пост' }
+				link: { href: `/p/${summary.post.id}`, text: 'Открыть пост' }
 			});
 		const won = summary.challenges.length + summary.awards.length;
 		if (won)

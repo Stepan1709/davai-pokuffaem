@@ -80,6 +80,7 @@
 					<p class="year-text">Сейчас итоги видите только вы. По ссылке их сможет открыть любой, доступ можно закрыть в любой момент.</p>
 					<form method="post" action="?/share&year={data.year}"><input type="hidden" name="year" value={data.year} /><button class="btn" type="submit">Создать ссылку</button></form>
 				{/if}
+				{#if data.goal_year > data.year}<p class="year-note">А дальше? <a href="/my/goal">Поставить цель на {data.goal_year} год</a></p>{/if}
 			{/snippet}
 		</YearStory>
 	{/key}

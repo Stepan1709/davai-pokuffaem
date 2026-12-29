@@ -19,6 +19,7 @@ from davai_pokuffaem.awards.models import Award
 from davai_pokuffaem.catalog import search
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.storage import Storage
+from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes import cooked, photos
 from davai_pokuffaem.recipes.models import Cuisine, Recipe, RecipeRevision
@@ -145,6 +146,7 @@ class Summary:
     awards: list[awards.Earned] = field(default_factory=list)
     author: Author | None = None
     photos: list[Photo] = field(default_factory=list)
+    goal: goals.Shown | None = None
 
 
 async def _shown(db: AsyncSession, recipe: Recipe, viewer_id: int | None) -> bool:
@@ -310,6 +312,9 @@ async def summary(
     found = Summary(full=False)
     await _cooking(db, found, person, viewer_id, year)
     found.full = found.dishes >= FULL_FROM
+    # By a link to a closed profile the goal is not told, as on the profile itself.
+    if own or not person.closed:
+        found.goal = await goals.of_year(db, person.id, year, own=own)
     # Posts and photos of a closed profile are for its followers.
     if own or not person.closed:
         found.photos = await _photos(db, storage, viewer_id, moments)

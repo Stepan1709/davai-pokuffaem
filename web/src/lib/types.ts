@@ -74,6 +74,24 @@ export interface BoardPage {
 }
 
 /** What a year in the kitchen came to. */
+/** A goal for the year with what there is of it: so many new dishes. */
+export interface Goal {
+	year: number;
+	target: number;
+	count: number;
+	done: boolean;
+	/** The year has not begun. */
+	ahead: boolean;
+	over: boolean;
+}
+
+/** One's own: nobody else sees whether it goes by the plan. */
+export interface OwnGoal extends Goal {
+	hidden: boolean;
+	/** So many dishes more than planned by today; below zero, fewer. */
+	lead: number;
+}
+
 export interface YearSummary {
 	full: boolean;
 	dishes: number;
@@ -94,6 +112,7 @@ export interface YearSummary {
 		best: { title: string; slug: string; times: number } | null;
 	} | null;
 	photos: { photo: string; title: string; slug: string }[];
+	goal: Goal | null;
 	/** For the owner of a short year. */
 	ideas?: { title: string; slug: string }[];
 }

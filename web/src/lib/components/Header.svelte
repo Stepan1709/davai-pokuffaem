@@ -102,6 +102,7 @@
 						<a href="/my/boards">Доски</a>
 						<a href="/my/shopping">Список покупок</a>
 						<a href="/my/together">Готовим вместе</a>
+						<a href="/my/goal">Цель на год</a>
 						<a href="/favorites">Избранное</a>
 						<a href="/my/notifications">Уведомления{#if user.unread} ({user.unread}){/if}</a>
 						<a href="/my/stats">Статистика</a>

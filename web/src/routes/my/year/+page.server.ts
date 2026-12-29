@@ -8,6 +8,7 @@ type Data = {
 	person: Face;
 	summary: YearSummary;
 	/** The end of the link, when there is one. */
+	goal_year: number;
 	shared: string | null;
 };
 

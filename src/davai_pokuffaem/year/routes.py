@@ -11,6 +11,7 @@ from davai_pokuffaem.accounts.dependencies import require_user
 from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.people import service as people
 from davai_pokuffaem.web.pages import render
 from davai_pokuffaem.year import service
@@ -44,6 +45,7 @@ async def mine(request: Request, db: Db, user: SignedIn, year: int | None = None
             "ideas": [] if found.full else await service.ideas(db, user),
         },
         "shared": await service.shared(db, user.id, chosen),
+        "goal_year": goals.year_to_set(),
     }
     return await render(request, "year.html", context, headers=PRIVATE)
 

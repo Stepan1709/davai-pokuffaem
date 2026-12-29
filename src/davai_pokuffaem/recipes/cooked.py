@@ -22,6 +22,7 @@ from davai_pokuffaem.accounts.models import User
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
+from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.match.models import DishOpinion
 from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes.favorites import published
@@ -203,6 +204,8 @@ async def add(db: Db, user: Annotated[User, Depends(require_confirmed)], slug: s
     await db.execute(select(func.pg_advisory_xact_lock(user.id, recipe_id)))
     if not (await state(db, user.id, recipe_id)).recent:
         db.add(Cooked(user_id=user.id, recipe_id=recipe_id, cooked_at=datetime.now(UTC)))
+        await db.flush()
+        await goals.refresh(db, user.id)
     await db.commit()
     return await _answer(db, user.id, recipe_id)
 

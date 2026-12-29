@@ -4,7 +4,7 @@ import { facts, slides, wrap } from './year.js';
 
 const empty: YearSummary = {
 	full: false, dishes: 0, different: 0, minutes: 0, cuisines: [], favourite: null, month: null, weeks: 0,
-	post: null, challenges: [], awards: [], author: null, photos: []
+	post: null, challenges: [], awards: [], author: null, photos: [], goal: null
 };
 const rich: YearSummary = {
 	full: true, dishes: 42, different: 30, minutes: 1500,
@@ -15,13 +15,20 @@ const rich: YearSummary = {
 	challenges: [{ id: 1, title: 'Неделя супов', badge: 'soup' }],
 	awards: [{ code: 'cooked', title: 'Повар', level: 2, level_name: 'серебро' }],
 	author: { recipes: 3, cooked: 21, followers: 2, views: 1200, best: { title: 'Щи', slug: 'shchi', times: 9 } },
-	photos: [{ photo: '/p.webp', title: 'Плов', slug: 'plov' }]
+	photos: [{ photo: '/p.webp', title: 'Плов', slug: 'plov' }], goal: null
 };
 const ids = (summary: YearSummary, name?: string) => slides(summary, 2026, name).map((slide) => slide.id);
 
 describe('the story of a year', () => {
 	it('tells everything that a full year has', () => {
 		expect(ids(rich)).toEqual(['start', 'dishes', 'time', 'cuisine', 'favourite', 'month', 'post', 'wins', 'photos', 'author']);
+	});
+	it('tells of the goal and leads to a post where posts live', () => {
+		const goal = { year: 2026, target: 50, count: 52, done: true, ahead: false, over: false };
+		const told = slides({ ...rich, goal }, 2026);
+		expect(told.map((slide) => slide.id).slice(0, 3)).toEqual(['start', 'dishes', 'goal']);
+		expect(told[2]).toMatchObject({ big: '52 из 50', note: 'Цель достигнута!' });
+		expect(told.find((slide) => slide.id === 'post')?.link?.href).toBe('/p/3');
 	});
 	it('leaves out what did not happen', () => {
 		const plain = { ...rich, minutes: 30, cuisines: [], favourite: null, post: null, challenges: [], awards: [], author: null, photos: [] };
