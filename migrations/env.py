@@ -24,6 +24,7 @@ from davai_pokuffaem.core import (  # noqa: F401
 from davai_pokuffaem.core import cache as cache_model  # noqa: F401
 from davai_pokuffaem.core.db import Base
 from davai_pokuffaem.feedback import models as feedback_models  # noqa: F401
+from davai_pokuffaem.goals import models as goal_models  # noqa: F401
 from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
 from davai_pokuffaem.match import models as match_models  # noqa: F401
 from davai_pokuffaem.moderation import models as moderation_models  # noqa: F401

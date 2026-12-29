@@ -19,6 +19,7 @@ from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.core.limits import Rule, enforce_set
 from davai_pokuffaem.core.storage import StorageError
+from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.match import service as match
 from davai_pokuffaem.moderation import reports
 from davai_pokuffaem.moderation.routes import file_report
@@ -66,7 +67,18 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         viewer.id if viewer else None,
     )
     await match.mark(db, request.app.state.cache, viewer_id, result.cards)
+    # One's own with the plan; to others only how many of how many, and to those who may see it.
+    own_goals = await goals.mine(db, person.id) if viewer_id == person.id else []
+    goal, goals_reached = None, []
+    if viewer_id == person.id:
+        goals_reached = await goals.reached(db, person.id)
+    elif shown_to_viewer and not person.hidden:
+        goal, goals_reached = await goals.of_person(db, person.id)
     context: dict[str, object] = {
+        "own_goals": own_goals,
+        "goal": goal,
+        "goals_reached": goals_reached,
+        "goal_year": goals.year_to_set(),
         "person": service.face(person, storage),
         "bio": "" if person.hidden else person.bio or "",
         "hidden": person.hidden,

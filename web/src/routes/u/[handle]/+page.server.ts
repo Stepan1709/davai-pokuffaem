@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { fail } from '@sveltejs/kit';
 import { createApi } from '#lib/server/api.js';
 import { forward, loadPage } from '#lib/server/page.js';
-import type { Award, AwardProgress, Badge, BoardShort, Card, Cooking, CookingStreak, Face, Flame, Post, StreakBadge } from '#lib/types.js';
+import type { Award, AwardProgress, Badge, BoardShort, Card, Cooking, CookingStreak, Face, Flame, Post, StreakBadge, Goal, OwnGoal } from '#lib/types.js';
 
 type Data = {
 	person: Face;
@@ -18,6 +18,13 @@ type Data = {
 	/** Seen by everyone, even in a closed profile. */
 	badges: Badge[];
 	awards: Award[];
+	/** One's own goals of the years that are not over. */
+	own_goals: OwnGoal[];
+	/** Of another person, when it may be seen. */
+	goal: Goal | null;
+	goals_reached: Goal[];
+	/** The year a goal is set for now. */
+	goal_year: number;
 	streaks: Flame[];
 	/** Weeks in a row with cooking; nothing before the first dish. */
 	cooking_streak: CookingStreak | null;

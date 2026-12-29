@@ -12,6 +12,7 @@ from davai_pokuffaem.boards import service as boards
 from davai_pokuffaem.challenges import service as challenges
 from davai_pokuffaem.core.notifications import Notification
 from davai_pokuffaem.feedback.models import Feedback
+from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.ingredients.models import Ingredient
 from davai_pokuffaem.match import service as match
 from davai_pokuffaem.posts.models import Post
@@ -145,6 +146,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "awards": await awards.exported(db, user.id),
         "streaks": await streaks.exported(db, user.id),
         "cooking_together": await together.exported(db, user.id),
+        "year_goals": await goals.exported(db, user.id),
         "shared_years": await year.exported(db, user.id),
         "boards": await boards.exported(db, user.id),
         "feedback": [

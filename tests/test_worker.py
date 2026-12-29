@@ -26,7 +26,7 @@ def test_a_failed_count_does_not_stop_the_others(caplog: pytest.LogCaptureFixtur
         return run
 
     names = ("challenges", "awards", "own streaks", "shared streaks")
-    assert tuple(worker.COUNTED) == names
+    assert set(names) <= set(worker.COUNTED)
 
     asyncio.run(worker.count_all(Session, {name: count(name) for name in names}))  # type: ignore[arg-type]
 

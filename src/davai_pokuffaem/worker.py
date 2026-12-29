@@ -18,6 +18,7 @@ from davai_pokuffaem.core import queue
 from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.logs import configure_logging
 from davai_pokuffaem.feed import service as feed
+from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.popularity import trend, views
 from davai_pokuffaem.recipes import jobs as recipe_jobs
 from davai_pokuffaem.settings import Settings
@@ -35,6 +36,7 @@ COUNTED: Mapping[str, Count] = {
     "challenges": challenges.recount_all,
     "awards": awards.give_all,
     "own streaks": streaks.tick,
+    "goals": goals.tell_all,
     "shared streaks": together.tick,
 }
 

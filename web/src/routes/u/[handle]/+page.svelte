@@ -2,6 +2,7 @@
 	import Awards from '#lib/components/Awards.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BoardList from '#lib/components/BoardList.svelte';
+	import GoalLine from '#lib/components/GoalLine.svelte';
 	import CookingStats from '#lib/components/CookingStats.svelte';
 	import Together from '#lib/components/Together.svelte';
 	import RecipeCard from '#lib/components/RecipeCard.svelte';
@@ -74,7 +75,19 @@
 		</div>
 	</section>
 
-	<Awards awards={data.awards} badges={data.badges} streaks={data.streak_badges} weeks={data.cooking_streak?.badge ?? null} progress={data.progress} />
+	<Awards goals={data.goals_reached} awards={data.awards} badges={data.badges} streaks={data.streak_badges} weeks={data.cooking_streak?.badge ?? null} progress={data.progress} />
+	{#if data.own}
+		<section class="card stack" aria-label="Кулинарная цель">
+			{#each data.own_goals as goal (goal.year)}<GoalLine {goal} own />{/each}
+			{#if data.own_goals.some((goal) => goal.year === data.goal_year)}
+				<p><a href="/my/goal">Изменить цель и посмотреть, как у друзей</a></p>
+			{:else}
+				<div class="row" style="align-items: center"><span>Сколько новых блюд попробуете в {data.goal_year} году?</span><a class="btn btn-secondary" href="/my/goal">Поставить цель</a></div>
+			{/if}
+		</section>
+	{:else if data.goal}
+		<section class="card" aria-label="Кулинарная цель"><GoalLine goal={data.goal} /></section>
+	{/if}
 	<Together streaks={data.streaks} own={data.own} />
 	{#if data.cooking_streak || data.cooking?.dishes || data.own}<CookingStats cooking={data.cooking} streak={data.cooking_streak} own={data.own} />{/if}
 
