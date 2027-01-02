@@ -12,7 +12,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Form, HTTPException, status
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import case, delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,7 +23,7 @@ from davai_pokuffaem.core.clock import ZONE
 from davai_pokuffaem.core.csrf import verify_csrf
 from davai_pokuffaem.core.db import get_db
 from davai_pokuffaem.goals import service as goals
-from davai_pokuffaem.match.models import DishOpinion
+from davai_pokuffaem.match.models import DishOpinion, TasteSharing
 from davai_pokuffaem.people import visibility
 from davai_pokuffaem.recipes.favorites import published
 from davai_pokuffaem.recipes.models import Cooked, Cuisine, Recipe, RecipeRevision
@@ -62,6 +62,10 @@ class State:
     times: int
     # What the person said of the dish: "yes", "ok" or "no"; nobody else sees it.
     opinion: str | None = None
+    # Compared with other dishes: it has a place in the top.
+    placed: bool = False
+    # The person shows their top: a liked dish is seen there by others.
+    shown: bool = False
 
 
 @dataclass
@@ -95,14 +99,18 @@ async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
     rows = await db.execute(_OF_RECIPE, {"user": user_id, "recipe": recipe_id})
     times = counted(row.at for row in rows)
     now = datetime.now(UTC)
-    liked = await db.scalar(
-        select(DishOpinion.liked).where(
-            DishOpinion.user_id == user_id, DishOpinion.recipe_id == recipe_id
+    said = (
+        await db.execute(
+            select(DishOpinion.liked, DishOpinion.place).where(
+                DishOpinion.user_id == user_id, DishOpinion.recipe_id == recipe_id
+            )
         )
-    )
+    ).first()
+    liked, placed = (said.liked, said.place is not None) if said else (None, False)
+    shown = bool(await db.scalar(select(TasteSharing.top).where(TasteSharing.user_id == user_id)))
     opinion = next((word for word, value in OPINIONS.items() if value == liked), None)
     if not times or now - times[-1] >= PAUSE:
-        return State(False, None, False, len(times), opinion)
+        return State(False, None, False, len(times), opinion, placed, shown)
     marked = await db.scalar(
         select(func.min(Cooked.cooked_at)).where(
             Cooked.user_id == user_id,
@@ -111,7 +119,7 @@ async def state(db: AsyncSession, user_id: int, recipe_id: int) -> State:
         )
     )
     undo = marked is not None and not await _shown_since(db, user_id, recipe_id, marked)
-    return State(True, times[-1] + PAUSE, undo, len(times), opinion)
+    return State(True, times[-1] + PAUSE, undo, len(times), opinion, placed, shown)
 
 
 async def _shown_since(db: AsyncSession, user_id: int, recipe_id: int, at: datetime) -> bool:
@@ -254,10 +262,14 @@ async def say(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Выберите один из ответов.")
     if value:
         said = {"liked": OPINIONS[value], "created_at": func.now()}
+        # The place was among the former answers; the same answer again keeps it.
+        place = case((DishOpinion.liked == OPINIONS[value], DishOpinion.place), else_=None)
         await db.execute(
             insert(DishOpinion)
             .values(user_id=user.id, recipe_id=recipe_id, **said)
-            .on_conflict_do_update(index_elements=["user_id", "recipe_id"], set_=said)
+            .on_conflict_do_update(
+                index_elements=["user_id", "recipe_id"], set_={**said, "place": place}
+            )
         )
     else:
         await _forget_opinion(db, user.id, recipe_id)

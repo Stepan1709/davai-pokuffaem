@@ -100,6 +100,7 @@
 						{#if user.year.season}<a href="/my/year">Итоги {user.year.season} года</a>{/if}
 						<a href="/my/recipes">Мои рецепты</a>
 						<a href="/my/boards">Доски</a>
+						<a href="/my/plan">Мой план на неделю</a>
 						<a href="/my/shopping">Список покупок</a>
 						<a href="/my/together">Готовим вместе</a>
 						<a href="/my/goal">Цель на год</a>
@@ -107,6 +108,7 @@
 						<a href="/my/notifications">Уведомления{#if user.unread} ({user.unread}){/if}</a>
 						<a href="/my/stats">Статистика</a>
 						<a href="/settings">Настройки</a>
+						<a href="/my/top">Мой топ блюд</a>
 						<a href="/my/taste">Мой вкус</a>
 						<a href="/profile">Анкета</a>
 						<a href="/ingredients/propose">Предложить продукт</a>

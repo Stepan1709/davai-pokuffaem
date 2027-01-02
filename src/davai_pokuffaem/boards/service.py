@@ -205,20 +205,6 @@ async def _count(db: AsyncSession, board_id: int, *statuses: str) -> int:
     )
 
 
-async def _cards(
-    db: AsyncSession, recipe_ids: list[int], viewer_id: int | None
-) -> dict[int, search.Card]:
-    """The recipes this viewer may see, by their numbers."""
-    by_slug: dict[str, search.Card] = {}
-    for start in range(0, len(recipe_ids), search.PAGE):
-        query = search.Query(
-            recipe_ids=tuple(recipe_ids[start : start + search.PAGE]), show_all=True
-        )
-        by_slug |= {card.slug: card for card in (await search.run(db, query, viewer_id)).cards}
-    rows = await db.execute(select(Recipe.id, Recipe.slug).where(Recipe.id.in_(recipe_ids)))
-    return {recipe_id: by_slug[slug] for recipe_id, slug in rows if slug in by_slug}
-
-
 _ITEMS = text("""
 SELECT i.id, i.recipe_id, i.added_by, count(v.user_id) AS votes,
        coalesce(bool_or(v.user_id = :viewer), false) AS voted
@@ -231,7 +217,7 @@ async def _items(
 ) -> tuple[list[Item], int]:
     viewer_id = viewer.id if viewer else None
     rows = (await db.execute(_ITEMS, {"board": board.id, "viewer": viewer_id or 0})).all()
-    cards = await _cards(db, [row.recipe_id for row in rows], viewer_id)
+    cards = await search.by_ids(db, [row.recipe_id for row in rows], viewer_id)
     inside = role in (OWNER, MEMBER)
     faces = await _faces(db, storage, {r.added_by for r in rows if r.added_by}) if inside else {}
     items = [

@@ -3315,3 +3315,94 @@ form[aria-busy='true'] button[type='submit'] {
 	padding: 0.4rem 0;
 	border-bottom: 1px dashed var(--border);
 }
+
+/* The plan of a week. */
+.plan-weeks {
+	display: grid;
+	grid-template-columns: 3.5rem 1fr 3.5rem;
+	align-items: center;
+	gap: 0.5rem;
+	max-width: 28rem;
+	text-align: center;
+}
+.plan-weeks p {
+	margin: 0;
+}
+.plan-day.past {
+	opacity: 0.75;
+}
+.plan-day h2 {
+	margin-top: 0;
+	font-size: 1.15rem;
+}
+.plan-day ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.plan-day li {
+	padding: 0.7rem 0;
+	border-bottom: 1px dashed var(--border);
+}
+.plan-dish {
+	font-weight: 600;
+}
+.plan-acts {
+	align-items: center;
+	margin-top: 0.5rem;
+}
+.plan-edit[open] {
+	flex-basis: 100%;
+}
+.plan-edit summary {
+	padding: 0.5rem 0;
+	cursor: pointer;
+}
+.plan-edit form {
+	align-items: end;
+}
+.plan-edit select {
+	max-width: 100%;
+}
+.plan-edit input[type='number'],
+.plan-servings input {
+	width: 5.5rem;
+}
+.plan-choices .invite-row {
+	flex-wrap: nowrap;
+	justify-content: space-between;
+	padding-right: 0.6rem;
+}
+.plan-choices .btn {
+	padding-inline: 0.9rem;
+}
+#plan-title:focus {
+	outline: none;
+}
+
+/* The top of dishes. */
+.top-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.top-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.7rem;
+	padding: 0.55rem 0;
+	border-bottom: 1px dashed var(--border);
+}
+.top-list li > a {
+	flex: 1;
+}
+.top-place {
+	min-width: 1.6rem;
+	color: var(--muted);
+	font-weight: 700;
+}
+.top-question p,
+.top-again {
+	margin: 0.7rem 0 0;
+}

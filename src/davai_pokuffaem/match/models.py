@@ -2,7 +2,15 @@
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, SmallInteger, UniqueConstraint, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    SmallInteger,
+    UniqueConstraint,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from davai_pokuffaem.core.db import Base
@@ -22,6 +30,8 @@ class DishOpinion(Base):
     )
     # 1 is yes, 0 is so-so, -1 is no.
     liked: Mapped[int] = mapped_column(SmallInteger)
+    # The order of the top among the same answers, the best first; empty until it was compared.
+    place: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -46,3 +56,17 @@ class TasteChoice(Base):
         ForeignKey("ingredient.id", ondelete="CASCADE")
     )
     likes: Mapped[bool]
+
+
+class TasteSharing(Base):
+    """What of the taste others may see. Nothing until the person allows it."""
+
+    __tablename__ = "taste_sharing"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    # The dishes they liked, in the profile.
+    top: Mapped[bool] = mapped_column(server_default=false())
+    # How much tastes are alike, for those who have allowed the same.
+    alike: Mapped[bool] = mapped_column(server_default=false())

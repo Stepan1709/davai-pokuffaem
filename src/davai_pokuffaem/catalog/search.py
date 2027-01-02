@@ -1,6 +1,7 @@
 """Search and filters over `recipe_search`. Whatever the engine, callers use `run`."""
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -157,6 +158,19 @@ def _cursor(sort: str, cursor: str) -> dict[str, object] | None:
         return None
     key, _, last = cursor.partition(":")
     return {"ck": Decimal(key) if sort == "relevance" else int(key), "cid": int(last)}
+
+
+async def by_ids(
+    db: AsyncSession, recipe_ids: Sequence[int], viewer_id: int | None
+) -> dict[int, Card]:
+    """The cards of the recipes this viewer may see, by their numbers."""
+    ids = list(dict.fromkeys(recipe_ids))
+    found: dict[str, Card] = {}
+    for start in range(0, len(ids), PAGE):
+        query = Query(recipe_ids=tuple(ids[start : start + PAGE]), show_all=True)
+        found |= {card.slug: card for card in (await run(db, query, viewer_id)).cards}
+    rows = await db.execute(text("SELECT id, slug FROM recipe WHERE id = ANY(:ids)"), {"ids": ids})
+    return {recipe_id: found[slug] for recipe_id, slug in rows if slug in found}
 
 
 async def run(

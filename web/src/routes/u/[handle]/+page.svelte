@@ -2,6 +2,7 @@
 	import Awards from '#lib/components/Awards.svelte';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BoardList from '#lib/components/BoardList.svelte';
+	import TopList from '#lib/components/TopList.svelte';
 	import GoalLine from '#lib/components/GoalLine.svelte';
 	import CookingStats from '#lib/components/CookingStats.svelte';
 	import Together from '#lib/components/Together.svelte';
@@ -39,6 +40,7 @@
 			{#if data.bio}<p class="profile-bio">{data.bio}</p>{/if}
 			<div class="meta profile-counts">
 				<span>Рецептов: {data.recipe_count}</span>
+				{#if data.alike !== null}<span class="ym-hide-content"><strong>Совпадение вкусов {data.alike}%</strong></span>{/if}
 				{#if data.open}
 					<a href="/u/{person.handle}/followers">Подписчиков: {data.counts.followers}</a>
 					<a href="/u/{person.handle}/following">Подписок: {data.counts.following}</a>
@@ -87,6 +89,16 @@
 		</section>
 	{:else if data.goal}
 		<section class="card" aria-label="Кулинарная цель"><GoalLine goal={data.goal} /></section>
+	{/if}
+	{#if data.tops.length}
+		<section class="card" aria-labelledby="tops-title">
+			<h2 id="tops-title">{data.own ? 'Мой топ' : 'Топ блюд'}</h2>
+			{#each data.tops as top (top.code)}
+				{#if data.tops.length > 1 || top.code !== 'dishes'}<h3>{top.title}</h3>{/if}
+				<TopList {top} />
+			{/each}
+			{#if data.own}<p class="muted">{data.top_shown ? 'Это видно в вашем профиле.' : 'Это видите только вы.'} <a href="/my/top">{data.top_shown ? 'Настроить' : 'Показать другим'}</a></p>{/if}
+		</section>
 	{/if}
 	<Together streaks={data.streaks} own={data.own} />
 	{#if data.cooking_streak || data.cooking?.dishes || data.own}<CookingStats cooking={data.cooking} streak={data.cooking_streak} own={data.own} />{/if}

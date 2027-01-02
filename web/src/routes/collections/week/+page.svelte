@@ -13,5 +13,6 @@
 	{:else}
 		<p class="muted">Подборки ещё собираются.</p>
 	{/each}
+	<p><a href="/my/plan">Составить свой план на неделю</a></p>
 	<p><a href="/collections">Все подборки</a></p>
 </main>

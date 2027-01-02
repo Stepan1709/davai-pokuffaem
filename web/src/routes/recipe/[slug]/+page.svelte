@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import BoardPicker from '#lib/components/BoardPicker.svelte';
+	import PlanPicker from '#lib/components/PlanPicker.svelte';
 	import CookedButton from '#lib/components/CookedButton.svelte';
 	import CookedNote from '#lib/components/CookedNote.svelte';
 	import Gallery from '#lib/components/Gallery.svelte';
@@ -23,6 +24,7 @@
 	const signedIn = $derived(!!data.session.user);
 	let reporting = $state(false);
 	let boarding = $state(false);
+	let planning = $state(false);
 
 	// Comments and photos of those who cooked take turns in one place. The address says which
 	// comes first (a notice leads to a photo); a click changes it here, without loading anything.
@@ -98,6 +100,7 @@
 					<button class={["icon-btn", copied && "tip-shown"]} type="button" data-goal="share" onclick={share} aria-label="Поделиться ссылкой" data-tip={copied ? 'Ссылка скопирована' : 'Поделиться ссылкой'}><Icon name={copied ? 'done' : 'share'} /></button>
 					{#if data.confirmed}<a class="icon-btn" href="/posts/new?recipe={data.slug}" aria-label="Написать пост о рецепте" data-tip="Написать пост о рецепте"><Icon name="pen" /></a>{/if}
 					{#if data.confirmed}<button class="icon-btn" type="button" onclick={() => (boarding = true)} aria-label="Добавить на доску" data-tip="Добавить на доску"><Icon name="board" /></button>{/if}
+					{#if data.confirmed}<button class="icon-btn" type="button" onclick={() => (planning = true)} aria-label="Добавить в мой план" data-tip="Добавить в мой план"><Icon name="calendar" /></button>{/if}
 					{#if signedIn && !data.confirmed}<span class="muted">Подтвердите почту, чтобы добавлять рецепты в избранное и отмечать приготовленное.</span>{/if}
 				</div>
 				<CookedNote slug={data.slug} cooked={data.cooked} />
@@ -133,6 +136,7 @@
 	{#if snapping}<SnapDialog bind:open={snapping} added={() => { chosen = 'cooked'; document.getElementById('under-recipe')?.scrollIntoView({ block: 'start' }); }} />{/if}
 
 	{#if boarding}<BoardPicker bind:open={boarding} slug={data.slug} />{/if}
+	{#if planning}<PlanPicker bind:open={planning} slug={data.slug} servings={r.servings} />{/if}
 	{#if data.can_report}
 		<ReportDialog bind:open={reporting} reasons={data.report_reasons ?? {}} what="рецепт" action="?/report" />
 	{/if}

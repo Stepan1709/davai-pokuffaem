@@ -21,7 +21,7 @@ const FULL = new Set([
 const QUIET = new Set([
 	'/auth/confirm', '/auth/login', '/auth/pending', '/auth/register', '/boards/[id]', '/boards/[id]/shopping',
 	'/favorites', '/ingredients/propose', '/my/boards', '/my/recipes', '/my/recipes/[id]/edit', '/my/shopping',
-	'/my/goal', '/my/stats', '/my/taste', '/my/together', '/my/year'
+	'/my/goal', '/my/plan', '/my/stats', '/my/taste', '/my/top', '/my/together', '/my/year'
 ]);
 
 export function mode(route: string | null | undefined, url: URL): Mode {
@@ -92,10 +92,14 @@ const SENT: Record<string, string> = {
 	'/my/together ?/invite': 'streak_invite',
 	'/my/together ?/accept': 'streak_start',
 	'/my/goal ?/put': 'goal_set',
+	'/my/plan ?/fill': 'plan_fill',
+	'/my/plan ?/copy': 'plan_copy',
+	'/my/plan ?/collect': 'plan_collect',
 	'/my/recipes ?/create': 'recipe_new',
 	'/my/boards ?/create': 'board_new',
 	'/my/boards ?/accept': 'board_join',
 	'/my/taste ': 'taste_save',
+	'/my/top ?/share': 'top_share',
 	'/posts/new ': 'post_send'
 };
 export const sent = (route: string | null, action: string | null): string | undefined =>

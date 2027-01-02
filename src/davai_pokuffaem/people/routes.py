@@ -29,6 +29,7 @@ from davai_pokuffaem.recipes import cooked
 from davai_pokuffaem.recipes.photos import PhotoError
 from davai_pokuffaem.streaks import service as streaks
 from davai_pokuffaem.together import service as together
+from davai_pokuffaem.top import service as top
 from davai_pokuffaem.web.pages import render
 
 router = APIRouter()
@@ -74,7 +75,20 @@ async def profile(request: Request, db: Db, viewer: Viewer, handle: str) -> Resp
         goals_reached = await goals.reached(db, person.id)
     elif shown_to_viewer and not person.hidden:
         goal, goals_reached = await goals.of_person(db, person.id)
+    # Liked dishes, for others only when the person shows them.
+    shared = await top.sharing(db, person.id)
+    may_look = shown_to_viewer and not person.hidden
+    tops = (
+        await top.tops(db, person.id, viewer_id, whole=False)
+        if viewer_id == person.id or (shared.top and may_look)
+        else []
+    )
     context: dict[str, object] = {
+        "tops": tops,
+        "top_shown": shared.top,
+        "alike": await top.alike(db, request.app.state.cache, viewer_id, person.id)
+        if viewer_id and may_look
+        else None,
         "own_goals": own_goals,
         "goal": goal,
         "goals_reached": goals_reached,

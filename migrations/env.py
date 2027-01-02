@@ -28,6 +28,7 @@ from davai_pokuffaem.goals import models as goal_models  # noqa: F401
 from davai_pokuffaem.ingredients import models as ingredient_models  # noqa: F401
 from davai_pokuffaem.match import models as match_models  # noqa: F401
 from davai_pokuffaem.moderation import models as moderation_models  # noqa: F401
+from davai_pokuffaem.plans import models as plan_models  # noqa: F401
 from davai_pokuffaem.profiles import models as profile_models  # noqa: F401
 from davai_pokuffaem.recipes import models as recipe_models  # noqa: F401
 from davai_pokuffaem.settings import Settings

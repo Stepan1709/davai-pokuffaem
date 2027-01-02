@@ -15,6 +15,7 @@ from davai_pokuffaem.feedback.models import Feedback
 from davai_pokuffaem.goals import service as goals
 from davai_pokuffaem.ingredients.models import Ingredient
 from davai_pokuffaem.match import service as match
+from davai_pokuffaem.plans import service as plans
 from davai_pokuffaem.posts.models import Post
 from davai_pokuffaem.profiles import service
 from davai_pokuffaem.recipes import cooked, favorites, photos
@@ -141,6 +142,7 @@ async def export(db: AsyncSession, user: User) -> dict[str, object]:
         "cooked": await cooked.exported(db, user.id),
         "taste": await match.exported(db, user.id),
         "cooked_photos": await snaps.exported(db, user.id),
+        "plan": await plans.exported(db, user.id),
         "shopping": await shopping.exported(db, shopping.Whose(user.id)),
         "challenges": await challenges.exported(db, user.id),
         "awards": await awards.exported(db, user.id),

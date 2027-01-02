@@ -52,6 +52,8 @@ def test_pressing_many_times_counts_once(client: TestClient, database: Database)
         "undo": False,
         "times": 0,
         "opinion": None,
+        "placed": False,
+        "shown": False,
     }
 
     answers = [cook(client, slug) for _ in range(3)]

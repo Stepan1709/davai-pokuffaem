@@ -74,6 +74,36 @@ export interface BoardPage {
 }
 
 /** What a year in the kitchen came to. */
+/** A dish on a day of one's plan. */
+export interface Planned {
+	id: number;
+	servings: number;
+	/** Nothing when the recipe cannot be opened any more. */
+	card: Card | null;
+	/** Its products are in the shopping list already. */
+	listed: boolean;
+	cooked: boolean;
+}
+
+type DayFacts = { kcal?: number; protein?: number; fat?: number; carbs?: number };
+
+export interface PlanDay {
+	day: string;
+	past: boolean;
+	dishes: Planned[];
+	/** A portion of each dish. */
+	total: DayFacts;
+}
+
+export interface Plan {
+	monday: string;
+	days: PlanDay[];
+	to_buy: number;
+	can_copy: boolean;
+	can_fill: boolean;
+	goals: DayFacts;
+}
+
 /** A goal for the year with what there is of it: so many new dishes. */
 export interface Goal {
 	year: number;
@@ -252,6 +282,29 @@ export interface Cooked {
 	times: number;
 	/** What the person said of the dish; nobody else sees it. */
 	opinion: Opinion | null;
+	/** It has a place in the top already. */
+	placed: boolean;
+	/** The person shows their top to others. */
+	shown: boolean;
+}
+
+/** The next question about a dish, or the place it has got; neither when it was put off. */
+export interface TopStep {
+	slug: string | null;
+	title: string | null;
+	group: 'dishes' | 'desserts' | 'drinks' | null;
+	place: number | null;
+	points: number | null;
+}
+
+/** One of the three tops: dishes, desserts, drinks. */
+export interface Top {
+	code: string;
+	title: string;
+	dishes: { card: Card; points: number }[];
+	/** For the owner alone: not compared yet, and not liked. */
+	waiting: Card[];
+	bad: Card[];
 }
 
 export type Opinion = 'yes' | 'ok' | 'no';

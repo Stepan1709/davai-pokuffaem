@@ -1,5 +1,6 @@
 """The arithmetic of «Подойдёт вам»: no database."""
 
+from davai_pokuffaem.match import scoring
 from davai_pokuffaem.match.scoring import (
     Choices,
     Dish,
@@ -102,3 +103,22 @@ def test_there_is_always_an_answer() -> None:
     nothing = learn([], {}, Choices(), Site(0, {}, {}, {}), 0)
     assert percent(Dish(1, None, None, None, None, ()), nothing, Site(0, {}, {}, {})) == 50
     assert percent(dish(1, ITALIAN, PASTA), nothing, SITE) == 50
+
+
+def test_the_first_of_the_top_says_more_than_the_last() -> None:
+    assert scoring.worth(0, 10) == 10 and scoring.worth(9, 10) == 5
+    # The second of two is no stranger.
+    assert scoring.worth(1, 2) > 8
+
+
+def test_tastes_are_alike_by_what_is_clear_in_both() -> None:
+    one = Taste(cuisines={1: 1.0, 2: -0.2}, products={1: 0.8, 2: 0.5})
+    assert scoring.alike(one, one) == 99
+    stranger = Taste(cuisines={3: 1.0}, products={4: 0.9})
+    assert scoring.alike(one, stranger) == 1
+    opposite = Taste(cuisines={1: -1.0}, products={1: -1.0})
+    assert scoring.alike(one, opposite) == 1
+    near = Taste(cuisines={1: 0.9}, products={1: 0.2, 4: 0.9})
+    assert 1 < (scoring.alike(one, near) or 0) < 99
+    # Nothing clear is not «nothing in common».
+    assert scoring.alike(one, Taste(cuisines={2: 0.05})) is None
