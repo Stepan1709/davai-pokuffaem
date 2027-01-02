@@ -258,7 +258,7 @@ def test_the_taste_is_in_the_export_and_goes_with_the_account(
     post(client, f"/cooked/{slug}/opinion", value="ok")
 
     taste = client.get("/profile/export").json()["taste"]
-    assert taste["opinions"] == [{"recipe": slug, "liked": "so-so"}]
+    assert taste["opinions"] == [{"recipe": slug, "liked": "so-so", "place": None}]
     assert {"name": "итальянская", "likes": True} in taste["choices"]
 
     assert post(client, "/profile/delete", confirm="on").status_code == 303

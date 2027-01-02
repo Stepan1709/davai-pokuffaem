@@ -3379,3 +3379,30 @@ form[aria-busy='true'] button[type='submit'] {
 #plan-title:focus {
 	outline: none;
 }
+
+/* The top of dishes. */
+.top-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.top-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.7rem;
+	padding: 0.55rem 0;
+	border-bottom: 1px dashed var(--border);
+}
+.top-list li > a {
+	flex: 1;
+}
+.top-place {
+	min-width: 1.6rem;
+	color: var(--muted);
+	font-weight: 700;
+}
+.top-question p,
+.top-again {
+	margin: 0.7rem 0 0;
+}

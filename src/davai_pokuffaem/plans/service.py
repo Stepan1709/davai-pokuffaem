@@ -152,15 +152,9 @@ async def _dishes(db: AsyncSession, user_id: int, since: date, till: date) -> li
 async def _cards(
     db: AsyncSession, cache: Redis, user_id: int, recipe_ids: Sequence[int]
 ) -> dict[int, search.Card]:
-    ids = list(dict.fromkeys(recipe_ids))
-    cards: list[search.Card] = []
-    for start in range(0, len(ids), search.PAGE):
-        query = search.Query(recipe_ids=tuple(ids[start : start + search.PAGE]), show_all=True)
-        cards += (await search.run(db, query, user_id)).cards
-    await match.mark(db, cache, user_id, cards)
-    by_slug = {card.slug: card for card in cards}
-    rows = await db.execute(select(Recipe.id, Recipe.slug).where(Recipe.id.in_(ids)))
-    return {recipe_id: by_slug[slug] for recipe_id, slug in rows if slug in by_slug}
+    cards = await search.by_ids(db, recipe_ids, user_id)
+    await match.mark(db, cache, user_id, list(cards.values()))
+    return cards
 
 
 async def goals_of_day(db: AsyncSession, user_id: int) -> dict[str, int]:

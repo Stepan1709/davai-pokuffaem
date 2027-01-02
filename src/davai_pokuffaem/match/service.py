@@ -63,8 +63,9 @@ SELECT concat_ws('|',
   (SELECT count(*) || ':' || max(created_at) FROM post WHERE author_id = :user),
   (SELECT count(*) || ':' || max(created_at) FROM favorite WHERE user_id = :user),
   (SELECT count(*) || ':' || max(created_at) FROM recipe_like WHERE user_id = :user),
-  (SELECT count(*) || ':' || max(created_at) || ':' || sum(liked) FROM dish_opinion
-    WHERE user_id = :user),
+  (SELECT count(*) || ':' || max(created_at) || ':' || sum(liked) || ':'
+      || coalesce(string_agg(recipe_id || '.' || place, ',' ORDER BY recipe_id), '')
+     FROM dish_opinion WHERE user_id = :user),
   (SELECT string_agg(concat_ws('.', cuisine_id, dish_type_id, ingredient_id, likes), ','
                      ORDER BY id) FROM taste_choice WHERE user_id = :user))""")
 _DISHES = """
@@ -127,6 +128,19 @@ async def taste_of(
         rows = (await db.execute(_SIGNALS, {"user": user_id})).all()
         opinions = {row.recipe_id: row.opinion for row in rows if row.opinion != 9}
         weights = {row.recipe_id: _OPINION.get(row.opinion, float(row.weight or 0)) for row in rows}
+        # Compared with others: the favourite of the top says more than the last of the liked.
+        placed = (
+            await db.scalars(
+                select(DishOpinion.recipe_id)
+                .where(
+                    DishOpinion.user_id == user_id,
+                    DishOpinion.liked == 1,
+                    DishOpinion.place.is_not(None),
+                )
+                .order_by(DishOpinion.place)
+            )
+        ).all()
+        weights |= {id_: scoring.worth(n, len(placed)) for n, id_ in enumerate(placed)}
         dishes = (
             await db.execute(text(_DISHES + " WHERE rs.recipe_id = ANY(:ids)"), {"ids": [*weights]})
         ).all()
@@ -466,7 +480,7 @@ async def save(
 async def exported(db: AsyncSession, user_id: int) -> dict[str, object]:
     said = {1: "yes", 0: "so-so", -1: "no"}
     opinions = await db.execute(
-        select(Recipe.slug, DishOpinion.liked)
+        select(Recipe.slug, DishOpinion.liked, DishOpinion.place)
         .join(Recipe, Recipe.id == DishOpinion.recipe_id)
         .where(DishOpinion.user_id == user_id)
         .order_by(DishOpinion.created_at, Recipe.id)
@@ -481,6 +495,9 @@ async def exported(db: AsyncSession, user_id: int) -> dict[str, object]:
         .order_by(TasteChoice.id)
     )
     return {
-        "opinions": [{"recipe": slug or "", "liked": said[liked]} for slug, liked in opinions],
+        "opinions": [
+            {"recipe": slug or "", "liked": said[liked], "place": place}
+            for slug, liked, place in opinions
+        ],
         "choices": [{"name": name, "likes": likes} for name, likes in chosen],
     }

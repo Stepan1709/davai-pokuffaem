@@ -200,6 +200,45 @@ def learn(
     return taste
 
 
+def worth(index: int, count: int) -> float:
+    """What a liked dish at this place of the top says: the first one twice as much as the last."""
+    return 10.0 - 5.0 * index / max(count - 1, 4)
+
+
+# Weaker leanings are noise: not chosen is not disliked.
+FOR, AGAINST = 0.1, -0.4
+
+
+def _alike(one: Mapping[int, float], other: Mapping[int, float]) -> float | None:
+    """The cosine of two sets of clear leanings; None when one of them has none."""
+    a, b = (
+        {key: value for key, value in side.items() if value >= FOR or value <= AGAINST}
+        for side in (one, other)
+    )
+    if not a or not b:
+        return None
+    sizes = math.sqrt(sum(v * v for v in a.values()) * sum(v * v for v in b.values()))
+    return sum(value * b.get(key, 0.0) for key, value in a.items()) / sizes
+
+
+def alike(one: Taste, other: Taste) -> int | None:
+    """How much two tastes are alike, in percent, by cuisines, products and kinds of dishes."""
+    found = [
+        (weight, value)
+        for weight, value in (
+            (PRODUCT, _alike(one.products, other.products)),
+            (CUISINE, _alike(one.cuisines, other.cuisines)),
+            (KIND, _alike(one.kinds, other.kinds)),
+        )
+        if value is not None
+    ]
+    if not found:
+        return None
+    value = sum(w * v for w, v in found) / sum(w for w, _ in found)
+    # Nothing in common is near zero; the lower part is stretched, for most people stand there.
+    return max(1, min(99, round(100 * max(0.0, value) ** 0.6)))
+
+
 def _time(minutes: int | None, usual: float | None) -> float:
     if not minutes or not usual:
         return 0.0
