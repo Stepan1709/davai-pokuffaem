@@ -25,6 +25,7 @@ from davai_pokuffaem.ingredients import routes as ingredient_routes
 from davai_pokuffaem.match import routes as match_routes
 from davai_pokuffaem.moderation import routes as moderation_routes
 from davai_pokuffaem.people import routes as people_routes
+from davai_pokuffaem.plans import routes as plan_routes
 from davai_pokuffaem.popularity import routes as popularity_routes
 from davai_pokuffaem.posts import routes as post_routes
 from davai_pokuffaem.profiles import routes as profile_routes
@@ -107,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(streak_routes.router)
     app.include_router(year_routes.router)
     app.include_router(goal_routes.router)
+    app.include_router(plan_routes.router)
     app.include_router(board_routes.router)
     app.include_router(board_shopping.router)
     app.include_router(challenge_routes.router)
