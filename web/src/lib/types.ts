@@ -74,6 +74,36 @@ export interface BoardPage {
 }
 
 /** What a year in the kitchen came to. */
+/** A dish on a day of one's plan. */
+export interface Planned {
+	id: number;
+	servings: number;
+	/** Nothing when the recipe cannot be opened any more. */
+	card: Card | null;
+	/** Its products are in the shopping list already. */
+	listed: boolean;
+	cooked: boolean;
+}
+
+type DayFacts = { kcal?: number; protein?: number; fat?: number; carbs?: number };
+
+export interface PlanDay {
+	day: string;
+	past: boolean;
+	dishes: Planned[];
+	/** A portion of each dish. */
+	total: DayFacts;
+}
+
+export interface Plan {
+	monday: string;
+	days: PlanDay[];
+	to_buy: number;
+	can_copy: boolean;
+	can_fill: boolean;
+	goals: DayFacts;
+}
+
 /** A goal for the year with what there is of it: so many new dishes. */
 export interface Goal {
 	year: number;

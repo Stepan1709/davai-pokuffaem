@@ -100,6 +100,7 @@
 						{#if user.year.season}<a href="/my/year">Итоги {user.year.season} года</a>{/if}
 						<a href="/my/recipes">Мои рецепты</a>
 						<a href="/my/boards">Доски</a>
+						<a href="/my/plan">Мой план на неделю</a>
 						<a href="/my/shopping">Список покупок</a>
 						<a href="/my/together">Готовим вместе</a>
 						<a href="/my/goal">Цель на год</a>
